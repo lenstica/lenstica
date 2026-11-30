@@ -1,7 +1,5 @@
 # Changelog
 
-What changed in each release of Lenstica. Written by `bun scripts/release.ts prepare` from the titles of the pull requests merged since the release before, under anything written by hand in the Unreleased section ([docs/releasing.md](docs/releasing.md)).
-
 ## [0.1.0](https://github.com/lenstica/lenstica/releases/tag/v0.1.0) (2026-11-30)
 
 The first release of Lenstica, a security monitor for your development machine: a menu bar app, a window and a CLI for macOS, Windows and Linux.

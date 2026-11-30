@@ -55,7 +55,7 @@
     <Sidebar />
     <div class="flex min-w-0 flex-1 flex-col">
       <TopBar />
-      <main bind:this={main} class="min-h-0 min-w-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
+      <main bind:this={main} class="min-h-0 min-w-0 flex-1 overflow-y-scroll">
         {#if model.state.configError}
           <div class="mx-auto mt-5 max-w-page px-8">
             <Callout tone="attention" class="flex items-center justify-between gap-3">

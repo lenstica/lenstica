@@ -123,7 +123,7 @@
       value={(v ?? []).join("\n")}
       aria-label={label}
       onchange={(e) => save(set.path, e.currentTarget.value.split("\n").map((x) => x.trim()).filter(Boolean))}
-      class="min-h-16 w-80"
+      class="min-h-16"
     />
   {/if}
 {/snippet}
@@ -145,7 +145,7 @@
           {/if}
         {/if}
       {/snippet}
-      <FieldRow label={t(set.label)} note={set.why ? t(set.why) : null} extra={recommendation}>
+      <FieldRow label={t(set.label)} note={set.why ? t(set.why) : null} extra={recommendation} stacked={set.type === "list"}>
         {@render control(set)}
       </FieldRow>
     {/each}

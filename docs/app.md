@@ -62,7 +62,7 @@ frames the window, and the pages sit inside it in a rounded panel.
   such as Terminal or a Homebrew tool, are listed too; filter to the apps
   with elevated permissions. Reading them needs Full Disk Access; on macOS 27
   the permissions you give apps yourself (camera, microphone, folders,
-  Automation…) are kept where no app can read them, which Blind spots says. On Linux,
+  Automation…) are kept where no app can read them, which the blind spots button says. On Linux,
   each Flatpak's sandbox permissions with your overrides, and AppImages,
   which have no sandbox), **Containers** (running and stopped, in
   Docker Desktop, OrbStack, Colima, Rancher Desktop or Podman), **Virtual
@@ -75,11 +75,13 @@ frames the window, and the pages sit inside it in a rounded panel.
   permissions) from the Filter button; and shows an asset's details, its
   file or folder (in your editor, file manager or a terminal), and the findings with a location in it; a
   repository also shows its project's findings in one click. Lenstica looks again each time a page
-  opens, and on the reload icon; nothing is started, changed or sent. The look
+  opens, and on the reload icon; nothing is started, changed or sent unless you ask. The look
   is the page's one built-in lens, behind the same lenses button as a
   category's, saying when it last looked. What a look could not include is
-  behind **Blind spots**, beside it: a tool that
-  is installed but not running (Docker), folders macOS keeps from apps
+  behind the **blind spots** button beside it ("1 blind spot"): a container engine that is installed
+  but not running, with a button to start it (Docker Desktop, OrbStack, Colima,
+  Rancher Desktop and Podman's machine, each with its own tool; the page looks
+  again once it answers), folders macOS keeps from apps
   without Full Disk Access (browser profiles, with a button to that setting),
   and sources that could not be read.
 - **A category** (AI agents, Packages, …): what it covers, its state and how

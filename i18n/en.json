@@ -243,10 +243,13 @@
     "clear": "Clear filters"
   },
   "blindSpots": {
-    "button": "Blind spots",
+    "button": {
+      "one": "{count} blind spot",
+      "other": "{count} blind spots"
+    },
     "heading": "What this list may be missing, and why",
     "blocked": "Needs Full Disk Access",
-    "notRunning": "Not running",
+    "notRunning": "{name} isn't running",
     "note": "Not included",
     "notes": {
       "userPermissionsHidden": "Hidden by macOS"
@@ -578,7 +581,10 @@
     "looked": "Checked {ago}",
     "looking": "Checking…",
     "checkNow": "Check now",
-    "notRunning": "Start {names}, then Check now to list what is inside.",
+    "notRunning": "What it holds isn't listed. Start it, then Check now.",
+    "startEngine": "Start {name}",
+    "startingEngine": "Starting {name}…",
+    "startFailed": "{name} didn't start: {error}",
     "blocked": "macOS keeps {names} from Lenstica until it has Full Disk Access. Lenstica only reads; it changes nothing there.",
     "openFullDiskAccess": "Open Full Disk Access settings",
     "openPrivacy": "Open Privacy & Security",

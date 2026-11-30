@@ -149,7 +149,8 @@ pub fn run(open_window: Option<String>) -> Result<()> {
             commands::preview_prompt,
             commands::prompt_text,
             commands::list_listening,
-            commands::list_assets
+            commands::list_assets,
+            commands::start_engine
         ])
         .setup(move |app| {
             #[cfg(target_os = "macos")]

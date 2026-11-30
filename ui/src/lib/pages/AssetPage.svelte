@@ -3,8 +3,8 @@
   // where it comes from and searchable, with each one's details and the
   // findings about it. Looked for afresh each time the page opens.
   import { tick } from "svelte";
-  import { RefreshCw, Search, Settings2, Shield, ShieldAlert } from "@lucide/svelte";
-  import { post } from "../api";
+  import { Play, RefreshCw, Search, Settings2, Shield, ShieldAlert } from "@lucide/svelte";
+  import { post, startEngine } from "../api";
   import {
     factLabel,
     kindTitle,
@@ -155,6 +155,20 @@
     tick().then(() => list?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus());
   }
 
+  // Engines being started from a blind spot; the page looks again once one answers.
+  let starting: string[] = $state([]);
+  async function start(engine: string) {
+    starting = [...starting, engine];
+    try {
+      await startEngine(engine);
+      model.loadAssets([kind], true);
+    } catch (e) {
+      model.toast(t("assets.startFailed", { name: engine, error: String(e) }), false);
+    } finally {
+      starting = starting.filter((n) => n !== engine);
+    }
+  }
+
   // What this look could not include, behind the button beside Check now.
   const spots = $derived.by(() => {
     const out: BlindSpot[] = [];
@@ -163,16 +177,26 @@
       out.push({
         title: t("blindSpots.blocked"),
         body: t("assets.blocked", { names: found.blocked.join(", ") }),
-        action: { label: t("assets.openFullDiskAccess"), onclick: () => post({ type: "openPermissionSettings", key: "fullDiskAccess" }) },
+        action: { label: t("assets.openFullDiskAccess"), icon: Settings2, onclick: () => post({ type: "openPermissionSettings", key: "fullDiskAccess" }) },
       });
     for (const note of found?.notes ?? [])
       out.push({
         title: tOr(`blindSpots.notes.${note}`, t("blindSpots.note")),
         body: tOr(`assets.notes.${note}`, ""),
-        action: macos ? { label: t("assets.openPrivacy"), onclick: () => post({ type: "openPermissionSettings", key: "privacy" }) } : undefined,
+        action: macos ? { label: t("assets.openPrivacy"), icon: Settings2, onclick: () => post({ type: "openPermissionSettings", key: "privacy" }) } : undefined,
       });
-    if (found?.notRunning.length)
-      out.push({ title: t("blindSpots.notRunning"), body: t("assets.notRunning", { names: found.notRunning.join(", ") }) });
+    for (const name of found?.notRunning ?? []) {
+      const startable = found?.startable?.includes(name);
+      const busy = starting.includes(name);
+      out.push({
+        title: t("blindSpots.notRunning", { name }),
+        // With a Start button, the title says it all.
+        body: startable ? undefined : t("assets.notRunning"),
+        action: startable
+          ? { label: t(busy ? "assets.startingEngine" : "assets.startEngine", { name }), icon: Play, busy, onclick: () => start(name) }
+          : undefined,
+      });
+    }
     if (found?.errors.length) out.push({ title: t("assets.errors", { count: found.errors.length }), lines: found.errors });
     return out;
   });

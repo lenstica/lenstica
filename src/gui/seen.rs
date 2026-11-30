@@ -1,6 +1,6 @@
 //! Which findings the user has opened, so the menu bar icon turns orange, and
 //! the menu lists them under New, until each new alert is opened: from the
-//! menu (Show in Lenstica) or in the window. Opening the menu or the window
+//! menu (clicking it) or in the window. Opening the menu or the window
 //! isn't opening a finding. A finding that goes away and comes back is new
 //! again.
 

@@ -15,6 +15,8 @@ mod commands;
 mod menu;
 #[cfg(target_os = "macos")]
 mod menu_images;
+#[cfg(target_os = "macos")]
+mod menu_tracking;
 mod schedule;
 mod seen;
 mod updates;
@@ -155,9 +157,28 @@ pub fn run(open_window: Option<String>) -> Result<()> {
         .setup(move |app| {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+            // A clicked notification opens what it's about.
+            let handle = app.handle().clone();
+            crate::notify::on_click(move |opens| {
+                let app = handle.clone();
+                let _ = handle.run_on_main_thread(move || match opens {
+                    crate::notify::Opens::Finding {
+                        category,
+                        lens,
+                        key,
+                    } => show_finding(&app, category, &lens, &key),
+                    crate::notify::Opens::Category(category) => show_page(&app, category.id()),
+                });
+            });
             apply_appearance(app.handle());
             #[cfg(target_os = "macos")]
             menu_images::install();
+            // A refresh while the menu is open waits until it closes.
+            #[cfg(target_os = "macos")]
+            {
+                let handle = app.handle().clone();
+                menu_tracking::install(move || menu::refresh(&handle));
+            }
             #[cfg(target_os = "macos")]
             crate::autostart::move_agent_to_login_item();
             menu::create(app.handle())?;

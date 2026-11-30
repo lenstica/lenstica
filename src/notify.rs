@@ -1,4 +1,35 @@
+use std::sync::OnceLock;
+
 use anyhow::Result;
+use lenstica_lens::Category;
+
+/// What a notification is about, so clicking it can open it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Opens {
+    /// One finding, in its category's page.
+    Finding {
+        category: Category,
+        lens: String,
+        key: String,
+    },
+    /// Several findings: their category's page.
+    Category(Category),
+}
+
+type Handler = Box<dyn Fn(Opens) + Send + Sync>;
+static ON_CLICK: OnceLock<Handler> = OnceLock::new();
+
+/// What to do when a notification is clicked; set once, by the menu bar app,
+/// which opens it in the window. Without it (the CLI) clicks open nothing.
+#[cfg_attr(not(feature = "tray"), allow(dead_code))]
+pub fn on_click(handler: impl Fn(Opens) + Send + Sync + 'static) {
+    let _ = ON_CLICK.set(Box::new(handler));
+}
+
+/// Show a desktop notification that opens nothing when clicked.
+pub fn send(title: &str, body: &str) -> Result<()> {
+    send_about(title, body, None)
+}
 
 /// Show a desktop notification.
 ///
@@ -13,8 +44,35 @@ use anyhow::Result;
 /// are not allowed for this application"), so this uses the older
 /// NSUserNotification path, which posts on behalf of a bundle identifier.
 /// Without the app, `osascript` is the fallback; it shows no icon.
+///
+/// With `opens` and a click handler ([`on_click`]), the notification is
+/// watched on a thread of its own until it is clicked or dismissed, and a
+/// click calls the handler.
 #[cfg(target_os = "macos")]
-pub fn send(title: &str, body: &str) -> Result<()> {
+pub fn send_about(title: &str, body: &str, opens: Option<Opens>) -> Result<()> {
+    if let (Some(opens), Some(_)) = (opens, ON_CLICK.get())
+        && app_installed()
+    {
+        let (title, body) = (title.to_string(), body.to_string());
+        std::thread::spawn(move || {
+            let clicked = mac_notification_sys::Notification::new()
+                .title(&title)
+                .message(&body)
+                .default_sound()
+                .wait_for_click(true)
+                .send();
+            match clicked {
+                Ok(mac_notification_sys::NotificationResponse::Click) => {
+                    if let Some(handler) = ON_CLICK.get() {
+                        handler(opens);
+                    }
+                }
+                Ok(_) => {}
+                Err(e) => eprintln!("lenstica: notification as Lenstica.app failed ({e})"),
+            }
+        });
+        return Ok(());
+    }
     match as_app(title, body) {
         Ok(true) => Ok(()),
         Ok(false) => osascript(title, body),
@@ -93,8 +151,9 @@ fn osascript(title: &str, body: &str) -> Result<()> {
     Ok(())
 }
 
+/// Elsewhere a click opens nothing yet: `opens` is unused.
 #[cfg(not(target_os = "macos"))]
-pub fn send(title: &str, body: &str) -> Result<()> {
+pub fn send_about(title: &str, body: &str, _opens: Option<Opens>) -> Result<()> {
     notify_rust::Notification::new()
         .appname("Lenstica")
         .summary(title)

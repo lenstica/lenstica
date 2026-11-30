@@ -10,15 +10,14 @@
 The logo's three lenses in the menu bar, fading from the solid front lens to
 the faint back one. They are orange while a finding that needs attention is
 new: found (and notified) but not opened yet. A finding is opened by picking it
-in the window or with Show in Lenstica in the menu; opening the menu or the
+in the window or by clicking it in the menu; opening the menu or the
 window alone doesn't count. Once every new one has been opened, the icon goes
 back to the bar's colour even if findings remain (the tooltip always gives the
 count). A finding that goes away and comes back counts as new again. The lenses
 are outlined while the first checks run.
 
 The menu starts with **New**: the findings not opened yet, most severe first
-(up to eight, then how many more), each with the same submenu as in its
-category. Then how many findings there are of each severity, from
+(up to eight, then how many more); clicking one opens it in Lenstica. Then how many findings there are of each severity, from
 Critical to Low, each with its coloured dot and its count in brackets
 ("Critical (27)"); clicking one opens the window.
 When nothing needs attention it says so instead, with the cooldown. Then it
@@ -27,13 +26,14 @@ Packages, Software, Secrets, Malware, Network, and Privacy once a lens
 covers it), each with the icon the window's sidebar gives it and how many of
 its findings need attention in brackets ("Packages (277)"). Inside, each of the category's lenses has a line with its own dot and summary
 (a lens that is off says so, and whether it is third party), then come the
-findings needing attention. Each has a severity icon (filled red octagon
+findings needing attention, each with its severity icon (filled red octagon
 critical, orange triangle high, amber circle medium, blue `i` low, grey dot
-info) and a submenu: Fix It when Lenstica can, Open the file, **Copy Prompt
-for AI Agent**, and Show in Lenstica. The category ends with a prompt for all
+info); clicking one opens it in Lenstica, where it can be fixed, its file opened
+or a prompt copied. The category ends with a prompt for all
 of them and Open in Lenstica. Below the categories: Open Lenstica (⌘O),
 Settings (⌘,), Restart to Update while an update is ready, and Quit (⌘Q). The menu always covers every project; the
-window's project picker does not change it.
+window's project picker does not change it. While it's open it stays as it is:
+what a check finds meanwhile shows the next time it opens.
 
 ## The window
 
@@ -155,6 +155,9 @@ files (the package-manager configs, `.npmrc`) re-runs within seconds of an
 edit, so a hand-weakened setting is reported and restored almost at once.
 Every check also runs when the settings file changes. New findings at or
 above `monitor.alert_severity` (default `medium`) are notified once each.
+Clicking a notification from the menu bar app opens what it reports in the
+window: the finding, when there is one, or the category of several. On macOS
+only for now, and only while the app that sent it is running.
 
 On macOS, notifications show Lenstica's name and icon when `Lenstica.app` is
 installed (in `/Applications` or `~/Applications`), from the menu bar app and

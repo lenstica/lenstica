@@ -2352,6 +2352,7 @@ name = "lenstica"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "block2",
  "chrono",
  "clap",
  "lenstica-lens",

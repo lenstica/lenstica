@@ -187,6 +187,20 @@ fn unseen<'a>(result: &RunResult, problems: &[&'a Finding]) -> Result<Vec<&'a Fi
     })
 }
 
+/// What clicking a notification of `fresh` findings opens: the one finding,
+/// or the category of several (a lens's findings share one).
+fn opens(fresh: &[&Finding]) -> Option<notify::Opens> {
+    match fresh {
+        [] => None,
+        [f] => Some(notify::Opens::Finding {
+            category: f.category,
+            lens: f.lens.clone(),
+            key: f.key.clone(),
+        }),
+        [f, ..] => Some(notify::Opens::Category(f.category)),
+    }
+}
+
 /// Notify what this run changed, and problems not notified before. Returns
 /// the lines sent. A problem that goes away and comes back is notified again.
 pub fn notify_new(cfg: &Config, result: &RunResult) -> Vec<String> {
@@ -233,7 +247,7 @@ pub fn notify_new(cfg: &Config, result: &RunResult) -> Vec<String> {
         } else {
             t!("notify.title")
         };
-        if let Err(e) = notify::send(&title, &lines.join("\n")) {
+        if let Err(e) = notify::send_about(&title, &lines.join("\n"), opens(&fresh)) {
             eprintln!("lenstica: notification failed: {e:#}");
         }
     }
@@ -243,6 +257,29 @@ pub fn notify_new(cfg: &Config, result: &RunResult) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_notification_opens_its_finding_or_their_category() {
+        let finding = |key: &str| {
+            let mut f = Finding::new(key, Severity::High, Category::Secrets, "t");
+            f.lens = "secrets".into();
+            f
+        };
+        let (a, b) = (finding("a"), finding("b"));
+        assert_eq!(opens(&[]), None);
+        assert_eq!(
+            opens(&[&a]),
+            Some(notify::Opens::Finding {
+                category: Category::Secrets,
+                lens: "secrets".into(),
+                key: "a".into()
+            })
+        );
+        assert_eq!(
+            opens(&[&a, &b]),
+            Some(notify::Opens::Category(Category::Secrets))
+        );
+    }
 
     #[test]
     fn findings_go_under_a_category_their_lens_registered_with() {

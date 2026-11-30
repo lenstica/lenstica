@@ -272,7 +272,7 @@ Kinds:
 | R-2 | Turn each package manager on or off in Settings, and each lens in its category | ✅ |
 | R-3 | Limit searching to chosen folders (`scan.roots`) and exclude folders or names (`scan.exclude`); include git worktrees | ✅ |
 | R-4 | Every finding: severity, category and topic, title, details, locations, remedy, links, fixable; stable key; notified once | ✅ |
-| R-5 | Menu bar: overall state, a submenu per category with its lenses and findings, Fix It, Open file, Copy Prompt for AI Agent, Show in Lenstica; Open Lenstica ⌘O, Settings ⌘,, Quit ⌘Q | ✅ |
+| R-5 | Menu bar: new findings not opened yet, counts by severity, a submenu per category with its lenses and findings (clicking a finding opens it in Lenstica, where it is fixed, opened or copied as a prompt), Copy Prompt for All; Open Lenstica ⌘O, Settings ⌘,, Quit ⌘Q | ✅ |
 | R-6 | Window: overview, a page per kind of asset, a page per category (its lenses, findings with topic, severity and text filters, deep links), a project picker (All projects, This Mac, each repository), settings; the logo's design in light and dark | ✅ |
 | R-7 | Notifications: on/off, minimum severity, per lens, for automatic fixes; show the app's name and icon | ✅ |
 | R-8 | AI agents: copy a prompt per finding or for all, written from templates the user can edit in Settings; a skill; an MCP server (status, findings, finding, prompt, assets, run, fix) | ✅ |

@@ -43,7 +43,7 @@ default = ["tray", "secrets"]
 secrets = ["dep:lenstica-secrets"]
 # Menu bar app and window, built on Tauri. On Linux this needs the GTK 3,
 # libayatana-appindicator and WebKitGTK development packages.
-tray = ["dep:tauri", "dep:tauri-plugin-updater", "dep:tauri-build", "dep:tauri-plugin-single-instance", "dep:tauri-plugin-clipboard-manager", "dep:resvg", "dep:objc2"]
+tray = ["dep:tauri", "dep:tauri-plugin-updater", "dep:tauri-build", "dep:tauri-plugin-single-instance", "dep:tauri-plugin-clipboard-manager", "dep:resvg", "dep:objc2", "dep:block2"]
 tauri-plugin-updater = ["dep:tauri-plugin-updater"]
 
 [target.'cfg(not(target_os = "macos"))'.dependencies]
@@ -54,6 +54,8 @@ notify-rust = "4.18.2"
 mac-notification-sys = "0.6.15"
 # Menu item images on macOS 27 (src/gui/menu_images.rs); already in the build through Tauri.
 objc2 = { version = "0.6.5", optional = true }
+# Objective-C blocks, for AppKit's menu notifications (src/gui/menu_tracking.rs).
+block2 = { version = "0.6.2", optional = true }
 
 [target."cfg(unix)".dependencies]
 libc = "0.2.191"

@@ -3,7 +3,6 @@
 //! crate or external tool) shows up without changes here.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::path::PathBuf;
 
 use anyhow::Result;
 use lenstica_lens::{Category, Finding, Severity};
@@ -14,7 +13,7 @@ use tauri::menu::{
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager, Wry};
 
-use super::{AppState, Request, seen};
+use super::{AppState, seen};
 use crate::config::Config;
 use crate::i18n::{self, t};
 use crate::icon::{self, Glyph, MenuIcon};
@@ -28,10 +27,6 @@ const NEW_LIMIT: usize = 8;
 
 #[derive(Clone)]
 pub enum Click {
-    Fix {
-        lens: String,
-        key: String,
-    },
     /// Copy a prompt for an AI agent covering these (lens, finding key) pairs.
     CopyPrompt(Vec<(String, Option<String>)>),
     ShowFinding {
@@ -42,7 +37,6 @@ pub enum Click {
     ShowCategory(Category),
     OpenWindow,
     OpenSettings,
-    OpenFile(PathBuf),
     /// Install the update that is ready and start again.
     RestartToUpdate,
     Quit,
@@ -75,10 +69,6 @@ fn on_click(app: &AppHandle, event: MenuEvent) {
     let state = app.state::<AppState>();
     let click = state.lock().clicks.get(&event.id.0).cloned();
     let outcome = match click {
-        Some(Click::Fix { lens, key }) => {
-            state.send(Request::Fix { lens, key });
-            Ok(())
-        }
         Some(Click::CopyPrompt(items)) => super::copy_prompt(app, &items),
         Some(Click::ShowFinding {
             category,
@@ -101,7 +91,6 @@ fn on_click(app: &AppHandle, event: MenuEvent) {
             super::show_page(app, "settings");
             Ok(())
         }
-        Some(Click::OpenFile(path)) => crate::apps::open(crate::apps::Role::Editor, &path),
         Some(Click::RestartToUpdate) => {
             let app = app.clone();
             std::thread::spawn(move || super::updates::restart(&app));
@@ -158,14 +147,6 @@ fn counted(name: &str, total: usize) -> String {
         0 => name.to_string(),
         n => t!("menu.counted", name = name, count = n),
     }
-}
-
-/// The file a finding points at, if it is one that can be opened.
-fn file_of(f: &Finding) -> Option<PathBuf> {
-    f.locations
-        .iter()
-        .find_map(|l| l.path.clone())
-        .filter(|p| p.is_file())
 }
 
 /// Builds menu items while recording what each one does. Works from a
@@ -251,70 +232,21 @@ impl Builder<'_> {
     }
 
     /// One finding: a submenu with what can be done about it.
-    fn finding(&mut self, id: &str, f: &Finding, lens_title: &str) -> Result<Submenu<Wry>> {
-        self.trace(
-            1,
+    /// A finding: its severity icon and title; clicking it opens it in the
+    /// window, where it can be fixed, opened or copied as a prompt. (An item
+    /// with a submenu can't also be clicked on macOS.)
+    fn finding(&mut self, id: &str, f: &Finding) -> Result<IconMenuItem<Wry>> {
+        self.icon_item(
+            id.to_string(),
             &truncate(&f.title, 80),
-            Some(MenuIcon::Severity(f.severity)),
-        );
-        let sub = Submenu::with_id_and_icon(
-            self.app,
-            format!("{id}:menu"),
-            truncate(&f.title, 80),
-            true,
-            Some(menu_image(MenuIcon::Severity(f.severity))),
-        )?;
-        sub.append(&self.item(
-            format!("{id}:about"),
-            &t!(
-                "menu.findingAbout",
-                severity = severity_name(f.severity),
-                lens = lens_title
-            ),
-            false,
-            None,
-        )?)?;
-        sub.append(&PredefinedMenuItem::separator(self.app)?)?;
-        if f.fixable {
-            let fix = Click::Fix {
-                lens: f.lens.clone(),
-                key: f.key.clone(),
-            };
-            sub.append(&self.item(format!("{id}:fix"), "Fix It", true, Some(fix))?)?;
-        }
-        if let Some(path) = file_of(f) {
-            let name = path
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            sub.append(&self.item(
-                format!("{id}:file"),
-                &t!("menu.openFile", file = truncate(&name, 40)),
-                true,
-                Some(Click::OpenFile(path)),
-            )?)?;
-        }
-        sub.append(&self.icon_item(
-            format!("{id}:prompt"),
-            &t!("menu.copyPrompt"),
-            MenuIcon::Copy,
-            true,
-            Some(Click::CopyPrompt(vec![(
-                f.lens.clone(),
-                Some(f.key.clone()),
-            )])),
-        )?)?;
-        sub.append(&self.item(
-            format!("{id}:show"),
-            &t!("menu.show"),
+            MenuIcon::Severity(f.severity),
             true,
             Some(Click::ShowFinding {
                 category: f.category,
                 lens: f.lens.clone(),
                 key: f.key.clone(),
             }),
-        )?)?;
-        Ok(sub)
+        )
     }
 
     /// A lens's state: running, never run, failed, or the worst of its alerts.
@@ -410,8 +342,8 @@ impl Builder<'_> {
         if !alerts.is_empty() {
             sub.append(&PredefinedMenuItem::separator(self.app)?)?;
         }
-        for (i, (f, title)) in alerts.iter().take(MENU_LIMIT).enumerate() {
-            sub.append(&self.finding(&format!("{id}:f{i}"), f, title)?)?;
+        for (i, (f, _)) in alerts.iter().take(MENU_LIMIT).enumerate() {
+            sub.append(&self.finding(&format!("{id}:f{i}"), f)?)?;
         }
         sub.append(&PredefinedMenuItem::separator(self.app)?)?;
         if alerts.len() > 1 {
@@ -466,8 +398,8 @@ impl Builder<'_> {
             false,
             None,
         )?));
-        for (i, (f, title)) in new.iter().take(NEW_LIMIT).enumerate() {
-            items.push(Box::new(self.finding(&format!("new:f{i}"), f, title)?));
+        for (i, (f, _)) in new.iter().take(NEW_LIMIT).enumerate() {
+            items.push(Box::new(self.finding(&format!("new:f{i}"), f)?));
         }
         if new.len() > NEW_LIMIT {
             items.push(Box::new(self.item(
@@ -565,6 +497,12 @@ impl Builder<'_> {
 
 /// Rebuild the menu, icon, count and tooltip from the latest results.
 pub fn refresh(app: &AppHandle) {
+    // Replacing the menu while it's open would close it under the pointer:
+    // the refresh is applied when it closes.
+    #[cfg(target_os = "macos")]
+    if super::menu_tracking::is_open() && super::menu_tracking::defer() {
+        return;
+    }
     if let Err(e) = try_refresh(app) {
         eprintln!("lenstica: cannot update the menu: {e:#}");
     }

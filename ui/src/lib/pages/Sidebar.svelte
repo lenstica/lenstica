@@ -4,7 +4,6 @@
   import { KINDS, kindIcon, kindTitle } from "../assets";
   import CountBadge from "../components/CountBadge.svelte";
   import Eyebrow from "../components/Eyebrow.svelte";
-  import LensGlyph from "../components/LensGlyph.svelte";
   import GitHubMark from "../components/GitHubMark.svelte";
   import NavItem from "../components/NavItem.svelte";
   import ProjectPicker from "../components/ProjectPicker.svelte";
@@ -41,9 +40,8 @@
 {/snippet}
 
 <nav class="flex h-full w-[236px] shrink-0 flex-col border-r border-line bg-sidebar" aria-label={t("nav.label")}>
-  <!-- The top bar's sidebar end: the window buttons, then the logo. Drag it to move the window. -->
+  <!-- The top bar's sidebar end: the window buttons, then the app's name. Drag it to move the window. -->
   <div data-tauri-drag-region="deep" class="flex h-[40px] shrink-0 select-none items-center gap-2 px-3 {buttons ? 'pl-[84px]' : ''}">
-    <LensGlyph class="size-[18px]" />
     <span class="text-md font-semibold tracking-tight">{t("app.name")}</span>
   </div>
 

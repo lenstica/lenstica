@@ -1,11 +1,10 @@
 <script lang="ts">
   // Every category at a glance, in the selected project, and what needs attention most.
-  import { RefreshCw } from "@lucide/svelte";
+  import { RefreshCw, ShieldAlert, ShieldCheck } from "@lucide/svelte";
   import { post } from "../api";
   import Button from "../components/Button.svelte";
   import Card from "../components/Card.svelte";
   import Empty from "../components/Empty.svelte";
-  import LensGlyph from "../components/LensGlyph.svelte";
   import ListRow from "../components/ListRow.svelte";
   import Page from "../components/Page.svelte";
   import PageHeader from "../components/PageHeader.svelte";
@@ -40,7 +39,7 @@
 
   <Card class="mt-5 flex items-center gap-5 p-5">
     <div class="grid size-[56px] shrink-0 place-items-center rounded-2xl border border-rim {ok ? 'bg-glass-strong text-fg' : 'bg-attention/15 text-attention'}">
-      <LensGlyph class="size-8" />
+      {#if ok}<ShieldCheck size={28} aria-hidden="true" />{:else}<ShieldAlert size={28} aria-hidden="true" />{/if}
     </div>
     <div class="min-w-0 flex-1">
       <div class="text-lg font-semibold">{ok ? t("overview.nothing") : t("overview.needAttention", { count: alerts.length })}</div>

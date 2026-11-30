@@ -25,7 +25,7 @@ use crate::config::Config;
 use crate::version::Version;
 
 /// Lenstica's releases, newest first (drafts are left out for a caller without access).
-const RELEASES: &str = "https://api.github.com/repos/olekslitus/lenstica/releases?per_page=30";
+const RELEASES: &str = "https://api.github.com/repos/lenstica/lenstica/releases?per_page=30";
 /// The asset each release describes its packages and their signatures in (release.yml writes it).
 const MANIFEST: &str = "latest.json";
 const EVENT: &str = "updates";
@@ -444,7 +444,7 @@ mod tests {
             assets: vec![Asset {
                 name: MANIFEST.into(),
                 browser_download_url: format!(
-                    "https://github.com/olekslitus/lenstica/releases/download/{tag}/latest.json"
+                    "https://github.com/lenstica/lenstica/releases/download/{tag}/latest.json"
                 )
                 .parse()
                 .unwrap(),
@@ -522,7 +522,7 @@ mod tests {
         let body = r#"[{"tag_name":"v0.2.0","draft":false,"prerelease":false,
             "published_at":"2026-11-01T10:00:00Z","name":"Lenstica 0.2.0",
             "assets":[{"name":"latest.json","size":1234,
-            "browser_download_url":"https://github.com/olekslitus/lenstica/releases/download/v0.2.0/latest.json"}]},
+            "browser_download_url":"https://github.com/lenstica/lenstica/releases/download/v0.2.0/latest.json"}]},
             {"tag_name":"v0.1.0","draft":true,"prerelease":false,"published_at":null,"assets":[]}]"#;
         let releases: Vec<Release> = serde_json::from_str(body).unwrap();
         let choice = choose(releases, Version::new(0, 1, 0), Duration::days(7), now());

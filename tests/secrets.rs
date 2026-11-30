@@ -11,6 +11,7 @@ mod common;
 
 use common::{Run, Sandbox};
 use serde_json::{Value, json};
+use std::path::MAIN_SEPARATOR;
 
 /// Obviously fake values with the shapes the lens recognises, built at run
 /// time so no token-shaped literal sits in the source.
@@ -114,7 +115,8 @@ fn secret_values_never_leave_the_lens() {
     for expected in [
         "Secrets in ~/.zshrc",
         "GitHub CLI token stored in plain text",
-        "npm token stored in ~/.npmrc",
+        // A path is written the system's way: ~\.npmrc on Windows.
+        &format!("npm token stored in ~{MAIN_SEPARATOR}.npmrc"),
         "Git passwords stored in ~/.git-credentials",
         "credentials in ~/.zsh_history",
         ".env",

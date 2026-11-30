@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 description = "Security monitoring for developers, built from pluggable lenses."
 homepage = "https://lenstica.com"
-repository = "https://github.com/olekslitus/lenstica"
+repository = "https://github.com/lenstica/lenstica"
 license = "Apache-2.0"
 
 [[bin]]

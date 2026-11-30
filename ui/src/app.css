@@ -43,9 +43,9 @@
   --container-page: 1120px;
   --container-form: 720px;
 
-  /* One height for every button, field, select and chip (h-control), and
-     one for navigation rows: the sidebar, Settings' sections, the project
-     picker (h-nav). */
+  /* One height for every button, field, select, picker and chip (h-control),
+     and one for navigation rows: the sidebar's pages and Settings' sections
+     (h-nav). */
   --spacing-control: 32px;
   --spacing-nav: 30px;
 
@@ -78,8 +78,8 @@
   --glass-strong: rgb(28 28 30 / 0.09);
   /* A selected row in a list or the sidebar, and one under the pointer:
      quieter than glass-strong (open buttons), so the selection does not glare. */
-  --selected: rgb(28 28 30 / 0.06);
-  --hover: rgb(28 28 30 / 0.035);
+  --selected: rgb(28 28 30 / 0.04);
+  --hover: rgb(28 28 30 / 0.025);
   --rim: rgb(28 28 30 / 0.13);
   --primary: #1c1c1e;
   --on-primary: #ffffff;

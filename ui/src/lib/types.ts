@@ -181,6 +181,8 @@ export interface Discovery {
   assets: Asset[];
   /** Tools installed but not running, so what they hold is missing. */
   notRunning: string[];
+  /** Those of notRunning Lenstica can start (startEngine). */
+  startable: string[];
   /** Sources that could not be read. */
   errors: string[];
   /** Sources macOS keeps from apps without Full Disk Access. */

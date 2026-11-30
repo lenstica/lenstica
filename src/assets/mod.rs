@@ -9,6 +9,7 @@
 
 mod applications;
 mod containers;
+mod engines;
 mod extensions;
 mod identities;
 mod machines;
@@ -572,6 +573,8 @@ pub struct Discovery {
     /// Tools that are installed but did not answer because they are not
     /// running (Docker without its engine started), so what they hold is missing.
     pub not_running: Vec<String>,
+    /// Those of `not_running` Lenstica can start when asked ([`start_engine`]).
+    pub startable: Vec<String>,
     /// Sources that could not be read: `limactl: …`.
     pub errors: Vec<String>,
     /// Sources macOS keeps from apps without Full Disk Access (browser
@@ -606,6 +609,7 @@ impl Discovery {
                 })).collect::<Vec<_>>(),
             })).collect::<Vec<_>>(),
             "notRunning": self.not_running,
+            "startable": self.startable,
             "errors": self.errors,
             "blocked": self.blocked,
             "notes": self.notes,
@@ -705,6 +709,13 @@ impl<'a> Ctx<'a> {
     }
 }
 
+/// Start a container engine a look found not running (one of a
+/// [`Discovery`]'s `startable`), and wait until it answers.
+#[cfg_attr(not(feature = "tray"), allow(dead_code))]
+pub fn start_engine(cfg: &Config, engine: &str) -> Result<()> {
+    engines::start(cfg, engine)
+}
+
 /// Look for each kind, all at once.
 pub fn discover(cfg: &Config, kinds: &[Kind]) -> Vec<Discovery> {
     let ctx = Ctx::new(cfg);
@@ -724,6 +735,7 @@ pub fn discover(cfg: &Config, kinds: &[Kind]) -> Vec<Discovery> {
                     supported: kind.supported(),
                     assets: Vec::new(),
                     not_running: Vec::new(),
+                    startable: Vec::new(),
                     errors: vec!["the search stopped unexpectedly".to_string()],
                     blocked: Vec::new(),
                     notes: Vec::new(),
@@ -755,11 +767,17 @@ fn discover_one(ctx: &Ctx, kind: Kind) -> Discovery {
             .then_with(|| a.id.cmp(&b.id))
     });
     assets.dedup_by(|a, b| a.id == b.id);
+    let startable = not_running
+        .iter()
+        .filter(|engine| engines::can_start(ctx, engine))
+        .cloned()
+        .collect();
     Discovery {
         kind,
         supported: kind.supported(),
         assets,
         not_running,
+        startable,
         errors,
         blocked,
         notes,

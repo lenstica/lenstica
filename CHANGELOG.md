@@ -2,7 +2,7 @@
 
 What changed in each release of Lenstica. Written by `bun scripts/release.ts prepare` from the titles of the pull requests merged since the release before, under anything written by hand in the Unreleased section ([docs/releasing.md](docs/releasing.md)).
 
-## Unreleased
+## [0.1.0](https://github.com/lenstica/lenstica/releases/tag/v0.1.0) (2026-11-30)
 
 The first release of Lenstica, a security monitor for your development machine: a menu bar app, a window and a CLI for macOS, Windows and Linux.
 
@@ -12,3 +12,16 @@ The first release of Lenstica, a security monitor for your development machine: 
 - **Fixes and AI agents:** one-click fixes that back up every file they edit; a prompt for your coding agent on any finding; a skill and an MCP server.
 - **Updates that wait too:** the app updates itself from GitHub releases, and, like the packages it guards, only once a release has been out for your cooldown.
 - **Local first:** no account and no telemetry. Lenses that ask a third party are off until you turn them on.
+
+### Features
+
+- **assets:** start a container engine from its blind spot
+- **site:** sharing card, sitemap, structured data and 404 page
+- **release:** releases, auto-updates, downloads, changelog and roadmap
+
+### Fixes
+
+- **window:** a lighter selection in the light theme
+- **windows:** build files into the app with LF line endings
+- **scan:** leave out a repository's worktrees when git spells its path differently
+- **menu:** build the menu on Linux and Windows

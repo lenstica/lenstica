@@ -116,8 +116,11 @@
           : t("category.headlineNothing"),
   );
 
+  // Picking a finding (not the first one shown by itself) opens it: no longer new.
   function show(id: string) {
     selected = id;
+    const item = items.find((i) => i.id === id);
+    if (item) post({ type: "openedFinding", lens: item.lens, key: item.key });
     tick().then(() => list?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" }));
   }
 
@@ -180,13 +183,10 @@
 
   <section class="mt-4 flex min-h-0 flex-1 flex-col" aria-label={t("category.findings")}>
     {#if clean}
-      <!-- Checked, and nothing found: one quiet pill near the top, nothing else. -->
-      <div class="mt-6 flex justify-center" role="status">
-        <div class="inline-flex items-center gap-2.5 rounded-full border border-line bg-panel px-5 py-2.5 shadow-card">
-          <span class="size-[10px] rounded-full bg-clear" aria-hidden="true"></span>
-          <span class="pill-text text-base font-medium">{t("category.headlineNothing")}</span>
-        </div>
-      </div>
+      <!-- Checked, and nothing found: the list's place says so, as an empty list would. -->
+      <Card>
+        <Empty title={t("category.headlineNothing")} clear />
+      </Card>
     {:else if !items.length}
       <Card>
         {#if !on.length}

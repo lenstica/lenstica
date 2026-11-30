@@ -102,7 +102,7 @@
         onclick={() => model.go(i.category, i.id)}
       />
     {:else}
-      <Empty title={t("overview.nothing")}>{t("overview.noneBody", { severity, scope: model.scopeTitle })}</Empty>
+      <Empty title={t("overview.nothing")} clear>{t("overview.noneBody", { severity, scope: model.scopeTitle })}</Empty>
     {/each}
     {#if alerts.length > 10}
       <div class="px-4 py-2.5 text-xs text-faint">{t("overview.more", { count: alerts.length - 10 })}</div>

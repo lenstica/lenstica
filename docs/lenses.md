@@ -88,7 +88,7 @@ private-registry entries are skipped where the lockfile records the registry
 (npm, pnpm tarballs, Yarn 1, Bun, uv, Poetry, Cargo); Yarn 2+ lockfiles and
 pnpm's scoped registries do not, so packages from an `npmScopes` or
 `@scope:registry` registry are looked up on npm by name
-([#30](https://github.com/olekslitus/lenstica/issues/30)). Publish times and advisories are
+([#30](https://github.com/lenstica/lenstica/issues/30)). Publish times and advisories are
 cached, so after the first run (a minute or two for a large monorepo) passes
 take seconds. Each package is re-checked against OSV every 6 hours
 (`[lenses.vulnerabilities] refresh_hours`), because advisories, malware

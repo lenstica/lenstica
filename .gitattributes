@@ -1,0 +1,4 @@
+# Text files are checked out with LF line endings on every system, Windows included: files built
+# into the binary (include_str!: the AI-agent skill, templates, translations) and the tests'
+# expected output must be the same everywhere.
+* text=auto eol=lf

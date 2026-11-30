@@ -149,6 +149,17 @@ pub async fn list_assets(kinds: Option<Vec<String>>) -> Result<Value, String> {
     serde_json::to_value(assets::discover(&cfg, &kinds)).map_err(|e| e.to_string())
 }
 
+/// Start a container engine an Assets page found not running (its Start
+/// button), and wait until it answers, so the page can list what it holds.
+#[tauri::command]
+pub async fn start_engine(engine: String) -> Result<(), String> {
+    let cfg = Config::load().map_err(|e| format!("{e:#}"))?;
+    tauri::async_runtime::spawn_blocking(move || crate::assets::start_engine(&cfg, &engine))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| format!("{e:#}"))
+}
+
 #[tauri::command]
 pub fn action(app: AppHandle, msg: Value) -> Result<(), String> {
     if super::debug() {
@@ -250,6 +261,10 @@ fn handle(app: &AppHandle, msg: &Value) -> Result<()> {
                     .with_context(|| format!("no System Settings pane for `{key}`"))?
             };
             system::open_settings_pane(pane)?;
+        }
+        // A finding opened in the window: no longer new.
+        "openedFinding" => {
+            super::menu::opened(app, str_field(msg, "lens")?, str_field(msg, "key")?);
         }
         "openConfig" => crate::apps::open(crate::apps::Role::Editor, &config::ensure_exists()?)?,
         "ignorePackage" => {

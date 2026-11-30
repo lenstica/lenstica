@@ -32,6 +32,8 @@ export const listRepos = () => tauri().core.invoke<Repo[]>("list_repos");
 export const listListening = () => tauri().core.invoke<Listening[]>("list_listening");
 /** What is on this machine: every kind of asset, or only these. */
 export const listAssets = (kinds?: AssetKind[]) => tauri().core.invoke<Discovery[]>("list_assets", { kinds: kinds ?? null });
+/** Start a container engine an Assets page found not running; resolves once it answers. */
+export const startEngine = (engine: string) => tauri().core.invoke<void>("start_engine", { engine });
 /** The prompt Copy Prompt for AI Agent would copy for these findings (no key: all of a lens's alerts). */
 export const promptText = (items: { lens: string; key?: string }[]) =>
   tauri().core.invoke<{ text: string; count: number }>("prompt_text", { items });

@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="100 100 824 824">
+  <!-- The logo as an avatar (the GitHub organisation's): site/icon.svg cropped to its tile, the
+       graphite reaching every edge, as the site rounds or crops the corners itself.
+       scripts/social-card.ts renders it to avatar.png.
+       Lenstica: a library of lenses. Three glass lenses on graphite, growing
+       and brightening from left to right; light builds up where they overlap. -->
+  <defs>
+    <!-- the rim catches light at the top left and again at the bottom right -->
+    <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity="0.9"/>
+      <stop offset="0.5" stop-color="#fff" stop-opacity="0.2"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0.55"/>
+    </linearGradient>
+    <clipPath id="small"><path d="M344.1 347.0C398.8 347.0 443.1 420.9 443.1 512.0C443.1 603.1 398.8 677.0 344.1 677.0C289.5 677.0 245.1 603.1 245.1 512.0C245.1 420.9 289.5 347.0 344.1 347.0Z"/></clipPath>
+    <clipPath id="middle"><path d="M471.9 304.5C540.6 304.5 596.4 397.4 596.4 512.0C596.4 626.6 540.6 719.5 471.9 719.5C403.1 719.5 347.4 626.6 347.4 512.0C347.4 397.4 403.1 304.5 471.9 304.5Z"/></clipPath>
+    <clipPath id="large"><path d="M628.9 262.0C711.7 262.0 778.9 373.9 778.9 512.0C778.9 650.1 711.7 762.0 628.9 762.0C546.0 762.0 478.9 650.1 478.9 512.0C478.9 373.9 546.0 262.0 628.9 262.0Z"/></clipPath>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" fill="#1c1c1e"/>
+  <!-- the lenses -->
+  <path d="M344.1 347.0C398.8 347.0 443.1 420.9 443.1 512.0C443.1 603.1 398.8 677.0 344.1 677.0C289.5 677.0 245.1 603.1 245.1 512.0C245.1 420.9 289.5 347.0 344.1 347.0Z" fill="#fff" fill-opacity="0.08"/>
+  <path d="M471.9 304.5C540.6 304.5 596.4 397.4 596.4 512.0C596.4 626.6 540.6 719.5 471.9 719.5C403.1 719.5 347.4 626.6 347.4 512.0C347.4 397.4 403.1 304.5 471.9 304.5Z" fill="#fff" fill-opacity="0.18"/>
+  <path d="M628.9 262.0C711.7 262.0 778.9 373.9 778.9 512.0C778.9 650.1 711.7 762.0 628.9 762.0C546.0 762.0 478.9 650.1 478.9 512.0C478.9 373.9 546.0 262.0 628.9 262.0Z" fill="#fff" fill-opacity="0.4"/>
+  <!-- glass edges: a faint band inside each rim (its thickness), then the rim -->
+  <path d="M344.1 347.0C398.8 347.0 443.1 420.9 443.1 512.0C443.1 603.1 398.8 677.0 344.1 677.0C289.5 677.0 245.1 603.1 245.1 512.0C245.1 420.9 289.5 347.0 344.1 347.0Z" clip-path="url(#small)" fill="none" stroke="#fff" stroke-opacity="0.08" stroke-width="24"/>
+  <path d="M344.1 347.0C398.8 347.0 443.1 420.9 443.1 512.0C443.1 603.1 398.8 677.0 344.1 677.0C289.5 677.0 245.1 603.1 245.1 512.0C245.1 420.9 289.5 347.0 344.1 347.0Z" fill="none" stroke="url(#rim)" stroke-width="6" stroke-opacity="0.45"/>
+  <path d="M471.9 304.5C540.6 304.5 596.4 397.4 596.4 512.0C596.4 626.6 540.6 719.5 471.9 719.5C403.1 719.5 347.4 626.6 347.4 512.0C347.4 397.4 403.1 304.5 471.9 304.5Z" clip-path="url(#middle)" fill="none" stroke="#fff" stroke-opacity="0.12" stroke-width="24"/>
+  <path d="M471.9 304.5C540.6 304.5 596.4 397.4 596.4 512.0C596.4 626.6 540.6 719.5 471.9 719.5C403.1 719.5 347.4 626.6 347.4 512.0C347.4 397.4 403.1 304.5 471.9 304.5Z" fill="none" stroke="url(#rim)" stroke-width="6" stroke-opacity="0.75"/>
+  <path d="M628.9 262.0C711.7 262.0 778.9 373.9 778.9 512.0C778.9 650.1 711.7 762.0 628.9 762.0C546.0 762.0 478.9 650.1 478.9 512.0C478.9 373.9 546.0 262.0 628.9 262.0Z" clip-path="url(#large)" fill="none" stroke="#fff" stroke-opacity="0.18" stroke-width="24"/>
+  <path d="M628.9 262.0C711.7 262.0 778.9 373.9 778.9 512.0C778.9 650.1 711.7 762.0 628.9 762.0C546.0 762.0 478.9 650.1 478.9 512.0C478.9 373.9 546.0 262.0 628.9 262.0Z" fill="none" stroke="url(#rim)" stroke-width="6"/>
+</svg>

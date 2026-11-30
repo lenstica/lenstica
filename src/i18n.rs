@@ -225,10 +225,7 @@ mod tests {
             t!("menu.tooltipNeed", count = 3),
             "Lenstica: 3 need attention"
         );
-        assert_eq!(
-            t!("menu.severityCount", severity = "High", count = 142),
-            "High  142"
-        );
+        assert_eq!(t!("menu.counted", name = "High", count = 142), "High (142)");
         assert_eq!(message_or("categories.nope.title", "Nope", &[]), "Nope");
     }
 

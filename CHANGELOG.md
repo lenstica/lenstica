@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.2.0](https://github.com/lenstica/lenstica/compare/v0.1.0...v0.2.0) (2026-11-30)
+
+### Features
+
+- **site:** the logo's lenses in the header, and GitHub's star count
+- **menu:** open findings in Lenstica from the menu and from notifications
+- **site:** Secure your dev machine, built on standard tools ([#120](https://github.com/lenstica/lenstica/pull/120))
+- **site:** show the product, not the cooldown ([#118](https://github.com/lenstica/lenstica/pull/118))
+- **menu:** list new findings until each is opened
+
+### Fixes
+
+- **window:** rebuild assets/ui without the menu's old texts
+- **site:** ask for the styles and script by their version
+
 ## [0.1.0](https://github.com/lenstica/lenstica/releases/tag/v0.1.0) (2026-11-30)
 
 The first release of Lenstica, a security monitor for your development machine: a menu bar app, a window and a CLI for macOS, Windows and Linux.

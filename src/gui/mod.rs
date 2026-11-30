@@ -153,6 +153,8 @@ pub fn run(open_window: Option<String>) -> Result<()> {
             apply_appearance(app.handle());
             #[cfg(target_os = "macos")]
             menu_images::show();
+            #[cfg(target_os = "macos")]
+            crate::autostart::move_agent_to_login_item();
             menu::create(app.handle())?;
             match system::acquire_lock()? {
                 Some(lock) => {

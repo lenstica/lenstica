@@ -872,11 +872,18 @@ fn autostart_cmd(action: AutostartAction) -> Result<ExitCode> {
                 );
             }
             let path = autostart::install(kind, true)?;
-            println!(
-                "Installed {} ({}). It starts at login and is running now.",
-                tilde(&path),
-                exe.display()
-            );
+            if path.extension().is_some_and(|e| e == "app") {
+                println!(
+                    "{} opens at login (System Settings → General → Login Items) and is running now.",
+                    tilde(&path)
+                );
+            } else {
+                println!(
+                    "Installed {} ({}). It starts at login and is running now.",
+                    tilde(&path),
+                    exe.display()
+                );
+            }
         }
         AutostartAction::Uninstall => {
             let removed = autostart::uninstall(true)?;

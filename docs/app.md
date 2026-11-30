@@ -157,9 +157,13 @@ It registers:
 
 | Platform | Login item |
 |----------|------------|
-| macOS | a launchd agent, `~/Library/LaunchAgents/com.lenstica.agent.plist`, logging to `~/Library/Logs/lenstica.log` |
+| macOS | a login item for Lenstica.app, listed under System Settings → General → Login Items → Open at Login with its name and icon; turning it off there turns off Start at login. `lenstica autostart install` run from elsewhere (`~/.cargo/bin`) hands it to Lenstica.app in `/Applications` or `~/Applications`. Without the app, and with `--headless`, a launchd agent, `~/Library/LaunchAgents/com.lenstica.agent.plist`, logging to `~/Library/Logs/lenstica.log` |
 | Linux | an XDG autostart entry, or a systemd user unit with `--headless` |
 | Windows | the `HKCU\…\Run` key |
+
+A launch agent from an earlier version moves to a login item the first time
+the app starts. Unlike the agent, a login item is not restarted if the app
+crashes.
 
 Launched with no arguments outside a terminal (Finder, Explorer, a login item)
 the binary starts the menu bar app; in a terminal it prints `lenstica status`.

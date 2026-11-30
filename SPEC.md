@@ -141,7 +141,7 @@ lenstica (one binary: CLI + menu bar app + MCP server)
 | Settings | `~/.config/lenstica/lenstica.toml` (`$XDG_CONFIG_HOME`, `LENSTICA_CONFIG`) |
 | Results and caches | `~/.local/state/lenstica/` (`$XDG_STATE_HOME`) |
 | macOS app | `Lenstica.app`, bundle id `com.lenstica.app` |
-| macOS login item | `~/Library/LaunchAgents/com.lenstica.agent.plist`, log `~/Library/Logs/lenstica.log` |
+| macOS login item | Lenstica.app under Open at Login (`SMAppService.mainApp`); headless or without the app, `~/Library/LaunchAgents/com.lenstica.agent.plist`, log `~/Library/Logs/lenstica.log` |
 | Linux login item | `~/.config/autostart/lenstica.desktop` or `systemd --user lenstica.service` |
 | Windows login item | `HKCU\…\Run\Lenstica` |
 | Agent skill | `~/.claude/skills/lenstica/SKILL.md` (only when the user installs it) |
@@ -578,6 +578,7 @@ Newest last. Dates are when the work landed in the local build.
 | 2026-11-03 | Assets: identities (names only), repositories, applications, containers, virtual machines and extensions, listed locally on demand (`src/assets/`), in the sidebar above the categories with a page per kind (grouped by source, searchable, each with its details and the findings about it), `lenstica assets` and the MCP tool `lenstica_assets`; folders macOS keeps from apps without Full Disk Access are named, not silently skipped |
 | 2026-11-29 | Repository moved from the `lenstica` organisation to `olekslitus/lenstica`; old links redirect. The window is built with Bun |
 | 2026-11-29 | Rounder logo: the three lenses are ovals (60% as wide as they are tall) instead of pointed lenses, the two smaller ones more transparent; the menu bar glyph is the same three lenses a little rounder (67% as wide as tall), scaled to fill the menu bar like its neighbours; app icons regenerated |
+| 2026-11-29 | macOS: Start at login is a login item for Lenstica.app (`SMAppService.mainApp`), under Open at Login with its name and icon and in step with System Settings; an earlier version's launch agent moves over on first start (#44) |
 
 ## 10. Decisions
 

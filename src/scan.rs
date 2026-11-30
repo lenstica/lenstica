@@ -470,27 +470,18 @@ mod tests {
             7 * DAY,
             Utc::now(),
         );
-        let got: Vec<(String, &str)> = found
+        // Compared as paths, which takes "/" and "\\" alike on Windows.
+        let got: Vec<(&Path, &str)> = found
             .iter()
-            .map(|f| {
-                (
-                    f.full_path
-                        .strip_prefix(&root)
-                        .unwrap()
-                        // The same on every system.
-                        .to_string_lossy()
-                        .replace('\\', "/"),
-                    f.age.as_str(),
-                )
-            })
+            .map(|f| (f.full_path.strip_prefix(&root).unwrap(), f.age.as_str()))
             .collect();
         assert_eq!(
             got,
             vec![
-                ("off/.npmrc".to_string(), "disabled"),
-                ("py/pyproject.toml".to_string(), "2 days"),
-                ("rust/.cargo/config.toml".to_string(), "1 day"),
-                ("weak/pnpm-workspace.yaml".to_string(), "1 day"),
+                (Path::new("off/.npmrc"), "disabled"),
+                (Path::new("py/pyproject.toml"), "2 days"),
+                (Path::new("rust/.cargo/config.toml"), "1 day"),
+                (Path::new("weak/pnpm-workspace.yaml"), "1 day"),
             ]
         );
         fs::remove_dir_all(&root).unwrap();

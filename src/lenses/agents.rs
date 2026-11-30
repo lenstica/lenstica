@@ -2148,27 +2148,24 @@ mod tests {
             std::fs::create_dir_all(p.parent().unwrap()).unwrap();
             std::fs::write(&p, "x").unwrap();
         }
-        let mut found: Vec<String> =
+        // Compared as paths, which takes "/" and "\\" alike on Windows.
+        let mut found: Vec<PathBuf> =
             project_targets(std::slice::from_ref(&dir), &Exclude::default(), 6)
                 .into_iter()
-                // The same on every system.
-                .map(|t| {
-                    let rel = t.path.strip_prefix(&dir).unwrap();
-                    rel.to_string_lossy().replace('\\', "/")
-                })
+                .map(|t| t.path.strip_prefix(&dir).unwrap().to_path_buf())
                 .collect();
         found.sort();
-        assert_eq!(
-            found,
-            [
-                "app/.claude/settings.json",
-                "app/.claude/skills/x/SKILL.md",
-                "app/.cursor/rules/a.mdc",
-                "app/.github/copilot-instructions.md",
-                "app/.mcp.json",
-                "app/CLAUDE.md",
-            ]
-        );
+        let expected: Vec<PathBuf> = [
+            "app/.claude/settings.json",
+            "app/.claude/skills/x/SKILL.md",
+            "app/.cursor/rules/a.mdc",
+            "app/.github/copilot-instructions.md",
+            "app/.mcp.json",
+            "app/CLAUDE.md",
+        ]
+        .map(PathBuf::from)
+        .into();
+        assert_eq!(found, expected);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

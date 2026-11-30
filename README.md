@@ -5,7 +5,7 @@
 <h1 align="center">Lenstica</h1>
 
 <p align="center">
-  Security monitoring for your development machine.<br>
+  Secure Development.<br>
   <a href="https://lenstica.com"><strong>lenstica.com</strong></a> · <a href="https://lenstica.com/#download">Download</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="ROADMAP.md">Roadmap</a>
 </p>
 

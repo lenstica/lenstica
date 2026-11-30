@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Lenstica: Secure Development</title>
-<meta name="description" content="Finds malicious packages, exposed secrets, poisoned AI-agent instructions and open ports on your development machine. Free, open source, local-first.">
+<title>Lenstica - Secure your dev machine</title>
+<meta name="description" content="Set package cooldowns, find malicious packages, exposed secrets, poisoned AI-agent instructions and open ports. Free, open source, local-first.">
 <link rel="canonical" href="https://lenstica.com/">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-256.png">
@@ -16,8 +16,8 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Lenstica">
 <meta property="og:url" content="https://lenstica.com/">
-<meta property="og:title" content="Lenstica: Secure Development">
-<meta property="og:description" content="Malicious packages, exposed secrets, poisoned AI-agent instructions and open ports, found and fixed from your menu bar.">
+<meta property="og:title" content="Lenstica - Secure your dev machine">
+<meta property="og:description" content="Secure your dev machine - set package cooldowns, find malicious packages, exposed secrets, poisoned AI-agent instructions, and more.">
 <meta property="og:image" content="https://lenstica.com/social-card.png">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
@@ -28,7 +28,7 @@
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   "name": "Lenstica",
-  "description": "Secure development - finds malicious packages, exposed secrets, poisoned AI-agent instructions and open ports, sets package cooldowns, and fixes what it finds from your menu bar.",
+  "description": "Secure your dev machine - set package cooldowns, find malicious packages, exposed secrets, poisoned AI-agent instructions, and more.",
   "url": "https://lenstica.com/",
   "image": "https://lenstica.com/social-card.png",
   "screenshot": "https://lenstica.com/window-light.webp",
@@ -62,8 +62,8 @@
 <main>
   <div class="hero">
     <div class="wrap">
-      <h1>Secure Development</h1>
-      <p class="tagline">Malicious packages, exposed secrets, poisoned AI-agent instructions and open ports, found and fixed from your menu bar.</p>
+      <h1>Secure your dev machine</h1>
+      <p class="tagline">Set package cooldowns, find malicious packages, exposed secrets, poisoned AI-agent instructions, and more.</p>
       <div class="actions">
         <a class="btn primary" href="#download">Download</a>
         <a class="btn secondary" href="https://github.com/lenstica/lenstica">
@@ -132,7 +132,25 @@
           </ul>
         </div>
       </div>
-      <p class="plus">Plus your own lenses: <code>gitleaks</code> <code>osv-scanner</code> <code>trufflehog</code> or any tool that prints JSON.</p>
+    </div>
+  </section>
+
+  <section id="built-on">
+    <div class="wrap">
+      <h2>Built on standard tools</h2>
+      <div class="tools">
+        <a class="tool" href="https://osv.dev/"><b>OSV.dev</b><span>Vulnerability database, by Google</span></a>
+        <a class="tool" href="https://github.com/advisories"><b>GitHub Advisory Database</b><span>Advisories, through OSV.dev</span></a>
+        <a class="tool" href="https://github.com/ossf/malicious-packages"><b>OpenSSF Malicious Packages</b><span>Known malware, through OSV.dev</span></a>
+        <a class="tool" href="https://rustsec.org/"><b>RustSec</b><span>Rust advisories, through OSV.dev</span></a>
+        <a class="tool" href="https://intel.aikido.dev/"><b>Aikido Intel</b><span>Malware and telemetry lists</span></a>
+        <a class="tool" href="https://github.com/AikidoSec/safe-chain"><b>Aikido Safe Chain</b><span>Blocks malware at install</span></a>
+        <a class="tool" href="https://github.com/gitleaks/gitleaks"><b>gitleaks</b><span>Secret scanning</span></a>
+        <a class="tool" href="https://github.com/trufflesecurity/trufflehog"><b>TruffleHog</b><span>Secret scanning</span></a>
+        <a class="tool" href="https://github.com/google/osv-scanner"><b>OSV-Scanner</b><span>Lockfile scanning</span></a>
+        <a class="tool" href="/#features"><b>Your package managers</b><span>npm, pnpm, Yarn, Bun, uv, pip, Poetry and Cargo's own release-age settings</span></a>
+      </div>
+      <p class="plus">Or add your own: any tool that prints JSON.</p>
     </div>
   </section>
 

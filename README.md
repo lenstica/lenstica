@@ -5,7 +5,7 @@
 <h1 align="center">Lenstica</h1>
 
 <p align="center">
-  Secure Development.<br>
+  Secure your dev machine.<br>
   <a href="https://lenstica.com"><strong>lenstica.com</strong></a> · <a href="https://lenstica.com/#download">Download</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="ROADMAP.md">Roadmap</a>
 </p>
 
@@ -39,6 +39,26 @@ often a one-click fix.
 | **One-click fixes** | Fixes findings from the menu or the CLI, and backs up every file it edits |
 | **Your own lenses** | Runs your own checks: a Rust crate, any CLI that prints JSON, or gitleaks, osv-scanner and trufflehog |
 | **Local first** | Runs on your machine, with no account and no telemetry |
+
+## Built on
+
+Lenstica builds on the tools and data security teams already use:
+
+- [OSV.dev](https://osv.dev/), Google's open vulnerability database, with the
+  [GitHub Advisory Database](https://github.com/advisories),
+  [RustSec](https://rustsec.org/), PyPI's advisories and the
+  [OpenSSF malicious-packages](https://github.com/ossf/malicious-packages) list
+- [Aikido Intel](https://intel.aikido.dev/)'s malware lists, and
+  [Aikido Safe Chain](https://github.com/AikidoSec/safe-chain) to block
+  malicious packages at install
+- [gitleaks](https://github.com/gitleaks/gitleaks),
+  [TruffleHog](https://github.com/trufflesecurity/trufflehog) and
+  [OSV-Scanner](https://github.com/google/osv-scanner), run as lenses
+- npm, pnpm, Yarn, Bun, uv, pip, Poetry and Cargo's own minimum-release-age
+  settings, and the npm, PyPI and crates.io registries
+
+[docs/related-tools.md](docs/related-tools.md) lists more, and what Lenstica
+uses from each.
 
 ## Installation
 

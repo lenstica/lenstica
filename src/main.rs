@@ -1,4 +1,4 @@
-//! Lenstica — keep every package manager from installing versions newer than
+//! Lenstica - keep every package manager from installing versions newer than
 //! N days, and watch what is already installed: too-new, vulnerable,
 //! malicious and deprecated packages, and secrets a supply-chain attack
 //! could steal. Each check is a pluggable lens (see `checks`).
@@ -53,7 +53,7 @@ use crate::paths::tilde;
 #[command(
     name = "lenstica",
     version,
-    about = "Secure development - finds malicious packages, exposed secrets, poisoned AI-agent instructions and open ports, and sets package cooldowns",
+    about = "Secure your dev machine - set package cooldowns, find malicious packages, exposed secrets, poisoned AI-agent instructions, and more.",
     after_help = "Settings live in ~/.config/lenstica/lenstica.toml (created on first run).\nWith no command, `lenstica` prints `status`."
 )]
 struct Cli {

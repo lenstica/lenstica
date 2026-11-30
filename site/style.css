@@ -142,6 +142,18 @@ h2 { font-size: clamp(28px, 4vw, 36px); line-height: 1.15; letter-spacing: -0.02
 .plus { margin: 28px 0 0; color: var(--muted); font-size: 15px; }
 .plus code { font: 13.5px var(--mono); background: var(--glass); border: 1px solid var(--rim); border-radius: 6px; padding: 1px 6px; color: var(--fg); }
 
+/* Built on standard tools: a tile per tool or source, linking to it */
+.tools { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-top: 32px; }
+@media (max-width: 980px) { .tools { grid-template-columns: repeat(3, 1fr); } }
+@media (max-width: 620px) { .tools { grid-template-columns: repeat(2, 1fr); } }
+.tool {
+  display: flex; flex-direction: column; gap: 4px; padding: 16px 18px; border-radius: 14px;
+  background: var(--panel); border: 1px solid var(--line); box-shadow: var(--shadow); text-decoration: none;
+}
+.tool:hover { border-color: var(--rim); }
+.tool b { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+.tool span { font-size: 13px; line-height: 1.45; color: var(--muted); }
+
 /* Wherever you work */
 .everywhere { display: grid; grid-template-columns: 1fr 1.35fr; gap: 48px; align-items: center; }
 @media (max-width: 820px) { .everywhere { grid-template-columns: 1fr; gap: 28px; } }

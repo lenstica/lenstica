@@ -112,7 +112,7 @@ fn app_installed() -> bool {
 
 /// The bundle identifier in tauri.conf.json.
 #[cfg(target_os = "macos")]
-const BUNDLE_ID: &str = "com.lenstica.app";
+const BUNDLE_ID: &str = "com.lenstica.Lenstica";
 
 /// Post as Lenstica.app; `Ok(false)` when the app is not installed.
 #[cfg(target_os = "macos")]

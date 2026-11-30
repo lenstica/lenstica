@@ -41,14 +41,17 @@ impl Glyph {
         }
     }
 
-    /// Whether macOS should recolour it to match the menu bar.
+    /// Whether macOS should recolour it to match the menu bar. The dev build's
+    /// is always blue instead, to tell it from the released app's at a glance;
+    /// its tooltip still says when something needs attention.
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub fn is_template(self) -> bool {
-        self != Glyph::Problem
+        self != Glyph::Problem && !crate::flavor::DEV
     }
 
     fn color(self) -> &'static str {
         match self {
+            _ if crate::flavor::DEV => DEV_BLUE,
             Glyph::Problem => ATTENTION,
             _ if cfg!(target_os = "macos") => "#000000",
             _ => "#4084f5",
@@ -118,6 +121,8 @@ fn category_svg(c: lenstica_lens::Category) -> &'static str {
 // The status colours, the same as the window's design tokens
 // (`ui/src/app.css`); a test keeps the two in step.
 const ATTENTION: &str = "#ff9500";
+/// The dev build's lenses, always (macOS's system blue).
+const DEV_BLUE: &str = "#0a84ff";
 const CLEAR: &str = "#30a46c";
 const FAILED: &str = "#a18072";
 const RUNNING: &str = "#6e6ef8";

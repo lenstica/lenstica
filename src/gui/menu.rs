@@ -53,14 +53,7 @@ fn menu_image(icon: MenuIcon) -> Image<'static> {
 
 pub fn create(app: &AppHandle) -> Result<()> {
     let menu = Menu::new(app)?;
-    let builder = TrayIconBuilder::with_id(TRAY_ID);
-    // The dev build says so beside its icon, to tell it from the released one.
-    let builder = if crate::flavor::DEV {
-        builder.title("dev")
-    } else {
-        builder
-    };
-    builder
+    TrayIconBuilder::with_id(TRAY_ID)
         .icon(image(Glyph::Checking))
         .icon_as_template(Glyph::Checking.is_template())
         .tooltip(crate::flavor::NAME)

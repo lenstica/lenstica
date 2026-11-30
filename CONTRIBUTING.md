@@ -16,7 +16,7 @@ To try a change in the menu bar app while keeping the released one, build **Lens
 bun run dev-app    # builds the window and the app, installs ~/Applications/Lenstica Dev.app and opens it
 ```
 
-It has its own name and bundle id (so its own notifications, permissions and login item), its own settings (`~/.config/lenstica-dev/`), state and monitor lock, a "dev" beside its menu bar icon, and it never updates itself (`src/flavor.rs`, `tauri.dev.conf.json`). Both check the same machine, so each notifies; turn the dev copy's notifications off in its Settings if that's too much.
+It has its own name and bundle id (so its own notifications, permissions and login item), its own settings (`~/.config/lenstica-dev/`), state and monitor lock, blue lenses in the menu bar (always; its tooltip says when something needs attention), and it never updates itself (`src/flavor.rs`, `tauri.dev.conf.json`). Both check the same machine, so each notifies; turn the dev copy's notifications off in its Settings if that's too much.
 
 On Linux, the app needs `libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev`.
 

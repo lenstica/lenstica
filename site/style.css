@@ -74,7 +74,7 @@ nav a:hover { color: var(--fg); }
 @media (max-width: 560px) { nav .wide { display: none; } }
 
 /* Hero */
-.hero { padding: 56px 0 80px; text-align: center; }
+.hero { padding: 56px 0 80px; text-align: center; overflow: hidden; }
 h1 { font-size: clamp(38px, 7vw, 64px); line-height: 1.05; letter-spacing: -0.035em; margin: 0; font-weight: 700; text-wrap: balance; }
 .tagline { font-size: clamp(18px, 2.6vw, 22px); color: var(--muted); margin: 18px auto 0; max-width: 640px; line-height: 1.45; letter-spacing: -0.01em; text-wrap: balance; }
 .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 36px; }
@@ -99,6 +99,22 @@ h1 { font-size: clamp(38px, 7vw, 64px); line-height: 1.05; letter-spacing: -0.03
   box-shadow: 0 2px 4px rgb(16 16 20 / 0.06), 0 30px 70px -20px rgb(16 16 20 / 0.35);
 }
 .shot img { display: block; width: 100%; height: auto; }
+/* The logo's lenses behind the window: glass, growing and brightening left to right. */
+.stage { position: relative; }
+.shot { z-index: 1; }
+.lenses {
+  position: absolute; z-index: 0; left: 50%; top: 50%; width: min(1180px, 116%);
+  transform: translate(-50%, -40%); color: var(--fg); pointer-events: none; overflow: visible;
+}
+.lenses .glass path { fill: currentColor; }
+.lenses .glass .l1 { opacity: 0.025; }
+.lenses .glass .l2 { opacity: 0.045; }
+.lenses .glass .l3 { opacity: 0.07; }
+.lenses .rims path { stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
+.lenses .rims .l1 { opacity: 0.12; }
+.lenses .rims .l2 { opacity: 0.2; }
+.lenses .rims .l3 { opacity: 0.32; }
+
 /* The macOS window buttons, where the window leaves room for them. */
 /* 12px buttons 8px apart, 20px in, on the 1200px-wide screenshot. */
 .lights { position: absolute; top: 2.25%; left: 1.67%; display: flex; gap: 15.4%; width: 4.33%; }

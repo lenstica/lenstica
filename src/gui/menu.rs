@@ -174,13 +174,17 @@ fn counted(name: &str, total: usize, critical: usize) -> String {
     if total == 0 {
         return name.to_string();
     }
-    if cfg!(target_os = "macos") {
+    #[cfg(target_os = "macos")]
+    {
         use super::menu_images::{END, RED};
         match critical {
             0 => format!("{name}\t{total}"),
             c => format!("{name}\t{RED}\u{25CF} {c}{END}   {total}"),
         }
-    } else {
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = critical;
         format!("{name} ({total})")
     }
 }

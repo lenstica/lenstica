@@ -43,18 +43,45 @@
 }
 </script>
 <link rel="stylesheet" href="/style.css">
+<script src="/mark.js" defer></script>
 </head>
 <body>
 
 <header>
   <div class="wrap">
-    <a class="brand" href="/"><img src="/icon.svg" alt="">Lenstica</a>
+    <a class="brand" href="/"><svg class="mark" width="36" height="34" viewBox="232 250 560 524" aria-hidden="true" focusable="false">
+<defs>
+<linearGradient id="mark-rim" x1="0" y1="0" x2="1" y2="1">
+<stop offset="0" stop-color="currentColor" stop-opacity="0.9"/>
+<stop offset="0.5" stop-color="currentColor" stop-opacity="0.2"/>
+<stop offset="1" stop-color="currentColor" stop-opacity="0.55"/>
+</linearGradient>
+<clipPath id="mark-small"><path d="M344.1 347.0C398.8 347.0 443.1 420.9 443.1 512.0C443.1 603.1 398.8 677.0 344.1 677.0C289.5 677.0 245.1 603.1 245.1 512.0C245.1 420.9 289.5 347.0 344.1 347.0Z"/></clipPath>
+<clipPath id="mark-middle"><path d="M471.9 304.5C540.6 304.5 596.4 397.4 596.4 512.0C596.4 626.6 540.6 719.5 471.9 719.5C403.1 719.5 347.4 626.6 347.4 512.0C347.4 397.4 403.1 304.5 471.9 304.5Z"/></clipPath>
+<clipPath id="mark-large"><path d="M628.9 262.0C711.7 262.0 778.9 373.9 778.9 512.0C778.9 650.1 711.7 762.0 628.9 762.0C546.0 762.0 478.9 650.1 478.9 512.0C478.9 373.9 546.0 262.0 628.9 262.0Z"/></clipPath>
+</defs>
+<g class="lens back">
+<path d="M344.1 347.0C398.8 347.0 443.1 420.9 443.1 512.0C443.1 603.1 398.8 677.0 344.1 677.0C289.5 677.0 245.1 603.1 245.1 512.0C245.1 420.9 289.5 347.0 344.1 347.0Z" fill="currentColor" fill-opacity="0.16"/>
+<path d="M344.1 347.0C398.8 347.0 443.1 420.9 443.1 512.0C443.1 603.1 398.8 677.0 344.1 677.0C289.5 677.0 245.1 603.1 245.1 512.0C245.1 420.9 289.5 347.0 344.1 347.0Z" clip-path="url(#mark-small)" fill="none" stroke="currentColor" stroke-opacity="0.08" stroke-width="24"/>
+<path d="M344.1 347.0C398.8 347.0 443.1 420.9 443.1 512.0C443.1 603.1 398.8 677.0 344.1 677.0C289.5 677.0 245.1 603.1 245.1 512.0C245.1 420.9 289.5 347.0 344.1 347.0Z" fill="none" stroke="url(#mark-rim)" stroke-width="6" stroke-opacity="0.45"/>
+</g>
+<g class="lens middle">
+<path d="M471.9 304.5C540.6 304.5 596.4 397.4 596.4 512.0C596.4 626.6 540.6 719.5 471.9 719.5C403.1 719.5 347.4 626.6 347.4 512.0C347.4 397.4 403.1 304.5 471.9 304.5Z" fill="currentColor" fill-opacity="0.3"/>
+<path d="M471.9 304.5C540.6 304.5 596.4 397.4 596.4 512.0C596.4 626.6 540.6 719.5 471.9 719.5C403.1 719.5 347.4 626.6 347.4 512.0C347.4 397.4 403.1 304.5 471.9 304.5Z" clip-path="url(#mark-middle)" fill="none" stroke="currentColor" stroke-opacity="0.12" stroke-width="24"/>
+<path d="M471.9 304.5C540.6 304.5 596.4 397.4 596.4 512.0C596.4 626.6 540.6 719.5 471.9 719.5C403.1 719.5 347.4 626.6 347.4 512.0C347.4 397.4 403.1 304.5 471.9 304.5Z" fill="none" stroke="url(#mark-rim)" stroke-width="6" stroke-opacity="0.75"/>
+</g>
+<g class="lens front">
+<path d="M628.9 262.0C711.7 262.0 778.9 373.9 778.9 512.0C778.9 650.1 711.7 762.0 628.9 762.0C546.0 762.0 478.9 650.1 478.9 512.0C478.9 373.9 546.0 262.0 628.9 262.0Z" fill="currentColor" fill-opacity="0.55"/>
+<path d="M628.9 262.0C711.7 262.0 778.9 373.9 778.9 512.0C778.9 650.1 711.7 762.0 628.9 762.0C546.0 762.0 478.9 650.1 478.9 512.0C478.9 373.9 546.0 262.0 628.9 262.0Z" clip-path="url(#mark-large)" fill="none" stroke="currentColor" stroke-opacity="0.18" stroke-width="24"/>
+<path d="M628.9 262.0C711.7 262.0 778.9 373.9 778.9 512.0C778.9 650.1 711.7 762.0 628.9 762.0C546.0 762.0 478.9 650.1 478.9 512.0C478.9 373.9 546.0 262.0 628.9 262.0Z" fill="none" stroke="url(#mark-rim)" stroke-width="6"/>
+</g>
+</svg>Lenstica</a>
     <nav aria-label="Main">
       <a class="wide" href="/#features">Features</a>
       <a href="/#download">Download</a>
       <a class="wide" href="/changelog/">Changelog</a>
       <a class="wide" href="/roadmap/">Roadmap</a>
-      <a href="https://github.com/lenstica/lenstica">GitHub</a>
+      <a class="github" href="https://github.com/lenstica/lenstica">GitHub<!-- stars --><!-- /stars --></a>
     </nav>
   </div>
 </header>
@@ -62,7 +89,7 @@
 <main>
   <div class="hero">
     <div class="wrap">
-      <h1>Secure your dev machine</h1>
+      <h1>Secure your dev machine.</h1>
       <p class="tagline">Set package cooldowns, find malicious packages, exposed secrets, poisoned AI-agent instructions, and more.</p>
       <div class="actions">
         <a class="btn primary" href="#download">Download</a>

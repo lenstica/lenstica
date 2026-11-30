@@ -45,8 +45,6 @@
     --info: #8e8e96;
     --shadow: 0 1px 2px rgb(0 0 0 / 0.35), 0 8px 24px -12px rgb(0 0 0 / 0.5), inset 0 1px 0 rgb(255 255 255 / 0.05);
   }
-  /* The logo's graphite tile is the page colour here: give it a thin rim of light. */
-  .brand img { filter: drop-shadow(0 0 0.5px rgb(255 255 255 / 0.6)); }
 }
 
 * { box-sizing: border-box; }
@@ -67,16 +65,42 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--focus); outline
 header { padding: 20px 0; }
 header .wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; text-decoration: none; letter-spacing: -0.01em; }
-.brand img { width: 32px; height: 32px; }
-nav { display: flex; gap: 20px; font-size: 15px; }
+/* A wider area around the logo and name for the lenses to follow the pointer
+   in (mark.js): padding, taken back by the margins so nothing moves. */
+.brand { padding: 24px 32px; margin: -24px -32px; }
+/* The logo's lenses alone, inline, in the text colour (no tile: on either
+   theme they stand on the page itself). */
+.mark { color: var(--fg); --mx: 0; --my: 0; --spread: 0; display: block; overflow: visible; }
+.brand .mark { width: 36px; height: 34px; flex: none; }
+/* Moving lenses may leave the drawing's frame (overflow above): they're drawn whole anyway. */
+/* Over the logo, each lens moves toward the pointer by its depth (lengths in the logo's own
+   units: 560 across, so about 15 is a pixel at this size). */
+.mark .lens { transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.mark .back { --depth: 18; --side: -1; }
+.mark .middle { --depth: 36; --side: 0; }
+.mark .front { --depth: 60; --side: 1; }
+.mark .lens {
+  transform: translate(
+    calc((var(--mx) * var(--depth) + var(--spread) * var(--side) * 46) * 1px),
+    calc(var(--my) * var(--depth) * 0.6px)
+  );
+}
+.brand:hover .mark { --spread: 1; }
+@media (prefers-reduced-motion: reduce) { .mark .lens { transform: none; transition: none; } }
+nav { display: flex; align-items: center; gap: 20px; font-size: 15px; }
 nav a { color: var(--muted); text-decoration: none; }
 nav a:hover { color: var(--fg); }
+/* The star count after GitHub, filled in when the site is built (scripts/site.ts). */
+nav .github { display: inline-flex; align-items: center; gap: 8px; }
+.stars { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--rim); font-size: 13px; font-variant-numeric: tabular-nums; }
+.stars svg { width: 12px; height: 12px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 /* On a phone, only what the footer doesn't repeat. */
 @media (max-width: 560px) { nav .wide { display: none; } }
 
 /* Hero */
 .hero { padding: 56px 0 80px; text-align: center; }
-h1 { font-size: clamp(44px, 9vw, 80px); line-height: 1.05; letter-spacing: -0.035em; margin: 0; font-weight: 700; text-wrap: balance; }
+h1 { font-size: clamp(38px, 7vw, 64px); line-height: 1.05; letter-spacing: -0.035em; margin: 0; font-weight: 700; text-wrap: balance; }
 .tagline { font-size: clamp(18px, 2.6vw, 22px); color: var(--muted); margin: 18px auto 0; max-width: 640px; line-height: 1.45; letter-spacing: -0.01em; text-wrap: balance; }
 .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 36px; }
 .btn {

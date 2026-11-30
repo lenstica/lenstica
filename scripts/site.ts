@@ -17,6 +17,7 @@ import { escape, inline, render } from "./markdown";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const API = "https://api.github.com/repos/lenstica/lenstica/releases/latest";
+const REPO_API = "https://api.github.com/repos/lenstica/lenstica";
 const SITE = "https://lenstica.com";
 
 export interface Asset {
@@ -78,6 +79,26 @@ export function withDownloads(index: string, downloads: string | null): string {
   const marker = /<!-- downloads:[^>]*-->[\s\S]*?<!-- \/downloads -->/;
   if (!marker.test(index)) throw new Error("site/index.html has no <!-- downloads: … --> … <!-- /downloads --> section");
   return index.replace(marker, () => downloads);
+}
+
+/** A star count as GitHub shows one: 999, 1k, 1.2k, 12k. */
+export function starCount(n: number): string {
+  if (n < 1000) return String(n);
+  const k = n / 1000;
+  return `${k < 10 ? Math.floor(k * 10) / 10 : Math.floor(k)}k`.replace(".0k", "k");
+}
+
+/** The header's GitHub link with the repository's stars after it; unchanged without a count. */
+export function withStars(html: string, stars: number | null): string {
+  const marker = /<!-- stars -->[\s\S]*?<!-- \/stars -->/g;
+  if (!marker.test(html)) throw new Error("site/index.html has no <!-- stars --><!-- /stars --> in its header");
+  if (stars === null) return html;
+  const star =
+    '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M11.48 3.5a.56.56 0 0 1 1.04 0l2.13 5.11a.56.56 0 0 0 .48.35l5.52.44a.56.56 0 0 1 .32.99l-4.2 3.6a.56.56 0 0 0-.18.56l1.28 5.39a.56.56 0 0 1-.84.61l-4.72-2.88a.56.56 0 0 0-.59 0l-4.72 2.88a.56.56 0 0 1-.84-.61l1.28-5.39a.56.56 0 0 0-.18-.56l-4.2-3.6a.56.56 0 0 1 .32-.99l5.52-.44a.56.56 0 0 0 .48-.35Z"/></svg>';
+  return html.replace(
+    marker,
+    () => `<!-- stars --><span class="stars" title="${stars} stars on GitHub">${star}${starCount(stars)}<span class="sr-only"> stars</span></span><!-- /stars -->`,
+  );
 }
 
 const BLOB = "https://github.com/lenstica/lenstica/blob/main/";
@@ -194,6 +215,7 @@ ${headTags({ path, title: `${title} · Lenstica`, description, index: indexed })
 <meta name="theme-color" content="#1c1c1e" media="(prefers-color-scheme: dark)">
 <meta name="color-scheme" content="light dark">
 <link rel="stylesheet" href="/style.css">
+<script src="/mark.js" defer></script>
 </head>
 <body>
 
@@ -262,14 +284,30 @@ async function latestRelease(): Promise<GitHubRelease | null> {
   }
 }
 
+/** How many stars the repository has; null when GitHub can't be asked (offline). */
+async function repositoryStars(): Promise<number | null> {
+  const headers: Record<string, string> = { Accept: "application/vnd.github+json", "User-Agent": "lenstica-site" };
+  if (process.env.GH_TOKEN) headers.Authorization = `Bearer ${process.env.GH_TOKEN}`;
+  try {
+    const response = await fetch(REPO_API, { headers });
+    if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
+    return ((await response.json()) as { stargazers_count: number }).stargazers_count;
+  } catch (e) {
+    console.warn(`The star count couldn't be read (${e}); the header leaves it out.`);
+    return null;
+  }
+}
+
 async function build(out: string) {
   rmSync(out, { recursive: true, force: true });
   cpSync(join(root, "site"), out, { recursive: true });
-  const index = readFileSync(join(out, "index.html"), "utf8");
-  const release = await latestRelease();
+  // The header, stars and all, is the same on every page.
+  const [release, stars] = await Promise.all([latestRelease(), repositoryStars()]);
+  const index = withStars(readFileSync(join(out, "index.html"), "utf8"), stars);
   const downloads = release && downloadsHtml(release);
   writeFileSync(join(out, "index.html"), withDownloads(index, downloads));
   console.log(downloads ? `Downloads: Lenstica ${release!.tag_name}` : "Downloads: none yet; the page says so");
+  if (stars !== null) console.log(`Stars: ${stars}`);
 
   const markdownPages = [
     { file: "CHANGELOG.md", path: "/changelog/", title: "Changelog", description: "What changed in each release of Lenstica." },

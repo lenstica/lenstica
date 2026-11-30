@@ -1,6 +1,7 @@
 # Builds lenstica.com (`bun scripts/site.ts`: site/, the latest release's downloads, and the
 # changelog and roadmap pages from CHANGELOG.md and ROADMAP.md) and publishes it to GitHub Pages on
-# every push to main, and after each release (release.yml) for its downloads. site/CNAME holds the
+# every push to main, after each release (release.yml) for its downloads, and daily for the
+# header's GitHub star count. site/CNAME holds the
 # domain; the repository's Settings → Pages has Source set to "GitHub Actions".
 name: Website
 
@@ -8,6 +9,9 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  # Daily, so the header's GitHub star count stays current.
+  schedule:
+    - cron: "23 6 * * *"
 
 permissions:
   contents: read

@@ -5,7 +5,7 @@ import fc from "fast-check";
 import { escape, inline, render, slug } from "./markdown";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { brokenLinks, downloadsHtml, headTags, page, repositoryLinks, roadmapHtml, sitemap, withDownloads, type GitHubRelease } from "./site";
+import { brokenLinks, downloadsHtml, headTags, page, repositoryLinks, roadmapHtml, sitemap, starCount, withDownloads, withStars, type GitHubRelease } from "./site";
 
 const OUR_TAGS = /<\/?(?:p|h[1-4]|ul|ol|li|a|strong|em|code|pre|blockquote|hr)(?:\s[^<>]*)?>/g;
 
@@ -299,5 +299,38 @@ describe("search and sharing", () => {
       "https://lenstica.com/changelog/",
       "https://lenstica.com/roadmap/",
     ]);
+  });
+});
+
+describe("stars", () => {
+  test("counted as GitHub shows them", () => {
+    expect([0, 7, 999, 1000, 1049, 1250, 9999, 12_400, 120_000].map(starCount)).toEqual(["0", "7", "999", "1k", "1k", "1.2k", "9.9k", "12k", "120k"]);
+  });
+
+  test("a count is never longer than four characters, and never rounds up", () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 0, max: 999_999 }), (n) => {
+        const shown = starCount(n);
+        expect(shown.length).toBeLessThanOrEqual(4);
+        const value = shown.endsWith("k") ? Number(shown.slice(0, -1)) * 1000 : Number(shown);
+        expect(value).toBeLessThanOrEqual(n);
+      }),
+    );
+  });
+
+  test("they follow GitHub in the header, or nothing does without a count", () => {
+    const header = '<a class="github" href="https://github.com/lenstica/lenstica">GitHub<!-- stars --><!-- /stars --></a>';
+    const filled = withStars(header, 1250);
+    expect(filled).toContain('<span class="stars" title="1250 stars on GitHub">');
+    expect(filled).toContain('1.2k<span class="sr-only"> stars</span>');
+    // Filling again replaces the count rather than adding one.
+    expect(withStars(filled, 3).match(/class="stars"/g)).toHaveLength(1);
+    expect(withStars(header, null)).toBe(header);
+    expect(() => withStars("<nav></nav>", 3)).toThrow();
+  });
+
+  test("the home page has the place for them", () => {
+    const home = readFileSync(join(import.meta.dir, "..", "site", "index.html"), "utf8");
+    expect(home).toContain("<!-- stars --><!-- /stars -->");
   });
 });

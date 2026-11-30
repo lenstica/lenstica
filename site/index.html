@@ -165,25 +165,7 @@
       <!-- downloads: scripts/site.ts puts the latest release's downloads here. -->
       <p class="lede">The first release is on its way. Until then, build Lenstica from source with <a href="https://rustup.rs">Rust</a> 1.90 or newer.</p>
       <!-- /downloads -->
-      <details class="source" id="source">
-        <summary>Build from source</summary>
-        <div class="steps">
-          <div class="step">
-            <div class="step-head"><h3>Build</h3><button class="copy" type="button" data-copy="git clone https://github.com/lenstica/lenstica.git && cd lenstica
-cargo install --path .">Copy</button></div>
-            <div class="code"><pre><span class="p">$ </span>git clone https://github.com/lenstica/lenstica.git
-<span class="p">$ </span>cd lenstica
-<span class="p">$ </span>cargo install --path .</pre></div>
-          </div>
-          <div class="step">
-            <div class="step-head"><h3>Start</h3><button class="copy" type="button" data-copy="lenstica status
-lenstica autostart install">Copy</button></div>
-            <div class="code"><pre><span class="p">$ </span>lenstica status             <span class="c"># what needs attention</span>
-<span class="p">$ </span>lenstica autostart install  <span class="c"># start at login</span></pre></div>
-          </div>
-        </div>
-        <p class="note">On Linux, first install <code>libgtk-3-dev libayatana-appindicator3-dev libwebkit2gtk-4.1-dev</code>, or build just the CLI. See the <a href="https://github.com/lenstica/lenstica#installation">README</a>. A copy built from source doesn't update itself.</p>
-      </details>
+      <p class="note">Prefer to build it yourself? Follow the <a href="https://github.com/lenstica/lenstica#installation">instructions on GitHub</a>.</p>
     </div>
   </section>
 </main>
@@ -203,16 +185,6 @@ lenstica autostart install">Copy</button></div>
   var card = os && document.querySelector('.dl[data-os="' + os + '"]');
   if (card) { card.classList.add("yours"); card.parentNode.prepend(card); }
 })();
-// A link to #source opens it.
-if (location.hash === "#source") document.getElementById("source").open = true;
-document.querySelectorAll(".copy").forEach(function (b) {
-  b.addEventListener("click", function () {
-    navigator.clipboard.writeText(b.dataset.copy).then(function () {
-      b.textContent = "Copied";
-      setTimeout(function () { b.textContent = "Copy"; }, 1500);
-    });
-  });
-});
 </script>
 </body>
 </html>

@@ -2151,7 +2151,11 @@ mod tests {
         let mut found: Vec<String> =
             project_targets(std::slice::from_ref(&dir), &Exclude::default(), 6)
                 .into_iter()
-                .map(|t| t.path.strip_prefix(&dir).unwrap().display().to_string())
+                // The same on every system.
+                .map(|t| {
+                    let rel = t.path.strip_prefix(&dir).unwrap();
+                    rel.to_string_lossy().replace('\\', "/")
+                })
                 .collect();
         found.sort();
         assert_eq!(

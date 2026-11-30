@@ -357,6 +357,19 @@ fn worktrees_of(repos: &[PathBuf], search: &OsStr) -> Vec<(PathBuf, PathBuf)> {
     let Some(git) = exec::find("git", search) else {
         return Vec::new();
     };
+    // git prints paths its own way: forward slashes on Windows, symbolic links
+    // resolved. One that is a repository found here is given as found, so it
+    // compares equal to the roots and exclusions it was found from.
+    let known: Vec<(PathBuf, &PathBuf)> = repos
+        .iter()
+        .filter_map(|r| Some((r.canonicalize().ok()?, r)))
+        .collect();
+    let as_found = |path: PathBuf| {
+        path.canonicalize()
+            .ok()
+            .and_then(|real| known.iter().find(|(k, _)| *k == real))
+            .map_or(path, |(_, r)| (*r).clone())
+    };
     let mut seen: BTreeSet<PathBuf> = BTreeSet::new();
     let mut found = Vec::new();
     for repo in repos {
@@ -381,7 +394,7 @@ fn worktrees_of(repos: &[PathBuf], search: &OsStr) -> Vec<(PathBuf, PathBuf)> {
             let Some(path) = line.strip_prefix("worktree ") else {
                 continue;
             };
-            let path = PathBuf::from(path);
+            let path = as_found(PathBuf::from(path));
             let main = main.get_or_insert_with(|| path.clone()).clone();
             if seen.insert(path.clone()) && path != main && path.is_dir() {
                 found.push((main, path));
@@ -464,8 +477,9 @@ mod tests {
                     f.full_path
                         .strip_prefix(&root)
                         .unwrap()
-                        .display()
-                        .to_string(),
+                        // The same on every system.
+                        .to_string_lossy()
+                        .replace('\\', "/"),
                     f.age.as_str(),
                 )
             })
@@ -560,6 +574,24 @@ mod tests {
         let listed = repositories(std::slice::from_ref(&code), 6, &search);
         assert_eq!(listed.len(), 3, "{listed:?}");
         assert_eq!(listed.iter().filter(|r| r.worktree_of.is_some()).count(), 2);
+        // The same with the folder as configured rather than as git prints it
+        // (git resolves macOS's /var to /private/var, and writes C:/… on Windows):
+        // a worktree's checkout is still the repository that was found.
+        let raw = base.join("code");
+        cfg.scan.exclude = vec![raw.join("app").to_string_lossy().into_owned()];
+        assert_eq!(
+            roots(&cfg, vec![raw.clone()], &search).paths,
+            vec![raw.clone()]
+        );
+        let listed = repositories(std::slice::from_ref(&raw), 6, &search);
+        let app = raw.join("app");
+        assert!(
+            listed
+                .iter()
+                .filter(|r| r.worktree_of.is_some())
+                .all(|r| r.worktree_of.as_ref() == Some(&app)),
+            "{listed:?}"
+        );
         cfg.scan.exclude.clear();
 
         cfg.scan.worktrees = false;

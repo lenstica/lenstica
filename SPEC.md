@@ -577,7 +577,7 @@ Newest last. Dates are when the work landed in the local build.
 | 2026-11-03 | Permissions per app under Assets → Applications: macOS Privacy & Security grants (both TCC databases, with Full Disk Access) and system extensions, each with a link to its System Settings pane, programs and helpers holding grants listed too, elevated ones tagged and filterable; Linux Flatpak permissions (manifest and overrides) and AppImages as unsandboxed |
 | 2026-11-03 | Assets: identities (names only), repositories, applications, containers, virtual machines and extensions, listed locally on demand (`src/assets/`), in the sidebar above the categories with a page per kind (grouped by source, searchable, each with its details and the findings about it), `lenstica assets` and the MCP tool `lenstica_assets`; folders macOS keeps from apps without Full Disk Access are named, not silently skipped |
 | 2026-11-29 | Repository moved from the `lenstica` organisation to `olekslitus/lenstica`; old links redirect. The window is built with Bun |
-| 2026-11-29 | Rounder logo: the three lenses are ovals instead of pointed lenses (width 60% of height in the app icon; 75% in the menu bar and window glyph, so they stay distinct at small sizes); app icons regenerated |
+| 2026-11-29 | Rounder logo: the three lenses are ovals (60% as wide as they are tall) instead of pointed lenses, the two smaller ones more transparent; the menu bar and window glyph are the same three ovals, scaled to fill the menu bar like its neighbours; app icons regenerated |
 
 ## 10. Decisions
 

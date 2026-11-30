@@ -1136,6 +1136,42 @@ fn main_checkout(repo: &Path) -> PathBuf {
 
 /// Whether a path names production (`.env.prod`, `deploy/production/`),
 /// by whole words so `product-site` does not count.
+/// A file as a person names it: its name, after its folder when it has one
+/// (`apis/.env`); long generated folder names (hashes) are shortened.
+fn nearby(path: &Path) -> String {
+    let parts: Vec<String> = path
+        .components()
+        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+        .collect();
+    match parts.as_slice() {
+        [] => String::new(),
+        [name] => cut(name, 40),
+        [.., folder, name] => format!("{}/{}", short(folder), cut(name, 40)),
+    }
+}
+
+/// A folder name, cut to 24 characters.
+fn short(part: &str) -> String {
+    cut(part, 24)
+}
+
+fn cut(part: &str, max: usize) -> String {
+    if part.chars().count() <= max {
+        part.to_string()
+    } else {
+        format!("{}…", part.chars().take(max - 4).collect::<String>())
+    }
+}
+
+/// "private key" -> "Private key".
+fn capitalized(text: &str) -> String {
+    let mut chars = text.chars();
+    chars
+        .next()
+        .map(|c| c.to_uppercase().chain(chars).collect())
+        .unwrap_or_default()
+}
+
 fn production(path: &str) -> bool {
     path.split(['/', '\\', '.', '-', '_'])
         .any(|w| w.eq_ignore_ascii_case("prod") || w.eq_ignore_ascii_case("production"))
@@ -1209,21 +1245,44 @@ fn project_files(roots: &[PathBuf], exclude: &Exclude, max_depth: usize, out: &m
             Severity::Medium
         };
         let collapsed = rel.ends_with("/*");
-        let copies_text = match (copies.len(), collapsed) {
-            (1, _) => String::new(),
-            (n, true) => format!(" ({n} files)"),
-            (n, false) => format!(" ({n} copies)"),
-        };
-        // One copy: its full path says which project it is; several: the path they share.
-        let shown = if copies.len() == 1 {
-            tilde(&copies[0])
+        // The title says what is exposed, then where in plain words: the file
+        // (with its folder when not at the top of its project) and the project.
+        // Full paths stay in the locations.
+        let first = &copies[0];
+        let root = first.parent().and_then(|d| repo_root(d, &mut repos));
+        let place = if collapsed {
+            let dir = rel.trim_end_matches("/*");
+            format!("{}/", short(dir.rsplit(['/', '\\']).next().unwrap_or(dir)))
         } else {
-            rel.clone()
+            let inside = root
+                .as_ref()
+                .and_then(|r| first.strip_prefix(r).ok())
+                .unwrap_or(first);
+            nearby(inside)
+        };
+        let mut context: Vec<String> = root
+            .as_ref()
+            .and_then(|r| {
+                main_checkout(r)
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+            })
+            .into_iter()
+            .collect();
+        match (copies.len(), collapsed) {
+            (1, _) => {}
+            (n, true) => context.push(format!("{n} files")),
+            (n, false) => context.push(format!("{n} copies")),
+        }
+        let context = if context.is_empty() {
+            String::new()
+        } else {
+            format!(" ({})", context.join(", "))
         };
         let title = match &found {
-            Found::WholeFile(what) => format!("{shown}: {what}{copies_text}"),
+            Found::WholeFile(what) => format!("{} in {place}{context}", capitalized(what)),
             Found::Names(names) => format!(
-                "{shown} holds {} {}{copies_text}",
+                "{} {} in {place}{context}",
                 names.len(),
                 if names.len() == 1 {
                     "secret"
@@ -1423,17 +1482,11 @@ mod tests {
             .iter()
             .find(|f| f.locations.len() == 3)
             .expect("the worktrees grouped");
-        assert!(
-            f.title
-                .ends_with("main/.env.production holds 1 secret (3 copies)"),
-            "{}",
-            f.title
-        );
+        assert_eq!(f.title, "1 secret in .env.production (main, 3 copies)");
         assert_eq!(f.severity, Severity::High);
         assert!(
-            titles
-                .iter()
-                .any(|t| t.ends_with("other/.env.production holds 1 secret"))
+            titles.contains(&"1 secret in .env.production (other)"),
+            "{titles:?}"
         );
         assert!(!serde_json::to_string(f).unwrap().contains("correcthorse"));
 
@@ -1455,13 +1508,7 @@ mod tests {
             &mut out,
         );
         assert_eq!(out.findings.len(), 1);
-        assert!(
-            out.findings[0]
-                .title
-                .ends_with("vpn-users/*: private key (3 files)"),
-            "{}",
-            out.findings[0].title
-        );
+        assert_eq!(out.findings[0].title, "Private key in vpn-users/ (3 files)");
         std::fs::remove_dir_all(&base).unwrap();
     }
 }

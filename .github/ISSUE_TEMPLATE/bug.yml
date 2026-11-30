@@ -14,7 +14,7 @@ body:
     attributes:
       label: Version
       description: Filled in when you come from Report an issue in Lenstica; otherwise `lenstica --version`, and your system.
-      placeholder: 0.1.0 on macOS
+      placeholder: 0.1.0-alpha.1 on macOS
   - type: markdown
     attributes:
       value: Please leave out anything private, such as tokens, keys or the contents of your files.

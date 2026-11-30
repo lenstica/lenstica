@@ -2349,7 +2349,7 @@ dependencies = [
 
 [[package]]
 name = "lenstica"
-version = "0.1.0"
+version = "0.1.0-alpha.1"
 dependencies = [
  "anyhow",
  "block2",
@@ -2366,6 +2366,7 @@ dependencies = [
  "proptest",
  "regex",
  "resvg",
+ "semver",
  "serde",
  "serde_json",
  "tauri",

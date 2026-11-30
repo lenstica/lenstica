@@ -6,6 +6,7 @@ import fc from "fast-check";
 import {
   HEADER,
   MAX_TITLE,
+  RELEASE_TITLE,
   REPO,
   TYPES,
   addToChangelog,
@@ -14,6 +15,7 @@ import {
   compare,
   downloadName,
   manifestOf,
+  msiVersion,
   nextRelease,
   notes,
   notesOf,
@@ -26,7 +28,8 @@ import {
 const commit = (subject: string, body = "", hash?: string) => parseCommit(subject, body, hash);
 
 // Generators.
-const version = fc.tuple(fc.nat(30), fc.nat(30), fc.nat(30)).map(([a, b, c]) => `${a}.${b}.${c}`);
+const release = fc.tuple(fc.nat(30), fc.nat(30), fc.nat(30)).map(([a, b, c]) => `${a}.${b}.${c}`);
+const version = fc.oneof(release, fc.tuple(release, fc.integer({ min: 1, max: 30 })).map(([v, n]) => `${v}-alpha.${n}`));
 const word = fc.stringMatching(/^[a-z][a-z0-9]{0,8}$/);
 const subjectText = fc.stringMatching(/^[A-Za-z0-9][A-Za-z0-9 ,'-]{0,40}[A-Za-z0-9]$/);
 const conventional = fc
@@ -75,6 +78,29 @@ describe("versions", () => {
     expect(bump("1.2.3", [commit("docs: x"), commit("chore: y"), commit("Plain subject")])).toBeNull();
   });
 
+  test("an alpha's next release is the next alpha, whatever calls for it", () => {
+    expect(bump("0.1.0-alpha.1", [commit("fix: x")])).toBe("0.1.0-alpha.2");
+    expect(bump("0.1.0-alpha.9", [commit("feat!: x")])).toBe("0.1.0-alpha.10");
+    expect(bump("0.1.0-alpha.2", [commit("docs: x")])).toBeNull();
+  });
+
+  test("alphas come in order, before their release", () => {
+    expect(compare("0.1.0-alpha.2", "0.1.0-alpha.10")).toBe(-1);
+    expect(compare("0.1.0-alpha.10", "0.1.0")).toBe(-1);
+    expect(compare("0.1.0", "0.1.0-alpha.10")).toBe(1);
+    expect(compare("0.1.0-alpha.3", "0.0.9")).toBe(1);
+  });
+
+  test("an .msi's version carries an alpha's number in the fourth place", () => {
+    expect(msiVersion("0.1.0-alpha.3")).toBe("0.1.0.3");
+    expect(msiVersion("0.1.0")).toBeNull();
+  });
+
+  test("a release pull request's title carries an alpha's version", () => {
+    expect(RELEASE_TITLE.exec("chore(release): v0.1.0-alpha.2 (#130)")?.groups?.version).toBe("0.1.0-alpha.2");
+    expect(RELEASE_TITLE.exec("chore(release): v0.2.0")?.groups?.version).toBe("0.2.0");
+  });
+
   test("a bump is always newer, and only feat, fix, perf or a breaking change call for one", () => {
     fc.assert(
       fc.property(version, fc.array(anyCommit, { maxLength: 8 }), (current, commits) => {
@@ -99,7 +125,7 @@ describe("versions", () => {
   test("compare is a total order", () => {
     fc.assert(
       fc.property(version, version, version, (a, b, c) => {
-        expect(compare(a, b)).toBe(-compare(b, a));
+        expect(compare(a, b) + compare(b, a)).toBe(0);
         expect(compare(a, a)).toBe(0);
         if (compare(a, b) <= 0 && compare(b, c) <= 0) expect(compare(a, c)).toBeLessThanOrEqual(0);
       }),
@@ -122,7 +148,7 @@ describe("versions", () => {
   });
 
   test("the real Cargo.toml has a version", async () => {
-    expect(cargoVersion(await Bun.file(new URL("../Cargo.toml", import.meta.url)).text())).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(cargoVersion(await Bun.file(new URL("../Cargo.toml", import.meta.url)).text())).toMatch(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$/);
   });
 });
 
@@ -174,6 +200,12 @@ describe("notes", () => {
     expect(nextRelease(null, "0.1.0", [])?.version).toBe("0.1.0");
     expect(nextRelease("v0.1.0", "0.1.0", [commit("fix: x")])?.version).toBe("0.1.1");
     expect(nextRelease("v0.1.0", "0.1.0", [commit("docs: x")])).toBeNull();
+  });
+
+  test("a version set by hand, newer than the last release, is the next one", () => {
+    expect(nextRelease(null, "0.1.0-alpha.1", [])?.version).toBe("0.1.0-alpha.1");
+    expect(nextRelease("v0.1.0-alpha.7", "0.1.0", [commit("docs: x")])?.version).toBe("0.1.0");
+    expect(nextRelease("v0.1.0-alpha.7", "0.1.0-alpha.7", [commit("fix: x")])?.version).toBe("0.1.0-alpha.8");
   });
 });
 
@@ -235,6 +267,17 @@ describe("downloads", () => {
       "latest.json": "latest.json",
     };
     for (const [from, to] of Object.entries(names)) expect(downloadName(from, "0.2.0")).toBe(to);
+  });
+
+  test("an alpha's named the same way", () => {
+    const names = {
+      "Lenstica_0.1.0-alpha.2_universal.dmg": "lenstica_0.1.0-alpha.2_macos_universal.dmg",
+      "Lenstica.app.tar.gz": "lenstica_0.1.0-alpha.2_macos_universal.app.tar.gz",
+      "Lenstica_0.1.0-alpha.2_x64-setup.exe": "lenstica_0.1.0-alpha.2_windows_x64-setup.exe",
+      "Lenstica_0.1.0-alpha.2_x64_en-US.msi": "lenstica_0.1.0-alpha.2_windows_x64.msi",
+      "Lenstica_0.1.0-alpha.2_amd64.AppImage": "lenstica_0.1.0-alpha.2_linux_amd64.AppImage",
+    };
+    for (const [from, to] of Object.entries(names)) expect(downloadName(from, "0.1.0-alpha.2")).toBe(to);
   });
 
   const built = fc.constantFrom(

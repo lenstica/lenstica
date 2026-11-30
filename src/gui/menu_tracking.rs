@@ -25,11 +25,8 @@ pub fn is_open() -> bool {
 /// is open any more, so the caller applies it now.
 pub fn defer() -> bool {
     PENDING.store(true, Ordering::SeqCst);
-    // Closed in between: take the refresh back.
-    if !is_open() && PENDING.swap(false, Ordering::SeqCst) {
-        return false;
-    }
-    true
+    // Closed in between: take the refresh back, unless the close already took it.
+    is_open() || !PENDING.swap(false, Ordering::SeqCst)
 }
 
 fn closed() {

@@ -1,6 +1,6 @@
 [package]
 name = "lenstica"
-version = "0.1.0"
+version = "0.1.0-alpha.1"
 edition = "2024"
 description = "Security monitoring for developers, built from pluggable lenses."
 homepage = "https://lenstica.com"
@@ -34,6 +34,8 @@ tauri-plugin-single-instance = { version = "2", optional = true }
 tauri-plugin-clipboard-manager = { version = "=2.5.0", optional = true }
 # Updates the app from its GitHub releases (src/gui/updates.rs).
 tauri-plugin-updater = { version = "2.14.1", optional = true }
+# The app's own version and its releases', alphas before their release (0.1.0-alpha.2 < 0.1.0).
+semver = { version = "1.0.28", optional = true }
 listeners = "=0.6.1"
 plist = "1.10.3"
 
@@ -43,7 +45,7 @@ default = ["tray", "secrets"]
 secrets = ["dep:lenstica-secrets"]
 # Menu bar app and window, built on Tauri. On Linux this needs the GTK 3,
 # libayatana-appindicator and WebKitGTK development packages.
-tray = ["dep:tauri", "dep:tauri-plugin-updater", "dep:tauri-build", "dep:tauri-plugin-single-instance", "dep:tauri-plugin-clipboard-manager", "dep:resvg", "dep:objc2", "dep:block2"]
+tray = ["dep:tauri", "dep:tauri-plugin-updater", "dep:semver", "dep:tauri-build", "dep:tauri-plugin-single-instance", "dep:tauri-plugin-clipboard-manager", "dep:resvg", "dep:objc2", "dep:block2"]
 tauri-plugin-updater = ["dep:tauri-plugin-updater"]
 
 [target.'cfg(not(target_os = "macos"))'.dependencies]

@@ -1,8 +1,8 @@
 # Changelog
 
-## [0.1.0](https://github.com/lenstica/lenstica/releases/tag/v0.1.0) (2026-11-30)
+## [0.1.0-alpha.1](https://github.com/lenstica/lenstica/releases/tag/v0.1.0-alpha.1) (2026-11-30)
 
-The first release of Lenstica, a security monitor for your development machine: a menu bar app, a window and a CLI for macOS, Windows and Linux.
+The first alpha of Lenstica, a security monitor for your development machine: a menu bar app, a window and a CLI for macOS, Windows and Linux.
 
 - **A 7-day cooldown in every package manager.** npm, pnpm, Yarn, Bun, uv, pip, Poetry and Cargo only install versions at least a week old, and Lenstica puts the setting back if something resets it.
 - **Lenses for what slips through:** too-new, deprecated, vulnerable and malicious packages in every lockfile and global install; exposed credentials, found without storing or showing their values; poisoned AI-agent instructions and risky agent settings; services other devices on your network can reach; and software installed before it was a week old.
@@ -13,12 +13,21 @@ The first release of Lenstica, a security monitor for your development machine: 
 
 ### Features
 
+- **release:** alpha versions, 0.1.0-alpha.N ([#125](https://github.com/lenstica/lenstica/pull/125))
+- **site:** the logo's lenses in the header, and GitHub's star count
+- **menu:** open findings in Lenstica from the menu and from notifications
+- **site:** Secure your dev machine, built on standard tools ([#120](https://github.com/lenstica/lenstica/pull/120))
+- **site:** show the product, not the cooldown ([#118](https://github.com/lenstica/lenstica/pull/118))
+- **menu:** list new findings until each is opened
 - **assets:** start a container engine from its blind spot
 - **site:** sharing card, sitemap, structured data and 404 page
 - **release:** releases, auto-updates, downloads, changelog and roadmap
 
 ### Fixes
 
+- **app:** bundle id com.lenstica.Lenstica ([#124](https://github.com/lenstica/lenstica/pull/124))
+- **window:** rebuild assets/ui without the menu's old texts
+- **site:** ask for the styles and script by their version
 - **window:** a lighter selection in the light theme
 - **windows:** build files into the app with LF line endings
 - **scan:** leave out a repository's worktrees when git spells its path differently

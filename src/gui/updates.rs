@@ -17,12 +17,12 @@ use std::time::Duration as StdDuration;
 
 use anyhow::{Context, Result};
 use chrono::{DateTime, Duration, Utc};
+use semver::Version;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, Url};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 use crate::config::Config;
-use crate::version::Version;
 
 /// Lenstica's releases, newest first (drafts are left out for a caller without access).
 const RELEASES: &str = "https://api.github.com/repos/lenstica/lenstica/releases?per_page=30";
@@ -207,9 +207,8 @@ fn look_for(app: &AppHandle, cfg: &Config, wait: Duration, download: bool) -> Re
     .context("cannot list Lenstica's releases")?;
     let releases: Vec<Release> =
         serde_json::from_str(&body).context("unexpected answer listing Lenstica's releases")?;
-    let current =
-        Version::parse(&app.package_info().version.to_string()).context("this build's version")?;
-    let choice = choose(releases, current, wait, Utc::now());
+    let current = app.package_info().version.clone();
+    let choice = choose(releases, &current, wait, Utc::now());
     Ok(match (choice.due, choice.newest) {
         (Some(due), _) if download => fetch(app, due)?,
         (_, Some(newest)) => Status::Available {
@@ -382,26 +381,16 @@ struct Choice {
     due: Option<Candidate>,
 }
 
-/// A release's version from its tag, `v1.2.3`; nothing for a pre-release
-/// (`v1.2.3-beta.1`) or any other tag.
+/// A release's version from its tag: `v1.2.3`, or an alpha such as
+/// `v0.1.0-alpha.2`, which comes before `v0.1.0`; nothing for any other tag.
 fn tag_version(tag: &str) -> Option<Version> {
-    let parts: Vec<u64> = tag
-        .strip_prefix('v')?
-        .split('.')
-        .map(|n| {
-            let digits = !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit());
-            digits.then(|| n.parse().ok()).flatten()
-        })
-        .collect::<Option<_>>()?;
-    match parts[..] {
-        [major, minor, patch] => Some(Version::new(major, minor, patch)),
-        _ => None,
-    }
+    let version = Version::parse(tag.strip_prefix('v')?).ok()?;
+    version.build.is_empty().then_some(version)
 }
 
 /// Of `releases`, those newer than `current` that are published and have a
 /// manifest: the newest, and the newest that has been out for `wait` at `now`.
-fn choose(releases: Vec<Release>, current: Version, wait: Duration, now: DateTime<Utc>) -> Choice {
+fn choose(releases: Vec<Release>, current: &Version, wait: Duration, now: DateTime<Utc>) -> Choice {
     let newer: Vec<Candidate> = releases
         .into_iter()
         .filter(|r| !r.draft && !r.prerelease)
@@ -416,13 +405,16 @@ fn choose(releases: Vec<Release>, current: Version, wait: Duration, now: DateTim
                     .browser_download_url,
             })
         })
-        .filter(|c| c.version > current)
+        .filter(|c| c.version > *current)
         .collect();
-    let newest = newer.iter().max_by_key(|c| c.version).cloned();
+    let newest = newer
+        .iter()
+        .max_by(|a, b| a.version.cmp(&b.version))
+        .cloned();
     let due = newer
         .into_iter()
         .filter(|c| c.published + wait <= now)
-        .max_by_key(|c| c.version);
+        .max_by(|a, b| a.version.cmp(&b.version));
     Choice { newest, due }
 }
 
@@ -468,7 +460,7 @@ mod tests {
             ]
         };
         let current = Version::new(0, 2, 0);
-        let pick = |days| chosen(choose(releases(), current, Duration::days(days), now()));
+        let pick = |days| chosen(choose(releases(), &current, Duration::days(days), now()));
         assert_eq!(pick(7), ["0.4.0", "0.3.0"]);
         assert_eq!(pick(14), ["0.4.0", "-"]);
         assert_eq!(pick(0), ["0.4.0", "0.4.0"]);
@@ -481,7 +473,7 @@ mod tests {
             release("v0.1.0", now() - Duration::days(30)),
         ];
         assert_eq!(
-            choose(releases, Version::new(0, 2, 0), Duration::days(7), now()),
+            choose(releases, &Version::new(0, 2, 0), Duration::days(7), now()),
             Choice::default()
         );
     }
@@ -502,14 +494,14 @@ mod tests {
             prerelease,
             bare,
             unpublished,
-            release("v0.3.0-beta.1", old),
+            release("v0.3.0+nightly", old),
             release("nightly", old),
             release("v0.2.1", old),
         ];
         assert_eq!(
             chosen(choose(
                 releases,
-                Version::new(0, 2, 0),
+                &Version::new(0, 2, 0),
                 Duration::days(7),
                 now()
             )),
@@ -525,17 +517,39 @@ mod tests {
             "browser_download_url":"https://github.com/lenstica/lenstica/releases/download/v0.2.0/latest.json"}]},
             {"tag_name":"v0.1.0","draft":true,"prerelease":false,"published_at":null,"assets":[]}]"#;
         let releases: Vec<Release> = serde_json::from_str(body).unwrap();
-        let choice = choose(releases, Version::new(0, 1, 0), Duration::days(7), now());
+        let choice = choose(releases, &Version::new(0, 1, 0), Duration::days(7), now());
         let due = choice.due.expect("0.2.0 has been out for 19 days");
         assert_eq!(due.version, Version::new(0, 2, 0));
         assert!(due.manifest.as_str().ends_with("/v0.2.0/latest.json"));
     }
 
     #[test]
-    fn tags_are_plain_versions() {
+    fn alphas_come_in_order_and_before_their_release() {
+        let old = now() - Duration::days(30);
+        let releases = || {
+            vec![
+                release("v0.1.0-alpha.2", old),
+                release("v0.1.0-alpha.10", old),
+                release("v0.1.0-alpha.9", now()),
+            ]
+        };
+        let alpha = |n: u64| Version::parse(&format!("0.1.0-alpha.{n}")).unwrap();
+        let pick =
+            |current: Version| chosen(choose(releases(), &current, Duration::days(7), now()));
+        assert_eq!(pick(alpha(1)), ["0.1.0-alpha.10", "0.1.0-alpha.10"]);
+        assert_eq!(pick(alpha(10)), ["-", "-"]);
+        assert_eq!(pick(Version::new(0, 1, 0)), ["-", "-"]);
+    }
+
+    #[test]
+    fn tags_are_versions() {
         assert_eq!(tag_version("v1.2.3"), Some(Version::new(1, 2, 3)));
         assert_eq!(tag_version("1.2.3"), None);
-        assert_eq!(tag_version("v1.2.3-rc.1"), None);
+        assert_eq!(
+            tag_version("v0.1.0-alpha.1"),
+            Some(Version::parse("0.1.0-alpha.1").unwrap())
+        );
+        assert_eq!(tag_version("v1.2.3+build.1"), None);
         assert_eq!(tag_version("v1.2"), None);
         assert_eq!(tag_version("release-1.2.3"), None);
         assert_eq!(tag_version("v1.2.3.4"), None);
@@ -559,11 +573,22 @@ mod tests {
         );
     }
 
-    fn arb_release() -> impl Strategy<Value = (u64, u64, u64, i64, bool, bool, bool)> {
+    /// A version's numbers, and its alpha's if it is one.
+    type Parts = (u64, u64, u64, Option<u64>);
+
+    /// A version from its parts, an alpha when `alpha` is set: `0.1.0-alpha.2`.
+    fn version((ma, mi, pa, alpha): Parts) -> Version {
+        let pre = alpha.map_or(String::new(), |n| format!("-alpha.{n}"));
+        Version::parse(&format!("{ma}.{mi}.{pa}{pre}")).unwrap()
+    }
+
+    fn arb_version() -> impl Strategy<Value = Parts> {
+        (0..3u64, 0..4u64, 0..4u64, proptest::option::of(1..4u64))
+    }
+
+    fn arb_release() -> impl Strategy<Value = (Parts, i64, bool, bool, bool)> {
         (
-            0..3u64,
-            0..4u64,
-            0..4u64,
+            arb_version(),
             0..40i64,
             any::<bool>(),
             any::<bool>(),
@@ -578,27 +603,27 @@ mod tests {
         #[test]
         fn the_choice_respects_the_wait(
             list in proptest::collection::vec(arb_release(), 0..12),
-            current in (0..3u64, 0..4u64, 0..4u64),
+            current in arb_version(),
             wait in 0..30i64,
         ) {
-            let current = Version::new(current.0, current.1, current.2);
+            let current = version(current);
             let wait = Duration::days(wait);
-            let releases = || list.iter().map(|&(ma, mi, pa, age, draft, pre, manifest)| {
-                let mut r = release(&format!("v{ma}.{mi}.{pa}"), now() - Duration::days(age));
+            let releases = || list.iter().map(|&(v, age, draft, pre, manifest)| {
+                let mut r = release(&format!("v{}", version(v)), now() - Duration::days(age));
                 r.draft = draft;
                 r.prerelease = pre;
                 if !manifest { r.assets.clear(); }
                 r
             }).collect::<Vec<_>>();
-            let choice = choose(releases(), current, wait, now());
+            let choice = choose(releases(), &current, wait, now());
             let eligible: Vec<_> = list.iter()
-                .filter(|&&(_, _, _, _, draft, pre, manifest)| !draft && !pre && manifest)
-                .map(|&(ma, mi, pa, age, ..)| (Version::new(ma, mi, pa), age))
+                .filter(|&&(_, _, draft, pre, manifest)| !draft && !pre && manifest)
+                .map(|&(v, age, ..)| (version(v), age))
                 .filter(|(v, _)| *v > current)
                 .collect();
-            prop_assert_eq!(choice.newest.as_ref().map(|c| c.version), eligible.iter().map(|(v, _)| *v).max());
-            let due = eligible.iter().filter(|(_, age)| Duration::days(*age) >= wait).map(|(v, _)| *v).max();
-            prop_assert_eq!(choice.due.as_ref().map(|c| c.version), due);
+            prop_assert_eq!(choice.newest.as_ref().map(|c| c.version.clone()), eligible.iter().map(|(v, _)| v.clone()).max());
+            let due = eligible.iter().filter(|(_, age)| Duration::days(*age) >= wait).map(|(v, _)| v.clone()).max();
+            prop_assert_eq!(choice.due.as_ref().map(|c| c.version.clone()), due);
             if let (Some(due), Some(newest)) = (&choice.due, &choice.newest) {
                 prop_assert!(due.version <= newest.version);
                 prop_assert!(due.published + wait <= now());

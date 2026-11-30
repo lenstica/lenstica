@@ -99,7 +99,7 @@ describe("versions", () => {
   test("compare is a total order", () => {
     fc.assert(
       fc.property(version, version, version, (a, b, c) => {
-        expect(compare(a, b)).toBe(-compare(b, a));
+        expect(compare(a, b) + compare(b, a)).toBe(0);
         expect(compare(a, a)).toBe(0);
         if (compare(a, b) <= 0 && compare(b, c) <= 0) expect(compare(a, c)).toBeLessThanOrEqual(0);
       }),

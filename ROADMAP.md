@@ -1,10 +1,12 @@
 # Roadmap
 
-What Lenstica is working on now, what comes next, and what might come later. It changes as we learn: ideas are welcome as [GitHub issues](https://github.com/lenstica/lenstica/issues/new?template=idea.yml), and the [changelog](https://lenstica.com/changelog/) says what has shipped. The designs behind these items are in [SPEC.md](https://github.com/lenstica/lenstica/blob/main/SPEC.md#8-roadmap-and-backlog).
+Ideas are welcome as [GitHub issues](https://github.com/lenstica/lenstica/issues/new?template=idea.yml); the designs are in [SPEC.md](https://github.com/lenstica/lenstica/blob/main/SPEC.md#8-roadmap-and-backlog).
+
+<!-- lenstica.com/roadmap/ shows a board of three columns: Done as Complete, Now as Working on,
+     Next and Later as Planned, a card per item. Keep every item one line, "- **Title.** What it is." -->
 
 ## Now
 
-- **Releases and updates.** Installers for macOS, Windows and Linux on every release, downloads on lenstica.com, and an app that updates itself once a release has been out for your cooldown.
 - **Signed and notarized apps.** A Mac app signed with a Developer ID and notarized by Apple, so it opens without a warning and keeps its permissions across updates; a signed Windows app; Homebrew and winget packages after that.
 
 ## Next
@@ -18,16 +20,17 @@ What Lenstica is working on now, what comes next, and what might come later. It 
 
 ## Later
 
-- **A lens registry** to find and share lenses, with verified publishers and malware reports.
-- **A stable lens API** (`lenstica-lens` 1.0) with a JSON schema and templates for writing lenses in Rust, Go, Python and TypeScript.
-- **Editor integration:** findings for the open repository inline in VS Code, Cursor and JetBrains IDEs.
-- **More lenses:** CI workflows (actions pinned by tag, risky triggers), git hooks, editor and browser extensions, container images, firewalls and network connections to known-bad addresses.
+- **A lens registry.** Find and share lenses, with verified publishers and malware reports.
+- **A stable lens API.** `lenstica-lens` 1.0, with a JSON schema and templates for writing lenses in Rust, Go, Python and TypeScript.
+- **Editor integration.** Findings for the open repository, inline in VS Code, Cursor and JetBrains IDEs.
+- **More lenses.** CI workflows (actions pinned by tag, risky triggers), git hooks, editor and browser extensions, container images, firewalls and network connections to known-bad addresses.
 
 ## Done
 
-- **Cooldown everywhere:** a minimum release age in npm, pnpm, Yarn, Bun, uv, pip, Poetry and Cargo, kept in place.
-- **Lenses** for packages (too new, deprecated, vulnerable, malicious), exposed secrets, AI-agent instructions, network exposure and installed software.
-- **Assets:** accounts, repositories, apps and their permissions, containers, virtual machines and extensions.
-- **The menu bar app, the window and the CLI**, on macOS, Windows and Linux, in light and dark, ready for translation.
-- **AI agents:** prompts, a skill and an MCP server.
-- **Your own lenses:** a Rust crate, or any tool that prints JSON.
+- **Lenses.** Packages (too new, deprecated, vulnerable, malicious), exposed secrets, AI-agent instructions, network exposure and installed software.
+- **Assets.** Accounts, repositories, apps and their permissions, containers, virtual machines and extensions.
+- **Menu bar, window and CLI.** On macOS, Windows and Linux, in light and dark, ready for translation.
+- **AI agents.** Prompts, a skill and an MCP server.
+- **Your own lenses.** A Rust crate, or any tool that prints JSON.
+- **Package cooldown.** A minimum release age in npm, pnpm, Yarn, Bun, uv, pip, Poetry and Cargo, kept in place.
+- **Releases and updates.** Installers for macOS, Windows and Linux on every release, downloads on lenstica.com, and an app that updates itself.

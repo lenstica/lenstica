@@ -5,7 +5,7 @@
 <h1 align="center">Lenstica</h1>
 
 <p align="center">
-  Security monitoring for developers.<br>
+  Security monitoring for your development machine.<br>
   <a href="https://lenstica.com"><strong>lenstica.com</strong></a> · <a href="https://lenstica.com/#download">Download</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="ROADMAP.md">Roadmap</a>
 </p>
 
@@ -16,11 +16,10 @@
   <img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey.svg" alt="Platforms: macOS, Linux, Windows">
 </p>
 
-Lenstica is a security monitor for your development machine. It sets a 7-day
-cooldown in your JavaScript, Python and Rust package managers, so they only
-install versions at least a week old. It also watches for malicious packages,
-exposed credentials, poisoned AI-agent instructions and services other
-devices on your network can reach.
+Lenstica is a security monitor for your development machine. It finds
+malicious and vulnerable packages, exposed credentials, poisoned AI-agent
+instructions and services other devices on your network can reach, and keeps
+your package managers from installing versions that are only days old.
 
 Each check is a **lens** that looks for one kind of risk. Findings appear in
 the menu bar, the window, the CLI and your AI agent, each with a remedy and
@@ -30,27 +29,16 @@ often a one-click fix.
 
 | Feature | What it does |
 |---------|--------------|
-| **Cooldown everywhere** | Sets a 7-day minimum release age in npm, pnpm, Yarn, Bun, uv, pip, Poetry and Cargo, and restores it if something resets it |
-| **Dependency audit** | Finds too-new and deprecated packages in every lockfile, worktree and global install, and, if you turn them on, vulnerable and malicious ones |
+| **Dependency audit** | Finds malicious, vulnerable, deprecated and too-new packages in every lockfile, worktree and global install (malware and vulnerability lookups once you turn them on) |
 | **Exposed secrets** | Finds credentials that malware running as you could steal, without storing or showing their values |
 | **AI-agent instructions** | Flags hidden text, prompt injection and risky settings in CLAUDE.md, AGENTS.md, skills, hooks and MCP configs |
 | **Network exposure** | Shows what accepts connections and flags debuggers, databases, container ports and dev servers that other devices on your Wi-Fi can reach |
 | **Inventory** | Lists what is on your machine: signed-in accounts (names only, never keys), repositories, apps with the permissions each holds (Full Disk Access, Accessibility, Screen Recording… on macOS; Flatpak sandboxes on Linux), containers, virtual machines, and editor and browser extensions, each with the findings about it |
+| **Package cooldown** | Sets a minimum release age (7 days by default) in npm, pnpm, Yarn, Bun, uv, pip, Poetry and Cargo, and restores it if something resets it ([why](#why-a-cooldown)) |
 | **Software ages** | Flags package managers, Homebrew formulae and casks, Rust toolchains and Node.js releases that are too new |
 | **One-click fixes** | Fixes findings from the menu or the CLI, and backs up every file it edits |
 | **Your own lenses** | Runs your own checks: a Rust crate, any CLI that prints JSON, or gitleaks, osv-scanner and trufflehog |
 | **Local first** | Runs on your machine, with no account and no telemetry |
-
-## Why a cooldown?
-
-- Most malicious package versions are caught and pulled within hours or days.
-- Of ten prominent supply-chain attacks in 2024 and 2025,
-  [eight were live for less than a week](https://blog.yossarian.net/2025/11/21/We-should-all-be-using-dependency-cooldowns),
-  so a 7-day cooldown would have kept them out.
-- The major JavaScript, Python and Rust package managers all support a
-  minimum release age now, but each has its own setting name, unit and config
-  file. Lenstica sets them all and keeps them set.
-- To set them by hand instead, see [docs/cooldown.md](docs/cooldown.md).
 
 ## Installation
 
@@ -78,8 +66,8 @@ cargo install --path .
 ## Quick start
 
 ```sh
-lenstica apply              # set the 7-day cooldown in each supported package manager
 lenstica status             # run the lenses and show what needs attention
+lenstica apply              # set the 7-day cooldown in each supported package manager
 lenstica autostart install  # start the menu bar app at every login
 ```
 
@@ -119,6 +107,17 @@ them, and [docs/lenses.md](docs/lenses.md) describes each one.
 
 \* Relies on a third party, so it is off until you turn it on in its
 category (or with `enabled = true` under `[lenses.<id>]`).
+
+### Why a cooldown?
+
+- Most malicious package versions are caught and pulled within hours or days.
+- Of ten prominent supply-chain attacks in 2024 and 2025,
+  [eight were live for less than a week](https://blog.yossarian.net/2025/11/21/We-should-all-be-using-dependency-cooldowns),
+  so a 7-day cooldown would have kept them out.
+- The major JavaScript, Python and Rust package managers all support a
+  minimum release age now, but each has its own setting name, unit and config
+  file. Lenstica sets them all and keeps them set.
+- To set them by hand instead, see [docs/cooldown.md](docs/cooldown.md).
 
 ## AI agents
 

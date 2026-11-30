@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Lenstica: security monitoring for developers</title>
-<meta name="description" content="A 7-day cooldown in npm, pip, Cargo and more, and checks for malware, exposed secrets, AI-agent instructions and open ports. Free, open source, local-first.">
+<title>Lenstica: security monitoring for your development machine</title>
+<meta name="description" content="Finds malicious packages, exposed secrets, poisoned AI-agent instructions and open ports on your development machine. Free, open source, local-first.">
 <link rel="canonical" href="https://lenstica.com/">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-256.png">
@@ -16,8 +16,8 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Lenstica">
 <meta property="og:url" content="https://lenstica.com/">
-<meta property="og:title" content="Lenstica: security monitoring for developers">
-<meta property="og:description" content="A 7-day cooldown in every package manager, and lenses that watch your machine for malware, exposed secrets, poisoned AI-agent instructions and open ports.">
+<meta property="og:title" content="Lenstica: security monitoring for your development machine">
+<meta property="og:description" content="Malicious packages, exposed secrets, poisoned AI-agent instructions and open ports, found and fixed from your menu bar.">
 <meta property="og:image" content="https://lenstica.com/social-card.png">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
@@ -28,9 +28,10 @@
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   "name": "Lenstica",
-  "description": "Security monitoring for developers: a 7-day cooldown in every package manager, and lenses for malware, exposed secrets, AI-agent instructions and network exposure.",
+  "description": "Security monitoring for your development machine: malicious packages, exposed secrets, poisoned AI-agent instructions and open ports, found and fixed from your menu bar.",
   "url": "https://lenstica.com/",
   "image": "https://lenstica.com/social-card.png",
+  "screenshot": "https://lenstica.com/window-light.webp",
   "applicationCategory": "SecurityApplication",
   "operatingSystem": "macOS, Windows, Linux",
   "downloadUrl": "https://lenstica.com/#download",
@@ -49,10 +50,10 @@
   <div class="wrap">
     <a class="brand" href="/"><img src="/icon.svg" alt="">Lenstica</a>
     <nav aria-label="Main">
-      <a href="/#features">Features</a>
+      <a class="wide" href="/#features">Features</a>
       <a href="/#download">Download</a>
-      <a href="/changelog/">Changelog</a>
-      <a href="/roadmap/">Roadmap</a>
+      <a class="wide" href="/changelog/">Changelog</a>
+      <a class="wide" href="/roadmap/">Roadmap</a>
       <a href="https://github.com/lenstica/lenstica">GitHub</a>
     </nav>
   </div>
@@ -61,9 +62,8 @@
 <main>
   <div class="hero">
     <div class="wrap">
-      <img src="/icon.svg" alt="Lenstica logo: three glass lenses on graphite">
-      <h1>Lenstica</h1>
-      <p class="tagline">Security monitoring for your development machine. A 7-day cooldown in every package manager, and lenses that watch for what slips through.</p>
+      <h1>Security monitoring for your development machine</h1>
+      <p class="tagline">Malicious packages, exposed secrets, poisoned AI-agent instructions and open ports, found and fixed from your menu bar.</p>
       <div class="actions">
         <a class="btn primary" href="#download">Download</a>
         <a class="btn secondary" href="https://github.com/lenstica/lenstica">
@@ -71,63 +71,91 @@
           View on GitHub
         </a>
       </div>
-      <p class="meta">Free and open source (Apache 2.0) · macOS, Linux and Windows · No account, no telemetry</p>
+      <p class="meta">Free and open source · macOS, Linux and Windows · No account, no telemetry</p>
+    </div>
+    <div class="wrap">
+      <!-- The window with made-up findings: scripts/screenshot.ts renders it. -->
+      <figure class="shot">
+        <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+        <picture>
+          <source srcset="/window-dark.webp" media="(prefers-color-scheme: dark)">
+          <img src="/window-light.webp" width="1200" height="888" alt="The Lenstica window: 9 findings need attention, across AI agents, packages, secrets, malware and network">
+        </picture>
+      </figure>
     </div>
   </div>
 
-  <section id="why">
-    <div class="wrap why">
-      <div>
-        <h2>Why a cooldown?</h2>
-        <p class="lede">Most malicious package versions are caught and pulled within hours or days. If your package manager only installs versions at least a week old, they never reach you.</p>
-        <ul>
-          <li>npm, pnpm, Yarn, Bun, uv, pip, Poetry and Cargo all support a minimum release age now.</li>
-          <li>Each has its own setting name, unit and config file. Lenstica sets them all, and puts them back if something resets them.</li>
-        </ul>
+  <section id="features">
+    <div class="wrap">
+      <h2>What it catches</h2>
+      <div class="grid">
+        <div class="card">
+          <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20v-9"/><path d="M14 7a4 4 0 0 1 4 4v3a6 6 0 0 1-12 0v-3a4 4 0 0 1 4-4z"/><path d="M14.12 3.88 16 2"/><path d="M21 21a4 4 0 0 0-3.81-4"/><path d="M21 5a4 4 0 0 1-3.55 3.97"/><path d="M22 13h-4"/><path d="M3 21a4 4 0 0 1 3.81-4"/><path d="M3 5a4 4 0 0 0 3.55 3.97"/><path d="M6 13H2"/><path d="m8 2 1.88 1.88"/><path d="M9 7.13V6a3 3 0 1 1 6 0v1.13"/></svg>Malware</h3>
+          <ul class="finds">
+            <li class="critical"><b>debug 4.4.2</b><span>malicious release</span></li>
+            <li class="critical"><b>chalk 5.6.1</b><span>malicious release</span></li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12"/><polyline points="3.29 7 12 12 20.71 7"/><path d="m7.5 4.27 9 5.15"/></svg>Packages</h3>
+          <ul class="finds">
+            <li class="high"><b>next 15.1.0</b><span>CVE-2025-29927</span></li>
+            <li class="medium"><b>axios 1.13.4</b><span>2 days old</span></li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/></svg>Secrets</h3>
+          <ul class="finds">
+            <li class="high"><b>~/.aws/credentials</b><span>readable by any process</span></li>
+            <li class="medium"><b>.env</b><span>Stripe secret key</span></li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg>AI agents</h3>
+          <ul class="finds">
+            <li class="high"><b>CLAUDE.md</b><span>hidden instructions</span></li>
+            <li class="medium"><b>.mcp.json</b><span>runs an unpinned download</span></li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/></svg>Network</h3>
+          <ul class="finds">
+            <li class="high"><b>postgres :5432</b><span>open to your Wi-Fi</span></li>
+            <li class="high"><b>node :9229</b><span>debugger open to your Wi-Fi</span></li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M10 4v4"/><path d="M2 8h20"/><path d="M6 4v4"/></svg>Apps and accounts</h3>
+          <ul class="finds">
+            <li class="info"><b>Terminal</b><span>Full Disk Access</span></li>
+            <li class="info"><b>AWS</b><span>2 profiles signed in</span></li>
+          </ul>
+        </div>
       </div>
-      <div class="stat">
-        <div class="big">8<span> of 10</span></div>
-        <p>prominent supply-chain attacks in 2024 and 2025 were live for less than a week, so a 7-day cooldown would have kept them out. <a href="https://blog.yossarian.net/2025/11/21/We-should-all-be-using-dependency-cooldowns">Source</a></p>
-      </div>
+      <p class="plus">Plus your own lenses: <code>gitleaks</code> <code>osv-scanner</code> <code>trufflehog</code> or any tool that prints JSON.</p>
     </div>
   </section>
 
-  <section id="features">
-    <div class="wrap">
-      <h2>One app, many lenses</h2>
-      <p class="lede">Each check is a lens that looks for one kind of risk. Findings show up in the menu bar, the window, the CLI and your AI agent, each with a remedy and often a one-click fix.</p>
-      <div class="grid">
-        <div class="card">
-          <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg></div>
-          <h3>Cooldown everywhere</h3>
-          <p>A 7-day minimum release age in npm, pnpm, Yarn, Bun, uv, pip, Poetry and Cargo, kept in place.</p>
-        </div>
-        <div class="card">
-          <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg></div>
-          <h3>Dependency audit</h3>
-          <p>Too-new and deprecated packages in every lockfile, worktree and global install, and optionally vulnerable and malicious ones.</p>
-        </div>
-        <div class="card">
-          <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/></svg></div>
-          <h3>Exposed secrets</h3>
-          <p>Credentials that malware running as you could steal, found without storing or showing their values.</p>
-        </div>
-        <div class="card">
-          <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg></div>
-          <h3>AI-agent instructions</h3>
-          <p>Hidden text, prompt injection and risky settings in CLAUDE.md, AGENTS.md, skills, hooks and MCP configs.</p>
-        </div>
-        <div class="card">
-          <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h.01"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.859a10 10 0 0 1 14 0"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/></svg></div>
-          <h3>Network exposure</h3>
-          <p>Debuggers, databases, container ports and dev servers that other devices on your Wi-Fi can reach.</p>
-        </div>
-        <div class="card">
-          <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg></div>
-          <h3>Local first</h3>
-          <p>Runs on your machine with no account and no telemetry. Third-party lookups are off until you turn them on.</p>
-        </div>
+  <section id="everywhere">
+    <div class="wrap everywhere">
+      <div>
+        <h2>Wherever you work</h2>
+        <ul class="surfaces">
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/></svg>Menu bar</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>Window</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19h8"/><path d="m4 17 6-6-6-6"/></svg>Terminal</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg>Your AI agent, over MCP</li>
+        </ul>
       </div>
+      <div class="code" aria-label="Example terminal session"><pre><span class="p">$ </span>lenstica findings
+<span class="sev-critical">CRITICAL</span> debug 4.4.2: malicious release
+         <span class="c">at ~/code/storefront/package-lock.json</span>
+         <span class="c">→ Remove it and reinstall from a clean lockfile.</span>
+
+<span class="sev-high">HIGH</span>     postgres :5432 is open to your Wi-Fi
+         <span class="c">→ Listen on 127.0.0.1 instead of 0.0.0.0.</span>
+
+<span class="p">$ </span>lenstica mcp  <span class="c"># or let your agent fix them</span></pre></div>
     </div>
   </section>
 
@@ -137,25 +165,7 @@
       <!-- downloads: scripts/site.ts puts the latest release's downloads here. -->
       <p class="lede">The first release is on its way. Until then, build Lenstica from source with <a href="https://rustup.rs">Rust</a> 1.90 or newer.</p>
       <!-- /downloads -->
-      <h3 class="sub" id="source">Build from source</h3>
-      <div class="steps">
-        <div class="step">
-          <div class="step-head"><h3>Build</h3><button class="copy" type="button" data-copy="git clone https://github.com/lenstica/lenstica.git && cd lenstica
-cargo install --path .">Copy</button></div>
-          <div class="code"><pre><span class="p">$ </span>git clone https://github.com/lenstica/lenstica.git
-<span class="p">$ </span>cd lenstica
-<span class="p">$ </span>cargo install --path .</pre></div>
-        </div>
-        <div class="step">
-          <div class="step-head"><h3>Start</h3><button class="copy" type="button" data-copy="lenstica apply
-lenstica status
-lenstica autostart install">Copy</button></div>
-          <div class="code"><pre><span class="p">$ </span>lenstica apply              <span class="c"># set the cooldown</span>
-<span class="p">$ </span>lenstica status             <span class="c"># what needs attention</span>
-<span class="p">$ </span>lenstica autostart install  <span class="c"># start at login</span></pre></div>
-        </div>
-      </div>
-      <p class="note">On Linux, first install <code>libgtk-3-dev libayatana-appindicator3-dev libwebkit2gtk-4.1-dev</code>, or build just the CLI. See the <a href="https://github.com/lenstica/lenstica#installation">README</a> for details. A copy built from source doesn't update itself.</p>
+      <p class="note">Prefer to build it yourself? Follow the <a href="https://github.com/lenstica/lenstica#installation">instructions on GitHub</a>.</p>
     </div>
   </section>
 </main>
@@ -175,14 +185,6 @@ lenstica autostart install">Copy</button></div>
   var card = os && document.querySelector('.dl[data-os="' + os + '"]');
   if (card) { card.classList.add("yours"); card.parentNode.prepend(card); }
 })();
-document.querySelectorAll(".copy").forEach(function (b) {
-  b.addEventListener("click", function () {
-    navigator.clipboard.writeText(b.dataset.copy).then(function () {
-      b.textContent = "Copied";
-      setTimeout(function () { b.textContent = "Copy"; }, 1500);
-    });
-  });
-});
 </script>
 </body>
 </html>

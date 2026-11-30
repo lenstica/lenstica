@@ -209,8 +209,8 @@ function setVersion(version: string) {
   write("Cargo.lock", files.cargoLock);
 }
 
-export const HEADER =
-  "# Changelog\n\nWhat changed in each release of Lenstica. Written by `bun scripts/release.ts prepare` from the titles of the pull requests merged since the release before, under anything written by hand in the Unreleased section ([docs/releasing.md](docs/releasing.md)).\n";
+// A new changelog's start. How it is written is in docs/releasing.md, not on the page people read.
+export const HEADER = "# Changelog\n";
 /** A section written by hand for the next release; `prepare` gives it the version's heading. */
 const UNRELEASED = "## Unreleased";
 

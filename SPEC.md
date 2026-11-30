@@ -358,8 +358,9 @@ merging it runs `release.yml`, which tags, builds the apps on each platform
 and the Linux CLI, adds the signed update manifest, publishes the release and
 redeploys the website. The app updates itself to a release once it has been
 out for the cooldown (`src/gui/updates.rs`). Versioning: semantic, `0.x` until
-the lens API is declared stable ([F-12](#f-12-stable-lens-api)), starting at
-0.1.0. [docs/releasing.md](docs/releasing.md) has the details.
+the lens API is declared stable ([F-12](#f-12-stable-lens-api)), in alpha
+for now: 0.1.0-alpha.1, 0.1.0-alpha.2… ([D-21](#10-decisions)).
+[docs/releasing.md](docs/releasing.md) has the details.
 
 ### 7.5 Tests
 
@@ -384,7 +385,7 @@ item's status changes.
 at lenstica.com.
 
 #### F-21 Releases and updates
-✅ Release pull requests, changelog and releases from the commit titles, as in Lines ([§7.4](#74-releases)); installers for macOS (universal), Windows and Linux and the Linux CLI on every release; downloads, the changelog and the roadmap on lenstica.com; the app updating itself once a release has been out for the cooldown, from packages signed with Lenstica's own key ([docs/releasing.md](docs/releasing.md)). First release: 0.1.0.
+✅ Release pull requests, changelog and releases from the commit titles, as in Lines ([§7.4](#74-releases)); installers for macOS (universal), Windows and Linux and the Linux CLI on every release; downloads, the changelog and the roadmap on lenstica.com; the app updating itself once a release has been out for the cooldown, from packages signed with Lenstica's own key ([docs/releasing.md](docs/releasing.md)). First release: 0.1.0-alpha.1.
 
 #### F-2 Website
 🚧 A landing page (what it is, the main features, install) lives in `site/`
@@ -614,6 +615,7 @@ Newest last. Dates are when the work landed in the local build.
 | 2026-11-30 | Releases and CI: conventional commit titles, a release pull request keeping the next version and `CHANGELOG.md`, releases built on each platform with the Linux CLI and a signed update manifest (as in Lines), starting at 0.1.0; the app updating itself once a release has been out for the cooldown; downloads, changelog and roadmap on lenstica.com; `ROADMAP.md`; checks on macOS, Windows and Linux with unit, property and integration tests, a weekly deep property run, Dependabot with a 7-day cooldown |
 | 2026-11-30 | Repository moved back to the `lenstica` organisation ([D-19](#10-decisions)), the copyright staying with the author; a sharing card for the website and the repository, structured data, a sitemap and a 404 page |
 | 2026-11-30 | Bundle id `com.lenstica.Lenstica` ([D-20](#10-decisions)) |
+| 2026-11-30 | Alpha versions, `0.1.0-alpha.N` ([D-21](#10-decisions)): the release script, the app's updates, the Windows installer's version; 0.1.0 withdrawn |
 
 ## 10. Decisions
 
@@ -638,6 +640,7 @@ Newest last. Dates are when the work landed in the local build.
 | D-18 | 2026-11-29 | The repository lives under the author's personal account, `olekslitus/lenstica`; the `lenstica` organisation is kept, empty | The project is not run under an organisation for now; keeping the organisation reserves the name, so no one else can claim it and pose as the project, and keeps old links redirecting. Superseded by [D-19](#10-decisions) |
 | D-19 | 2026-11-30 | The repository is back in the `lenstica` organisation, `lenstica/lenstica`, before the first release; the copyright and the licence stay with the author (`NOTICE`), as the organisation is not a legal entity | GitHub shows the organisation's avatar, the logo, beside the project wherever it's listed or shared; and the address that installed apps look for updates at, and every link, stays the project's own whoever maintains it |
 | D-20 | 2026-11-30 | Bundle id `com.lenstica.Lenstica` (was `com.lenstica.app`), before the first release signed with a Developer ID | The usual domain-then-product form (`dev.zed.Zed`, `com.docker.docker`); an id ending in `.app` names folders such as `~/Library/Caches/com.lenstica.app`, which Finder shows as apps. Changed while macOS permissions have to be granted again anyway, as 0.1.0 was signed ad hoc |
+| D-21 | 2026-11-30 | Releases are alphas, `0.1.0-alpha.N`, each change calling for a release making the next; the 0.1.0 release was withdrawn, as no one used it | Lenstica is still taking shape; an alpha's version says so wherever it shows. The alphas end with a version set by hand in `Cargo.toml` |
 
 ## 11. Open questions
 

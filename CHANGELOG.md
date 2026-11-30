@@ -1,8 +1,8 @@
 # Changelog
 
-## [0.1.0](https://github.com/lenstica/lenstica/releases/tag/v0.1.0) (2026-11-30)
+## Unreleased
 
-The first release of Lenstica, a security monitor for your development machine: a menu bar app, a window and a CLI for macOS, Windows and Linux.
+The first alpha of Lenstica, a security monitor for your development machine: a menu bar app, a window and a CLI for macOS, Windows and Linux.
 
 - **A 7-day cooldown in every package manager.** npm, pnpm, Yarn, Bun, uv, pip, Poetry and Cargo only install versions at least a week old, and Lenstica puts the setting back if something resets it.
 - **Lenses for what slips through:** too-new, deprecated, vulnerable and malicious packages in every lockfile and global install; exposed credentials, found without storing or showing their values; poisoned AI-agent instructions and risky agent settings; services other devices on your network can reach; and software installed before it was a week old.
@@ -10,16 +10,3 @@ The first release of Lenstica, a security monitor for your development machine: 
 - **Fixes and AI agents:** one-click fixes that back up every file they edit; a prompt for your coding agent on any finding; a skill and an MCP server.
 - **Updates that wait too:** the app updates itself from GitHub releases, and, like the packages it guards, only once a release has been out for your cooldown.
 - **Local first:** no account and no telemetry. Lenses that ask a third party are off until you turn them on.
-
-### Features
-
-- **assets:** start a container engine from its blind spot
-- **site:** sharing card, sitemap, structured data and 404 page
-- **release:** releases, auto-updates, downloads, changelog and roadmap
-
-### Fixes
-
-- **window:** a lighter selection in the light theme
-- **windows:** build files into the app with LF line endings
-- **scan:** leave out a repository's worktrees when git spells its path differently
-- **menu:** build the menu on Linux and Windows

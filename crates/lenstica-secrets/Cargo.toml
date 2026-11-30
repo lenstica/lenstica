@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 description = "Lenstica lens: credentials on disk that malware running as you could steal"
 license = "Apache-2.0"
-repository = "https://github.com/lenstica/lenstica"
+repository = "https://github.com/olekslitus/lenstica"
 
 [dependencies]
 lenstica-lens = { path = "../lenstica-lens" }

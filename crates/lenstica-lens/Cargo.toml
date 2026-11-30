@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 description = "The interface Lenstica lenses implement: findings, context and the Lens trait"
 license = "Apache-2.0"
-repository = "https://github.com/lenstica/lenstica"
+repository = "https://github.com/olekslitus/lenstica"
 
 [dependencies]
 anyhow = "1.0"

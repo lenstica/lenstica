@@ -14,7 +14,7 @@ ships.
 | 💡 | Idea: worth recording, not yet agreed |
 
 - Website: [lenstica.com](https://lenstica.com)
-- Source (public, Apache 2.0): [github.com/lenstica/lenstica](https://github.com/lenstica/lenstica)
+- Source (public, Apache 2.0): [github.com/olekslitus/lenstica](https://github.com/olekslitus/lenstica)
 
 ---
 
@@ -94,9 +94,9 @@ lens found what.
 
 | Repository | Visibility | Contents |
 |------------|------------|----------|
-| `lenstica/lenstica` | Public, Apache 2.0 | The app and CLI, the `lenstica-lens` API crate, built-in lenses |
+| `olekslitus/lenstica` | Public, Apache 2.0 | The app and CLI, the `lenstica-lens` API crate, built-in lenses |
 | `lenstica/lenses` | Public 💡 | The community lens registry index ([F-11](#f-11-lens-registry)) |
-| `lenstica/lenstica.com` | Private or public | The website and docs |
+| `olekslitus/lenstica`, in `site/` | Public | The website, lenstica.com |
 
 ## 4. Architecture
 
@@ -353,7 +353,7 @@ each platform and attaches them to a draft release. Versioning: semantic,
 ### 8.1 Next up
 
 #### F-1 Publish the repository
-🚧 Pushed to `github.com/lenstica/lenstica` (public, `main`, 2026-11-02). Still to do: CI (tests, clippy,
+🚧 Pushed to `github.com/olekslitus/lenstica` (public, `main`, 2026-11-02; moved from the `lenstica` organisation on 2026-11-29). Still to do: CI (tests, clippy,
 cross-checks on every PR), branch protection, issue templates, `CONTRIBUTING.md`
 with the DCO ([D-9](#10-decisions)), `SECURITY.md` with a disclosure address
 at lenstica.com.
@@ -569,6 +569,7 @@ Newest last. Dates are when the work landed in the local build.
 | 2026-11-03 | Listening-ports lens and the window's Network page: what accepts connections, and from where (this machine or the network), through the `listeners` crate; known services (debuggers, Docker API, databases) per port with their own remedies, container ports and dev servers per program, other apps informational; `[lenses.listening-ports] ignore`; `lenstica network` |
 | 2026-11-03 | Permissions per app under Assets → Applications: macOS Privacy & Security grants (both TCC databases, with Full Disk Access) and system extensions, each with a link to its System Settings pane, programs and helpers holding grants listed too, elevated ones tagged and filterable; Linux Flatpak permissions (manifest and overrides) and AppImages as unsandboxed |
 | 2026-11-03 | Assets: identities (names only), repositories, applications, containers, virtual machines and extensions, listed locally on demand (`src/assets/`), in the sidebar above the categories with a page per kind (grouped by source, searchable, each with its details and the findings about it), `lenstica assets` and the MCP tool `lenstica_assets`; folders macOS keeps from apps without Full Disk Access are named, not silently skipped |
+| 2026-11-29 | Repository moved from the `lenstica` organisation to `olekslitus/lenstica`; old links redirect. The window is built with Bun |
 
 ## 10. Decisions
 
@@ -590,6 +591,7 @@ Newest last. Dates are when the work landed in the local build.
 | D-15 | 2026-11-03 | Prompt templates use a small Mustache subset (`{{name}}`, `{{#name}}…{{/name}}`, `{{^name}}…{{/name}}`), written in-house | Enough for optional lines; no template-engine dependency; a mistake is refused when saved rather than producing a broken prompt |
 | D-16 | 2026-11-03 | The app's text lives in one JSON file per language (`i18n/`), shared by the window (`t()`, plurals by `Intl.PluralRules`) and Rust (`t!`, CLDR integer rules in `src/i18n.rs`); English is source and fallback; no i18n library | One file to add a language; the window's keys are type-checked against English, and a test checks every translation's keys, shapes and placeholders; no dependency |
 | D-17 | 2026-11-29 | The window's dependencies are installed and built with Bun instead of pnpm; `ui/bunfig.toml` sets the 7-day `minimumReleaseAge` and the isolated linker | One JavaScript toolchain; the cooldown is set in the repository rather than in each contributor's global config; the build output is unchanged |
+| D-18 | 2026-11-29 | The repository lives under the author's personal account, `olekslitus/lenstica`; the `lenstica` organisation is kept, empty | The project is not run under an organisation for now; keeping the organisation reserves the name, so no one else can claim it and pose as the project, and keeps old links redirecting |
 
 ## 11. Open questions
 

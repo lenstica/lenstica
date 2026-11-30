@@ -56,7 +56,7 @@ often a one-click fix.
 > [Rust](https://rustup.rs) 1.90 or newer.
 
 ```sh
-git clone https://github.com/lenstica/lenstica.git && cd lenstica
+git clone https://github.com/olekslitus/lenstica.git && cd lenstica
 cargo install --path .
 ```
 
@@ -183,7 +183,7 @@ in the window, `t!("key")` in Rust.
 ## Security
 
 Please report vulnerabilities through
-[private vulnerability reporting](https://github.com/lenstica/lenstica/security/advisories/new),
+[private vulnerability reporting](https://github.com/olekslitus/lenstica/security/advisories/new),
 not in public issues.
 
 ## Thanks

@@ -28,6 +28,9 @@ describe("markdown", () => {
     expect(render("## [0.2.0](https://example.com/compare) (2026-12-01)")).toBe(
       '<h2 id="0.2.0"><a href="https://example.com/compare">0.2.0</a> (2026-12-01)</h2>',
     );
+    expect(render("## [0.1.0-alpha.1](https://example.com/tag) (2026-11-30)")).toBe(
+      '<h2 id="0.1.0-alpha.1"><a href="https://example.com/tag">0.1.0-alpha.1</a> (2026-11-30)</h2>',
+    );
   });
 
   test("headings get unique ids", () => {

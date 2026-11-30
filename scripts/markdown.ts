@@ -44,7 +44,7 @@ export function slug(text: string): string {
 }
 
 /** A changelog's version heading, `[0.2.0](…) (2026-12-01)`, is known by its version. */
-const VERSION_HEADING = /^\[(\d+\.\d+\.\d+)\]/;
+const VERSION_HEADING = /^\[(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)\]/;
 
 export function render(markdown: string): string {
   const lines = markdown.replace(/\r\n?/g, "\n").split("\n");

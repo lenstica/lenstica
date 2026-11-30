@@ -355,7 +355,7 @@ each platform and attaches them to a draft release. Versioning: semantic,
 
 #### F-1 Publish the repository
 🚧 Pushed to `github.com/olekslitus/lenstica` (public, `main`, 2026-11-02; moved from the `lenstica` organisation on 2026-11-29). Still to do: CI (tests, clippy,
-cross-checks on every PR), branch protection, issue templates, `CONTRIBUTING.md`
+cross-checks on every PR), CodeRabbit review on every PR, branch protection, issue templates, `CONTRIBUTING.md`
 with the DCO ([D-9](#10-decisions)), `SECURITY.md` with a disclosure address
 at lenstica.com.
 

@@ -10,6 +10,7 @@ the right value into each one and keeps it there.
 - [What Lenstica configures](#what-lenstica-configures)
 - [Setting the minimum age by hand](#setting-the-minimum-age-by-hand)
 - [What the settings cannot do](#what-the-settings-cannot-do)
+- [Further reading](#further-reading)
 
 ## What Lenstica configures
 
@@ -152,3 +153,13 @@ weaker or reset (by a tool, a dotfile sync or a new machine), when a project
 overrides it, or when a package that is already locked is too new, vulnerable
 or malicious. They also do nothing for lockfile installs (`npm ci`,
 `--frozen-lockfile`), which take what is pinned.
+
+## Further reading
+
+- [We should all be using dependency cooldowns](https://blog.yossarian.net/2025/11/21/We-should-all-be-using-dependency-cooldowns), William Woodruff
+- [Dependency Cooldowns](https://cooldowns.dev/)
+- [Minimum Release Age: npm, pnpm, Yarn, Bun and Deno Settings](https://www.devanshuverma.in/blog/minimum-release-age-package-managers-complete-guide), Devanshu Verma
+- [Protecting Against Compromised Packages with Minimum Release Age](https://charpeni.com/blog/protecting-against-compromised-packages-with-minimum-release-age), Nicolas Charpentier
+- [Package manager release cooldown](https://craigory.dev/blog/2026-05-29/package-manager-release-cooldown/), on craigory.dev
+- [PSA: How to set minimum release age for your package manager (they all do it differently)](https://www.reddit.com/r/reactjs/comments/1taqlma/psa_how_to_set_minimum_release_age_for_your/), on r/reactjs and [Lemmy](https://lemmy.zip/post/64164854)
+- Gists by [mcollina](https://gist.github.com/mcollina/b294a6c39ee700d24073c0e5a4e93104) and [altryne](https://gist.github.com/altryne/233ea8c8446c1ed0aead7561aeeca213)

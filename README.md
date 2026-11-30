@@ -150,6 +150,7 @@ It never sends:
 - [AI agents](docs/ai-agents.md): prompts, skill and MCP server
 - [Writing lenses](docs/writing-lenses.md): how to add your own
 - [Translating](docs/translating.md): how to add a language
+- [Related tools](docs/related-tools.md): other tools in the same space, and which ones Lenstica uses
 - [SPEC.md](SPEC.md): architecture and roadmap
 
 ## Contributing

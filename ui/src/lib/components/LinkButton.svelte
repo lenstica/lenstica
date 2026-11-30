@@ -1,5 +1,6 @@
 <script lang="ts">
-  // Text that goes somewhere: a reference, GitHub, a step back in the top bar.
+  // A link that opens in the browser (a finding's reference): the only thing
+  // in the window with the pointing-hand cursor.
   import type { Snippet } from "svelte";
   import type { HTMLButtonAttributes } from "svelte/elements";
 
@@ -9,7 +10,7 @@
 
 <button
   type="button"
-  class="inline-flex max-w-full items-center gap-1.5 truncate rounded-sm text-left underline-offset-2 {tone === 'link'
+  class="inline-flex max-w-full cursor-pointer items-center gap-1.5 truncate rounded-sm text-left underline-offset-2 {tone === 'link'
     ? 'text-t-low hover:underline'
     : 'text-muted hover:text-fg'} {cls}"
   {...rest}

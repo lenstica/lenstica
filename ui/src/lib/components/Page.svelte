@@ -7,6 +7,6 @@
   let { children, fill = false }: { children: Snippet; fill?: boolean } = $props();
 </script>
 
-<div class="mx-auto w-full max-w-page px-8 pt-7 {fill ? 'flex h-full flex-col pb-6' : 'pb-14'}">
+<div class="mx-auto w-full max-w-page px-8 pt-4 {fill ? 'flex h-full flex-col pb-6' : 'pb-14'}">
   {@render children()}
 </div>

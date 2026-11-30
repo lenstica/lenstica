@@ -57,7 +57,8 @@
         <!-- macOS has no title bar here: the top of the page moves the window (double-click zooms it). -->
         <div data-tauri-drag-region class="absolute inset-x-0 top-0 z-10 h-7"></div>
       {/if}
-      <main bind:this={main} class="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-scroll">
+      <!-- Starts below the window's rounded corner, so the scrollbar does too. -->
+      <main bind:this={main} class="mt-3 min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-scroll">
         {#if model.state.configError}
           <div class="mx-auto mt-5 max-w-page px-8">
             <Callout tone="attention" class="flex items-center justify-between gap-3">

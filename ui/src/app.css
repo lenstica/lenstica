@@ -171,8 +171,11 @@
     outline: 2px solid var(--focus);
     outline-offset: 2px;
   }
-  button {
-    cursor: pointer;
+  /* The arrow everywhere, as in other Mac apps; only a link that opens the
+     browser (LinkButton) shows the pointing hand. */
+  button,
+  summary {
+    cursor: default;
   }
   ::selection {
     background: var(--glass-strong);

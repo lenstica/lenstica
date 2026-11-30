@@ -6,6 +6,6 @@
 </script>
 
 <details class="text-xs text-muted">
-  <summary class="cursor-pointer select-none rounded-sm text-faint hover:text-muted">{summary}</summary>
+  <summary class="select-none rounded-sm text-faint hover:text-muted">{summary}</summary>
   {@render children()}
 </details>

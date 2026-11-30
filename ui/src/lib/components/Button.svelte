@@ -16,7 +16,7 @@
 
 <button
   type="button"
-  class="inline-flex h-control shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3 text-base font-medium transition-colors disabled:cursor-default disabled:opacity-45 [&_svg]:shrink-0 {variants[variant]} {cls}"
+  class="inline-flex h-control shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3 text-base font-medium transition-colors disabled:opacity-45 [&_svg]:shrink-0 {variants[variant]} {cls}"
   {...rest}
 >
   {@render children()}

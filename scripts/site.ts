@@ -11,6 +11,7 @@
 // without one). With no network the downloads are left out, with a warning.
 
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { escape, inline, render } from "./markdown";
@@ -258,7 +259,8 @@ export function brokenLinks(pages: Map<string, string>, files: Set<string>): str
   for (const [from, html] of pages) {
     for (const [, href] of html.matchAll(/\s(?:href|src)="([^"]+)"/g)) {
       if (/^(https?:|mailto:|data:)/.test(href)) continue;
-      const [path, anchor] = href.split("#");
+      const [withQuery, anchor] = href.split("#");
+      const path = withQuery.split("?")[0];
       const target = path === "" ? from : path.startsWith("/") ? path : new URL(path, `https://x${from}`).pathname;
       const html = pages.get(target) ?? pages.get(`${target}/`);
       if (!html && !files.has(target)) broken.push(`${from}: ${href} (no ${target})`);
@@ -282,6 +284,20 @@ async function latestRelease(): Promise<GitHubRelease | null> {
     console.warn(`The latest release couldn't be read (${e}); the downloads are left out.`);
     return null;
   }
+}
+
+/** `html` with its links to `/style.css` and `/mark.js` stamped with their contents'
+    hashes (`/style.css?v=3f9a…`): a browser that has an older copy cached fetches the
+    new one along with the page, instead of pairing the new page with old styles. */
+export function fingerprinted(html: string, versions: Record<string, string>): string {
+  return html.replace(/(href|src)="(\/[^"?#]+)"/g, (whole, attr: string, path: string) =>
+    versions[path] ? `${attr}="${path}?v=${versions[path]}"` : whole,
+  );
+}
+
+/** A file's fingerprint: the first 10 hex digits of its SHA-256. */
+export function fingerprint(content: string | Buffer): string {
+  return createHash("sha256").update(content).digest("hex").slice(0, 10);
 }
 
 /** How many stars the repository has; null when GitHub can't be asked (offline). */
@@ -322,6 +338,13 @@ async function build(out: string) {
   const missing = "# Page not found\n\nThere's no page at this address. The [home page](/) has what Lenstica does and its [downloads](/#download); the [changelog](/changelog/) has every release.\n";
   writeFileSync(join(out, "404.html"), page(index, { path: "/404.html", title: "Page not found", description: "There's no page at this address.", markdown: missing, indexed: false }));
   writeFileSync(join(out, "sitemap.xml"), sitemap(["/", ...markdownPages.map((p) => p.path)]));
+
+  // Every page asks for this version of the styles and the script.
+  const versions = Object.fromEntries(["/style.css", "/mark.js"].map((f) => [f, fingerprint(readFileSync(join(out, f)))]));
+  for (const [path] of pages(out)) {
+    const file = join(out, path.endsWith("/") ? `${path}index.html` : path);
+    writeFileSync(file, fingerprinted(readFileSync(file, "utf8"), versions));
+  }
 
   const all = pages(out);
   const files = new Set<string>();

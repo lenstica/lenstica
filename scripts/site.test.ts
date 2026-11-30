@@ -5,7 +5,7 @@ import fc from "fast-check";
 import { escape, inline, render, slug } from "./markdown";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { brokenLinks, downloadsHtml, headTags, page, repositoryLinks, roadmapHtml, sitemap, starCount, withDownloads, withStars, type GitHubRelease } from "./site";
+import { brokenLinks, downloadsHtml, fingerprint, fingerprinted, headTags, page, repositoryLinks, roadmapHtml, sitemap, starCount, withDownloads, withStars, type GitHubRelease } from "./site";
 
 const OUR_TAGS = /<\/?(?:p|h[1-4]|ul|ol|li|a|strong|em|code|pre|blockquote|hr)(?:\s[^<>]*)?>/g;
 
@@ -332,5 +332,32 @@ describe("stars", () => {
   test("the home page has the place for them", () => {
     const home = readFileSync(join(import.meta.dir, "..", "site", "index.html"), "utf8");
     expect(home).toContain("<!-- stars --><!-- /stars -->");
+  });
+});
+
+describe("cache", () => {
+  test("styles and script are asked for by their version", () => {
+    const html = '<link rel="stylesheet" href="/style.css"><script src="/mark.js" defer></script><link rel="icon" href="/icon.svg"><a href="https://x.com/style.css">x</a>';
+    const out = fingerprinted(html, { "/style.css": "aaaa", "/mark.js": "bbbb" });
+    expect(out).toContain('href="/style.css?v=aaaa"');
+    expect(out).toContain('src="/mark.js?v=bbbb"');
+    // Other files, and other sites, as they were.
+    expect(out).toContain('href="/icon.svg"');
+    expect(out).toContain('href="https://x.com/style.css"');
+  });
+
+  test("a version changes with the file, and only then", () => {
+    fc.assert(
+      fc.property(fc.string(), fc.string(), (a, b) => {
+        expect(fingerprint(a)).toMatch(/^[0-9a-f]{10}$/);
+        expect(fingerprint(a)).toBe(fingerprint(a));
+        if (a !== b) expect(fingerprint(a)).not.toBe(fingerprint(b));
+      }),
+    );
+  });
+
+  test("a link with a version still leads to its file", () => {
+    const pages = new Map([["/", '<link href="/style.css?v=aaaa"><a href="/roadmap/?x=1#now">r</a>'], ["/roadmap/", '<h2 id="now"></h2>']]);
+    expect(brokenLinks(pages, new Set(["/style.css"]))).toEqual([]);
   });
 });

@@ -11,10 +11,10 @@ use tauri::image::Image;
 use tauri::menu::{
     IconMenuItem, IsMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu,
 };
-use tauri::tray::TrayIconBuilder;
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Wry};
 
-use super::{AppState, Request};
+use super::{AppState, Request, seen};
 use crate::config::Config;
 use crate::i18n::{self, t};
 use crate::icon::{self, Glyph, MenuIcon};
@@ -61,6 +61,17 @@ pub fn create(app: &AppHandle) -> Result<()> {
         .menu(&menu)
         .show_menu_on_left_click(true)
         .on_menu_event(on_click)
+        // Opening the menu is looking at what it shows.
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Down,
+                ..
+            } = event
+            {
+                looked(tray.app_handle());
+            }
+        })
         .build(app)?;
     refresh(app);
     Ok(())
@@ -421,24 +432,46 @@ impl Builder<'_> {
         Ok(sub)
     }
 
-    fn menu(&mut self, cfg: &Config, alerts: &[Severity]) -> Result<Menu<Wry>> {
+    fn menu(
+        &mut self,
+        cfg: &Config,
+        alerts: &[Severity],
+        counts: &[(Severity, usize)],
+    ) -> Result<Menu<Wry>> {
         let app = self.app;
         let mut items: Vec<Box<dyn IsMenuItem<Wry>>> = Vec::new();
-        let (headline, state) = match alerts.iter().max() {
-            _ if self.results.is_empty() => (t!("menu.checking"), MenuIcon::Running),
-            None => (t!("menu.clear", days = cfg.min_days), MenuIcon::Ok),
-            Some(worst) => (
-                t!("menu.need", count = alerts.len(), days = cfg.min_days),
-                MenuIcon::Problem(*worst),
-            ),
-        };
-        items.push(Box::new(self.icon_item(
-            "headline".into(),
-            &headline,
-            state,
-            false,
-            None,
-        )?));
+        if self.results.is_empty() {
+            items.push(Box::new(self.icon_item(
+                "headline".into(),
+                &t!("menu.checking"),
+                MenuIcon::Running,
+                false,
+                None,
+            )?));
+        } else if alerts.is_empty() {
+            items.push(Box::new(self.icon_item(
+                "headline".into(),
+                &t!("menu.clear", days = cfg.min_days),
+                MenuIcon::Ok,
+                false,
+                None,
+            )?));
+        } else {
+            // How many findings of each severity, with its coloured dot; each opens the window.
+            for &(severity, count) in counts {
+                items.push(Box::new(self.icon_item(
+                    format!("severity-{}", severity.label()),
+                    &t!(
+                        "menu.severityCount",
+                        severity = severity_name(severity),
+                        count = count
+                    ),
+                    MenuIcon::Problem(severity),
+                    true,
+                    Some(Click::OpenWindow),
+                )?));
+            }
+        }
         items.push(Box::new(PredefinedMenuItem::separator(app)?));
         let registry = lenses::registry(cfg);
         for category in Category::ALL {
@@ -502,7 +535,32 @@ fn try_refresh(app: &AppHandle) -> Result<()> {
         .filter(|f| lenses::is_alert(&cfg, f))
         .map(|f| f.severity)
         .collect();
-    let empty = results.is_empty();
+    // Findings per severity, Critical to Low, for the rows at the top of the menu.
+    let counts: Vec<(Severity, usize)> = [
+        Severity::Critical,
+        Severity::High,
+        Severity::Medium,
+        Severity::Low,
+    ]
+    .into_iter()
+    .map(|s| {
+        let n = results
+            .iter()
+            .filter(|(id, _)| enabled.contains(*id))
+            .flat_map(|(_, r)| &r.findings)
+            .filter(|f| f.severity == s)
+            .count();
+        (s, n)
+    })
+    .filter(|&(_, n)| n > 0)
+    .collect();
+    // New results while the window is in front are seen as they arrive.
+    if app
+        .get_webview_window("main")
+        .is_some_and(|w| w.is_focused().unwrap_or(false))
+    {
+        seen::mark(&cfg, &results);
+    }
     let mut builder = Builder {
         app,
         results: &results,
@@ -510,15 +568,52 @@ fn try_refresh(app: &AppHandle) -> Result<()> {
         clicks: HashMap::new(),
         trace: super::debug().then(Vec::new),
     };
-    let menu = builder.menu(&cfg, &alerts)?;
+    let menu = builder.menu(&cfg, &alerts, &counts)?;
     if let Some(lines) = builder.trace.take() {
         eprintln!("lenstica menu:\n{}", lines.join("\n"));
     }
     state.lock().clicks = builder.clicks;
-    let glyph = match (alerts.len(), empty) {
-        (0, true) => Glyph::Checking,
-        (0, false) => Glyph::Protected,
-        _ => Glyph::Problem,
+    tray.set_menu(Some(menu))?;
+    set_icon(app, &cfg, &results, &alerts)
+}
+
+/// The user opened the menu or the window: what it shows is now seen, so the
+/// icon goes back to its usual colour.
+pub fn looked(app: &AppHandle) {
+    let cfg = Config::load().unwrap_or_default();
+    let results = app.state::<AppState>().lock().results.clone();
+    seen::mark(&cfg, &results);
+    let enabled = lenses::enabled_ids(&cfg);
+    let alerts: Vec<Severity> = results
+        .iter()
+        .filter(|(id, _)| enabled.contains(*id))
+        .flat_map(|(_, r)| &r.findings)
+        .filter(|f| lenses::is_alert(&cfg, f))
+        .map(|f| f.severity)
+        .collect();
+    if let Err(e) = set_icon(app, &cfg, &results, &alerts) {
+        eprintln!("lenstica: cannot update the menu bar icon: {e:#}");
+    }
+}
+
+/// The menu bar icon and tooltip: orange only while an alert is new (not yet
+/// seen in the menu or the window); the tooltip always counts every alert.
+fn set_icon(
+    app: &AppHandle,
+    cfg: &Config,
+    results: &BTreeMap<String, RunResult>,
+    alerts: &[Severity],
+) -> Result<()> {
+    let Some(tray) = app.tray_by_id(TRAY_ID) else {
+        return Ok(());
+    };
+    let empty = results.is_empty();
+    let glyph = if empty && alerts.is_empty() {
+        Glyph::Checking
+    } else if seen::unseen(cfg, results) > 0 {
+        Glyph::Problem
+    } else {
+        Glyph::Protected
     };
     let critical = alerts.contains(&Severity::Critical);
     let tooltip = match alerts.len() {
@@ -527,7 +622,6 @@ fn try_refresh(app: &AppHandle) -> Result<()> {
         n if critical => t!("menu.tooltipCritical", count = n),
         n => t!("menu.tooltipNeed", count = n),
     };
-    tray.set_menu(Some(menu))?;
     tray.set_icon_with_as_template(Some(image(glyph)), glyph.is_template())?;
     tray.set_tooltip(Some(tooltip))?;
     Ok(())

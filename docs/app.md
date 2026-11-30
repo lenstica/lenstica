@@ -8,11 +8,17 @@
 ## The menu
 
 The logo's three lenses in the menu bar, fading from the solid front lens to
-the faint back one: in the bar's colour when nothing needs attention, in orange
-when something does (the tooltip gives the count), and outlined while the first
+the faint back one. They are orange only while something that needs attention
+is new: found since you last opened the menu or the window. Opening either
+marks what is there as seen, and the icon goes back to the bar's colour even if
+findings remain (the tooltip always gives the count). A finding that goes away
+and comes back counts as new again. The lenses are outlined while the first
 checks run.
 
-The menu has one submenu per [category](lenses.md#categories) (AI agents,
+The menu starts with how many findings there are of each severity, from
+Critical to Low, each with its coloured dot; clicking one opens the window.
+When nothing needs attention it says so instead, with the cooldown. Then it
+has one submenu per [category](lenses.md#categories) (AI agents,
 Packages, Software, Secrets, Malware, Network, and Privacy once a lens
 covers it), each with a coloured dot: green when clear, the colour of its
 worst finding when not, indigo while running, hollow before the first run.

@@ -13,6 +13,7 @@
 mod commands;
 mod menu;
 mod schedule;
+mod seen;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::mpsc::{self, Sender};
@@ -168,6 +169,10 @@ pub fn run(open_window: Option<String>) -> Result<()> {
             Ok(())
         })
         .on_window_event(|window, event| {
+            // Bringing the window to the front is looking at the findings.
+            if let WindowEvent::Focused(true) = event {
+                menu::looked(window.app_handle());
+            }
             if let WindowEvent::Destroyed = event {
                 // Back to a menu bar app: no Dock icon without a window.
                 #[cfg(target_os = "macos")]
@@ -225,7 +230,7 @@ fn open_at(app: &AppHandle, page: Option<&str>) {
         .inner_size(1180.0, 780.0)
         .min_inner_size(880.0, 560.0);
     // macOS: no separate title bar. The page runs to the top of the window and
-    // its own top bar holds the window buttons, as in Zed and Orca.
+    // the window buttons sit over the top of the sidebar, as in Zed and Orca.
     #[cfg(target_os = "macos")]
     let builder = builder
         .title_bar_style(tauri::TitleBarStyle::Overlay)
@@ -243,7 +248,7 @@ fn open_at(app: &AppHandle, page: Option<&str>) {
     }
 }
 
-/// Where the window buttons sit (left, top), centred in the page's 40px top bar.
+/// Where the window buttons sit (left, top), centred in the sidebar's 40px top strip.
 #[cfg(target_os = "macos")]
 const TRAFFIC_LIGHTS: (f64, f64) = (16.0, 22.5);
 

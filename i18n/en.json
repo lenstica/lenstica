@@ -776,10 +776,7 @@
   "menu": {
     "checking": "Checking…",
     "clear": "Nothing needs attention · {days}-day cooldown",
-    "need": {
-      "one": "{count} needs attention · {days}-day cooldown",
-      "other": "{count} need attention · {days}-day cooldown"
-    },
+    "severityCount": "{severity}  {count}",
     "off": "Off",
     "offThirdParty": "Off · third party, opt in from Lenstica",
     "notRun": "Not run yet",

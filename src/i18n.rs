@@ -218,12 +218,16 @@ mod tests {
     fn english_fills_placeholders_and_plurals() {
         choose("en");
         assert_eq!(
-            t!("menu.need", count = 1, days = 7),
-            "1 needs attention · 7-day cooldown"
+            t!("menu.tooltipNeed", count = 1),
+            "Lenstica: 1 needs attention"
         );
         assert_eq!(
-            t!("menu.need", count = 3, days = 7),
-            "3 need attention · 7-day cooldown"
+            t!("menu.tooltipNeed", count = 3),
+            "Lenstica: 3 need attention"
+        );
+        assert_eq!(
+            t!("menu.severityCount", severity = "High", count = 142),
+            "High  142"
         );
         assert_eq!(message_or("categories.nope.title", "Nope", &[]), "Nope");
     }

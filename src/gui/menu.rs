@@ -349,31 +349,14 @@ impl Builder<'_> {
             .filter(|(f, _)| f.category == category && lenses::is_alert(cfg, f))
             .collect();
         alerts.sort_by(|a, b| lenses::by_severity(a.0, b.0));
-        let states: Vec<MenuIcon> = on.iter().map(|r| self.lens_state(cfg, r.id())).collect();
-        let state = if states.contains(&MenuIcon::Running) {
-            MenuIcon::Running
-        } else if let Some((worst, _)) = alerts.first() {
-            MenuIcon::Problem(worst.severity)
-        } else if states.contains(&MenuIcon::Failed) {
-            MenuIcon::Failed
-        } else if states.is_empty() || states.contains(&MenuIcon::NotRun) {
-            MenuIcon::NotRun
-        } else {
-            MenuIcon::Ok
-        };
         let name = category_name(category);
         let label = match alerts.len() {
             0 => name.clone(),
             n => format!("{name} ({n})"),
         };
-        self.trace(0, &label, Some(state), None);
-        let sub = Submenu::with_id_and_icon(
-            self.app,
-            format!("{id}:menu"),
-            label,
-            true,
-            Some(menu_image(state)),
-        )?;
+        // No dot: the severity rows above say how bad things are; the count is enough here.
+        self.trace(0, &label, None, None);
+        let sub = Submenu::with_id(self.app, format!("{id}:menu"), label, true)?;
         let open = Click::ShowCategory(category);
         for (i, r) in members.iter().enumerate() {
             let (icon, status) = if lenses::enabled(cfg, r) {

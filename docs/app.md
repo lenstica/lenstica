@@ -20,9 +20,7 @@ Critical to Low, each with its coloured dot; clicking one opens the window.
 When nothing needs attention it says so instead, with the cooldown. Then it
 has one submenu per [category](lenses.md#categories) (AI agents,
 Packages, Software, Secrets, Malware, Network, and Privacy once a lens
-covers it), each with a coloured dot: green when clear, the colour of its
-worst finding when not, indigo while running, hollow before the first run.
-Inside, each of the category's lenses has a line with its own dot and summary
+covers it), with how many of its findings need attention. Inside, each of the category's lenses has a line with its own dot and summary
 (a lens that is off says so, and whether it is third party), then come the
 findings needing attention. Each has a severity icon (filled red octagon
 critical, orange triangle high, amber circle medium, blue `i` low, grey dot

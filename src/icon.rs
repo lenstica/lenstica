@@ -117,7 +117,7 @@ fn severity_svg(s: lenstica_lens::Severity) -> &'static str {
 
 fn dot(fill: &str, stroke: &str) -> String {
     format!(
-        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6" fill="{fill}" stroke="{stroke}" stroke-width="2"/></svg>"#
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.25" fill="{fill}" stroke="{stroke}" stroke-width="1.5"/></svg>"#
     )
 }
 

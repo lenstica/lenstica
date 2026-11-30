@@ -40,9 +40,8 @@
 {/snippet}
 
 <nav class="flex h-full w-[236px] shrink-0 flex-col border-r border-line bg-sidebar" aria-label={t("nav.label")}>
-  <!-- The top bar's sidebar end: the window buttons, then the app's name. Drag it to move the window. -->
+  <!-- The top bar's sidebar end: room for the window buttons, lined up with the page's top bar. Drag it to move the window. -->
   <div data-tauri-drag-region="deep" class="flex h-[40px] shrink-0 select-none items-center gap-2 px-3 {buttons ? 'pl-[84px]' : ''}">
-    <span class="text-md font-semibold tracking-tight">{t("app.name")}</span>
   </div>
 
   <div class="flex min-h-0 flex-1 flex-col gap-[4px] overflow-y-auto px-3 pb-3 pt-2">

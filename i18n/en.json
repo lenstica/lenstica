@@ -3,7 +3,6 @@
     "name": "English"
   },
   "app": {
-    "name": "Lenstica",
     "loading": "Loading…",
     "loadError": "The window could not load.",
     "configError": "The settings file has an error, so Lenstica is using its defaults or last good settings: {error}",

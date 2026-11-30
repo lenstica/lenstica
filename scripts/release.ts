@@ -30,7 +30,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-export const REPO = "https://github.com/olekslitus/lenstica";
+export const REPO = "https://github.com/lenstica/lenstica";
 const CHANGELOG = join(root, "CHANGELOG.md");
 
 export const TYPES = ["feat", "fix", "perf", "refactor", "docs", "test", "build", "ci", "chore", "revert", "style"];

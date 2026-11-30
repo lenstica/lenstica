@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 import { escape, render } from "./markdown";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const API = "https://api.github.com/repos/olekslitus/lenstica/releases/latest";
+const API = "https://api.github.com/repos/lenstica/lenstica/releases/latest";
 const SITE = "https://lenstica.com";
 
 export interface Asset {
@@ -80,7 +80,7 @@ export function withDownloads(index: string, downloads: string | null): string {
   return index.replace(marker, () => downloads);
 }
 
-const BLOB = "https://github.com/olekslitus/lenstica/blob/main/";
+const BLOB = "https://github.com/lenstica/lenstica/blob/main/";
 
 /** Markdown with links to files in the repository (`docs/x.md`, `../SPEC.md#8`) made links to them on GitHub. */
 export function repositoryLinks(markdown: string): string {

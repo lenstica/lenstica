@@ -1,6 +1,6 @@
 # Roadmap
 
-What Lenstica is working on now, what comes next, and what might come later. It changes as we learn: ideas are welcome as [GitHub issues](https://github.com/olekslitus/lenstica/issues/new?template=idea.yml), and the [changelog](https://lenstica.com/changelog/) says what has shipped. The designs behind these items are in [SPEC.md](https://github.com/olekslitus/lenstica/blob/main/SPEC.md#8-roadmap-and-backlog).
+What Lenstica is working on now, what comes next, and what might come later. It changes as we learn: ideas are welcome as [GitHub issues](https://github.com/lenstica/lenstica/issues/new?template=idea.yml), and the [changelog](https://lenstica.com/changelog/) says what has shipped. The designs behind these items are in [SPEC.md](https://github.com/lenstica/lenstica/blob/main/SPEC.md#8-roadmap-and-backlog).
 
 ## Now
 

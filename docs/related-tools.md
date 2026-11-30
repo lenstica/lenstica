@@ -53,7 +53,7 @@ Articles on the settings are under [Further reading](cooldown.md#further-reading
 | [OSV.dev](https://osv.dev/) | Open vulnerability database across ecosystems | Used: the `osv` lens |
 | OSV-Scanner | OSV.dev's scanner for lockfiles and images | Used: external lens format `osv-scanner` |
 | [Aikido Safe Chain](https://github.com/AikidoSec/safe-chain) | Blocks malicious packages at download time | Used: the `safe-chain` lens checks it is installed, and the `aikido` lens reads Aikido's malware lists |
-| [CISA KEV catalog](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) | Vulnerabilities known to be exploited in the wild | Not yet: [#53](https://github.com/olekslitus/lenstica/issues/53) |
+| [CISA KEV catalog](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) | Vulnerabilities known to be exploited in the wild | Not yet: [#53](https://github.com/lenstica/lenstica/issues/53) |
 | govulncheck | Go vulnerabilities, only in code that is actually called | |
 | cargo audit | RustSec advisories for `Cargo.lock` | |
 | Grype | Vulnerability scanner for images and file systems | |
@@ -64,9 +64,9 @@ Articles on the settings are under [Further reading](cooldown.md#further-reading
 
 | Tool | What it is | In Lenstica |
 |------|------------|-------------|
-| [Zeek](https://github.com/zeek/zeek) | Network traffic analysis | Prior art for L-8 ([#42](https://github.com/olekslitus/lenstica/issues/42)) |
-| [Suricata](https://github.com/oisf/suricata) | Network intrusion detection and prevention | Prior art for L-8 ([#42](https://github.com/olekslitus/lenstica/issues/42)) |
-| [Sniffnet](https://github.com/GyulyVGC/sniffnet) | Desktop app that shows network traffic | Prior art for L-8 ([#42](https://github.com/olekslitus/lenstica/issues/42)) |
+| [Zeek](https://github.com/zeek/zeek) | Network traffic analysis | Prior art for L-8 ([#42](https://github.com/lenstica/lenstica/issues/42)) |
+| [Suricata](https://github.com/oisf/suricata) | Network intrusion detection and prevention | Prior art for L-8 ([#42](https://github.com/lenstica/lenstica/issues/42)) |
+| [Sniffnet](https://github.com/GyulyVGC/sniffnet) | Desktop app that shows network traffic | Prior art for L-8 ([#42](https://github.com/lenstica/lenstica/issues/42)) |
 | [LibreNMS](https://github.com/librenms/librenms) | Network and infrastructure monitoring | |
 | [Nagios Core](https://github.com/NagiosEnterprises/nagioscore) | Infrastructure monitoring | |
 | [Zabbix](https://github.com/zabbix/zabbix) | Infrastructure monitoring | |
@@ -75,9 +75,9 @@ Articles on the settings are under [Further reading](cooldown.md#further-reading
 
 | Tool | What it is | In Lenstica |
 |------|------------|-------------|
-| [LuLu](https://github.com/objective-see/lulu) | Outbound firewall for macOS | L-9 ([#43](https://github.com/olekslitus/lenstica/issues/43)) can check it is installed and running |
-| [OpenSnitch](https://github.com/evilsocket/opensnitch) | Application firewall for Linux | L-9 ([#43](https://github.com/olekslitus/lenstica/issues/43)) |
-| [simplewall](https://github.com/henrypp/simplewall) | Windows Filtering Platform firewall | L-9 ([#43](https://github.com/olekslitus/lenstica/issues/43)) |
+| [LuLu](https://github.com/objective-see/lulu) | Outbound firewall for macOS | L-9 ([#43](https://github.com/lenstica/lenstica/issues/43)) can check it is installed and running |
+| [OpenSnitch](https://github.com/evilsocket/opensnitch) | Application firewall for Linux | L-9 ([#43](https://github.com/lenstica/lenstica/issues/43)) |
+| [simplewall](https://github.com/henrypp/simplewall) | Windows Filtering Platform firewall | L-9 ([#43](https://github.com/lenstica/lenstica/issues/43)) |
 
 ## System state
 
@@ -110,4 +110,4 @@ These block packages at an organisation's registry or proxy rather than on the d
 
 ## Questions
 
-- What is [SLSA](https://slsa.dev/), and should Lenstica check provenance (npm provenance, PyPI attestations) or publish its own ([#50](https://github.com/olekslitus/lenstica/issues/50))?
+- What is [SLSA](https://slsa.dev/), and should Lenstica check provenance (npm provenance, PyPI attestations) or publish its own ([#50](https://github.com/lenstica/lenstica/issues/50))?

@@ -1,6 +1,6 @@
 # Contributing
 
-Issues and pull requests are welcome. Please open an issue before a large change, and report vulnerabilities through [private vulnerability reporting](https://github.com/olekslitus/lenstica/security/advisories/new), not in public issues.
+Issues and pull requests are welcome. Please open an issue before a large change, and report vulnerabilities through [private vulnerability reporting](https://github.com/lenstica/lenstica/security/advisories/new), not in public issues.
 
 ## Building
 

@@ -83,10 +83,10 @@ describe("markdown", () => {
   });
 });
 
-const asset = (name: string) => ({ name, browser_download_url: `https://github.com/olekslitus/lenstica/releases/download/v0.2.0/${name}` });
+const asset = (name: string) => ({ name, browser_download_url: `https://github.com/lenstica/lenstica/releases/download/v0.2.0/${name}` });
 const release = (names: string[]): GitHubRelease => ({
   tag_name: "v0.2.0",
-  html_url: "https://github.com/olekslitus/lenstica/releases/tag/v0.2.0",
+  html_url: "https://github.com/lenstica/lenstica/releases/tag/v0.2.0",
   published_at: "2026-12-01T10:00:00Z",
   assets: names.map(asset),
 });
@@ -110,8 +110,8 @@ describe("downloads", () => {
     expect(html).toContain("Lenstica 0.2.0, released 1 December 2026.");
     expect(html).toContain('href="/changelog/#0.2.0"');
     for (const os of ["macos", "windows", "linux"]) expect(html).toContain(`data-os="${os}"`);
-    expect(html).toContain('class="btn primary" href="https://github.com/olekslitus/lenstica/releases/download/v0.2.0/lenstica_0.2.0_macos_universal.dmg"');
-    expect(html).toContain('class="btn secondary" href="https://github.com/olekslitus/lenstica/releases/download/v0.2.0/lenstica_0.2.0_windows_x64.msi"');
+    expect(html).toContain('class="btn primary" href="https://github.com/lenstica/lenstica/releases/download/v0.2.0/lenstica_0.2.0_macos_universal.dmg"');
+    expect(html).toContain('class="btn secondary" href="https://github.com/lenstica/lenstica/releases/download/v0.2.0/lenstica_0.2.0_windows_x64.msi"');
     // Signatures and the update manifest aren't downloads for people.
     expect(html).not.toContain(".sig");
     expect(html).not.toContain("latest.json");
@@ -147,7 +147,7 @@ describe("pages", () => {
 
   test("links to files in the repository go to GitHub", () => {
     expect(repositoryLinks("[a](docs/releasing.md) [b](../SPEC.md#8) [c](./x.md) [d](https://e.com) [e](/changelog/) [f](#now)")).toBe(
-      "[a](https://github.com/olekslitus/lenstica/blob/main/docs/releasing.md) [b](https://github.com/olekslitus/lenstica/blob/main/SPEC.md#8) [c](https://github.com/olekslitus/lenstica/blob/main/x.md) [d](https://e.com) [e](/changelog/) [f](#now)",
+      "[a](https://github.com/lenstica/lenstica/blob/main/docs/releasing.md) [b](https://github.com/lenstica/lenstica/blob/main/SPEC.md#8) [c](https://github.com/lenstica/lenstica/blob/main/x.md) [d](https://e.com) [e](/changelog/) [f](#now)",
     );
   });
 

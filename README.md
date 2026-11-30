@@ -10,8 +10,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/olekslitus/lenstica/releases/latest"><img src="https://img.shields.io/github/v/release/olekslitus/lenstica?label=release" alt="Latest release"></a>
-  <a href="https://github.com/olekslitus/lenstica/actions/workflows/checks.yml"><img src="https://github.com/olekslitus/lenstica/actions/workflows/checks.yml/badge.svg?branch=main" alt="Checks"></a>
+  <a href="https://github.com/lenstica/lenstica/releases/latest"><img src="https://img.shields.io/github/v/release/lenstica/lenstica?label=release" alt="Latest release"></a>
+  <a href="https://github.com/lenstica/lenstica/actions/workflows/checks.yml"><img src="https://github.com/lenstica/lenstica/actions/workflows/checks.yml/badge.svg?branch=main" alt="Checks"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="License: Apache-2.0"></a>
   <img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey.svg" alt="Platforms: macOS, Linux, Windows">
 </p>
@@ -56,7 +56,7 @@ often a one-click fix.
 
 Download the app for macOS, Windows or Linux from
 [lenstica.com](https://lenstica.com/#download) or the
-[releases](https://github.com/olekslitus/lenstica/releases), and open it.
+[releases](https://github.com/lenstica/lenstica/releases), and open it.
 It updates itself, installing each new release once it has been out for
 your cooldown, as it asks of your packages. For Linux servers and CI there is
 also the CLI alone, `lenstica-cli_<version>_linux_<arch>.tar.gz`.
@@ -64,7 +64,7 @@ also the CLI alone, `lenstica-cli_<version>_linux_<arch>.tar.gz`.
 To build it from source instead, with [Rust](https://rustup.rs) 1.90 or newer:
 
 ```sh
-git clone https://github.com/olekslitus/lenstica.git && cd lenstica
+git clone https://github.com/lenstica/lenstica.git && cd lenstica
 cargo install --path .
 ```
 
@@ -181,7 +181,7 @@ bun install && bun test scripts
 ## Security
 
 Please report vulnerabilities through
-[private vulnerability reporting](https://github.com/olekslitus/lenstica/security/advisories/new),
+[private vulnerability reporting](https://github.com/lenstica/lenstica/security/advisories/new),
 not in public issues.
 
 ## Thanks

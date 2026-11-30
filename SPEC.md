@@ -14,7 +14,7 @@ ships.
 | 💡 | Idea: worth recording, not yet agreed |
 
 - Website: [lenstica.com](https://lenstica.com)
-- Source (public, Apache 2.0): [github.com/olekslitus/lenstica](https://github.com/olekslitus/lenstica)
+- Source (public, Apache 2.0): [github.com/lenstica/lenstica](https://github.com/lenstica/lenstica)
 
 ---
 
@@ -94,9 +94,9 @@ lens found what.
 
 | Repository | Visibility | Contents |
 |------------|------------|----------|
-| `olekslitus/lenstica` | Public, Apache 2.0 | The app and CLI, the `lenstica-lens` API crate, built-in lenses |
+| `lenstica/lenstica` | Public, Apache 2.0 | The app and CLI, the `lenstica-lens` API crate, built-in lenses |
 | `lenstica/lenses` | Public 💡 | The community lens registry index ([F-11](#f-11-lens-registry)) |
-| `olekslitus/lenstica`, in `site/` | Public | The website, lenstica.com |
+| `lenstica/lenstica`, in `site/` | Public | The website, lenstica.com |
 
 ## 4. Architecture
 
@@ -380,7 +380,7 @@ item's status changes.
 ### 8.1 Next up
 
 #### F-1 Publish the repository
-🚧 Pushed to `github.com/olekslitus/lenstica` (public, `main`, 2026-11-02; moved from the `lenstica` organisation on 2026-11-29). CI (`checks.yml`: formatting, Clippy and every test on macOS, Windows and Linux, the CLI alone, the window's build, the tooling), issue templates, a pull request template, Dependabot with a 7-day cooldown and `CONTRIBUTING.md` are in. Still to do: CodeRabbit review on every PR, branch protection, the DCO ([D-9](#10-decisions)), `SECURITY.md` with a disclosure address
+🚧 Pushed to `github.com/lenstica/lenstica` (public, `main`, 2026-11-02; under the author's account, `olekslitus/lenstica`, on 2026-11-29, and back in the `lenstica` organisation on 2026-11-30, [D-19](#10-decisions); old links redirect). CI (`checks.yml`: formatting, Clippy and every test on macOS, Windows and Linux, the CLI alone, the window's build, the tooling), issue templates, a pull request template, Dependabot with a 7-day cooldown and `CONTRIBUTING.md` are in. Still to do: CodeRabbit review on every PR, branch protection, the DCO ([D-9](#10-decisions)), `SECURITY.md` with a disclosure address
 at lenstica.com.
 
 #### F-21 Releases and updates
@@ -393,7 +393,7 @@ and is published to lenstica.com on GitHub Pages by
 redirects to it. lenstica.net and lenstica.org (and their `www.`) redirect to
 https://lenstica.com with a 301 that keeps the path, by Porkbun URL
 forwarding; all three domains are registered at Porkbun, and lenstica.com is
-verified for GitHub Pages on the `olekslitus` account. Still to do: the lens catalogue, docs
+verified for GitHub Pages on the `olekslitus` account (to verify on the `lenstica` organisation as well, now that the repository is there). Still to do: the lens catalogue, docs
 generated from the README. Done: downloads from the latest release, and
 `/changelog/` and `/roadmap/` from `CHANGELOG.md` and `ROADMAP.md`, built by
 `scripts/site.ts` and published by `.github/workflows/website.yml`; for search and sharing,
@@ -612,6 +612,7 @@ Newest last. Dates are when the work landed in the local build.
 | 2026-11-29 | macOS: Start at login is a login item for Lenstica.app (`SMAppService.mainApp`), under Open at Login with its name and icon and in step with System Settings; an earlier version's launch agent moves over on first start (#44) |
 | 2026-11-30 | Lighter window: pages sit in a rounded panel framed by the sidebar colour; darker dark theme; pill buttons, fields, menus and sidebar rows; severities as coloured dots; one-line finding rows from a finding's new optional `name` and `aside`; lenses behind one button on every page (an asset page's lookup is its built-in lens) with reload icons; details with the recommended fix first, a vulnerability's advisories most severe first with their GHSA and CVE links, icon actions and shortened paths; Git authors set in a repository's own config listed under Identities; menu bar: sharp 2x icon, category icons and right-aligned counts like the sidebar |
 | 2026-11-30 | Releases and CI: conventional commit titles, a release pull request keeping the next version and `CHANGELOG.md`, releases built on each platform with the Linux CLI and a signed update manifest (as in Lines), starting at 0.1.0; the app updating itself once a release has been out for the cooldown; downloads, changelog and roadmap on lenstica.com; `ROADMAP.md`; checks on macOS, Windows and Linux with unit, property and integration tests, a weekly deep property run, Dependabot with a 7-day cooldown |
+| 2026-11-30 | Repository moved back to the `lenstica` organisation ([D-19](#10-decisions)), the copyright staying with the author; a sharing card for the website and the repository, structured data, a sitemap and a 404 page |
 
 ## 10. Decisions
 
@@ -633,7 +634,8 @@ Newest last. Dates are when the work landed in the local build.
 | D-15 | 2026-11-03 | Prompt templates use a small Mustache subset (`{{name}}`, `{{#name}}…{{/name}}`, `{{^name}}…{{/name}}`), written in-house | Enough for optional lines; no template-engine dependency; a mistake is refused when saved rather than producing a broken prompt |
 | D-16 | 2026-11-03 | The app's text lives in one JSON file per language (`i18n/`), shared by the window (`t()`, plurals by `Intl.PluralRules`) and Rust (`t!`, CLDR integer rules in `src/i18n.rs`); English is source and fallback; no i18n library | One file to add a language; the window's keys are type-checked against English, and a test checks every translation's keys, shapes and placeholders; no dependency |
 | D-17 | 2026-11-29 | The window's dependencies are installed and built with Bun instead of pnpm; `ui/bunfig.toml` sets the 7-day `minimumReleaseAge` and the isolated linker | One JavaScript toolchain; the cooldown is set in the repository rather than in each contributor's global config; the build output is unchanged |
-| D-18 | 2026-11-29 | The repository lives under the author's personal account, `olekslitus/lenstica`; the `lenstica` organisation is kept, empty | The project is not run under an organisation for now; keeping the organisation reserves the name, so no one else can claim it and pose as the project, and keeps old links redirecting |
+| D-18 | 2026-11-29 | The repository lives under the author's personal account, `olekslitus/lenstica`; the `lenstica` organisation is kept, empty | The project is not run under an organisation for now; keeping the organisation reserves the name, so no one else can claim it and pose as the project, and keeps old links redirecting. Superseded by [D-19](#10-decisions) |
+| D-19 | 2026-11-30 | The repository is back in the `lenstica` organisation, `lenstica/lenstica`, before the first release; the copyright and the licence stay with the author (`NOTICE`), as the organisation is not a legal entity | GitHub shows the organisation's avatar, the logo, beside the project wherever it's listed or shared; and the address that installed apps look for updates at, and every link, stays the project's own whoever maintains it |
 
 ## 11. Open questions
 

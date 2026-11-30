@@ -248,6 +248,12 @@ pub struct Finding {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub topic: String,
     pub title: String,
+    /// What a list calls it, kept short ("left-pad 1.3.0"); the title when empty.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    /// A few words a list shows beside the name ("2 days", "3 vulnerabilities").
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub aside: String,
     #[serde(default)]
     pub detail: String,
     #[serde(default)]
@@ -279,6 +285,8 @@ impl Finding {
             category,
             topic: String::new(),
             title: title.into(),
+            name: String::new(),
+            aside: String::new(),
             detail: String::new(),
             locations: Vec::new(),
             remedy: String::new(),
@@ -290,6 +298,13 @@ impl Finding {
 
     pub fn topic(mut self, topic: impl Into<String>) -> Self {
         self.topic = topic.into();
+        self
+    }
+
+    /// How a list shows it: a short name, and a few words beside it.
+    pub fn listed(mut self, name: impl Into<String>, aside: impl Into<String>) -> Self {
+        self.name = name.into();
+        self.aside = aside.into();
         self
     }
 

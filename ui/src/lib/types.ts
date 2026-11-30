@@ -14,6 +14,10 @@ export interface Finding {
   category: string;
   topic?: string;
   title: string;
+  /** What a list calls it, kept short; the title when absent. */
+  name?: string;
+  /** A few words a list shows beside the name ("2 days old"). */
+  aside?: string;
   detail: string;
   locations: Location[];
   remedy: string;

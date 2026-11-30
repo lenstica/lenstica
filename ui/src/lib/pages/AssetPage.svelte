@@ -7,8 +7,6 @@
   import { post } from "../api";
   import {
     factLabel,
-    kindDescription,
-    kindIcon,
     kindTitle,
     permissionAbout,
     permissionSummary,
@@ -26,7 +24,9 @@
   import Empty from "../components/Empty.svelte";
   import FilterMenu, { type FilterGroup } from "../components/FilterMenu.svelte";
   import IconButton from "../components/IconButton.svelte";
+  import LensesMenu from "../components/LensesMenu.svelte";
   import ListGroup from "../components/ListGroup.svelte";
+  import StateDot from "../components/StateDot.svelte";
   import ListRow from "../components/ListRow.svelte";
   import Page from "../components/Page.svelte";
   import PageHeader from "../components/PageHeader.svelte";
@@ -36,7 +36,8 @@
   import Tag from "../components/Tag.svelte";
   import TextField from "../components/TextField.svelte";
   import { ago, t, tOr } from "../i18n/index.svelte";
-  import { model, norm, rank, SEVERITIES } from "../model.svelte";
+  import { model, norm, rank, SEVERITIES, type LensState } from "../model.svelte";
+  import { shortPath } from "../paths";
   import type { Asset, AssetKind, Item, Permission } from "../types";
 
   let { kind }: { kind: AssetKind } = $props();
@@ -61,6 +62,7 @@
   let list: HTMLDivElement | undefined = $state();
 
   const title = $derived(kindTitle(kind));
+  const purpose = $derived(tOr(`assets.kinds.${kind}.description`, ""));
   const found = $derived(model.assets[kind]);
   const looking = $derived(model.assetsLoading.includes(kind));
   const all = $derived(found?.assets ?? []);
@@ -117,6 +119,15 @@
     [source === null ? "" : sourceTitle(kind, source), holding ? t(holding === "elevated" ? "assets.filterElevated" : "assets.filterAny") : ""].filter(Boolean),
   );
   const running = $derived(all.filter((a) => a.status === "running").length);
+  // The lookup as a lens: running while it looks, failed when it could not, else clear.
+  const lensState = $derived<LensState>(looking ? "running" : model.assetsError && !found ? "failed" : found ? "clear" : "never");
+  const lookStatus = $derived(
+    looking
+      ? t("assets.looking")
+      : found
+        ? `${t("assets.count", { count: all.length })} · ${t("assets.looked", { ago: ago(new Date(model.assetsAt[kind] ?? model.now).toISOString(), model.now) })}`
+        : "",
+  );
   const about = $derived(new Map(all.map((a) => [a.id, model.findingsAbout(kind, a)])));
   const alertsOf = (a: Asset) => (about.get(a.id) ?? []).filter(model.isAlert);
   // Rust sorts by source, and groups keep that order, so the arrow keys (which follow `shown`) move down the list as drawn.
@@ -210,21 +221,39 @@
 {#snippet meta()}
   <span class="font-medium">{found ? t("assets.count", { count: all.length }) : t("assets.looking")}</span>
   {#if running}<span class="text-faint">· {t("assets.running", { count: running })}</span>{/if}
-  {#if found}
-    <span class="text-faint">· {looking ? t("assets.looking") : t("assets.looked", { ago: ago(new Date(model.assetsAt[kind] ?? model.now).toISOString(), model.now) })}</span>
-  {/if}
 {/snippet}
 {#snippet actions()}
   <BlindSpots {spots} />
-  <Button variant="primary" disabled={looking} onclick={() => model.loadAssets([kind], true)}>
-    <RefreshCw size={14} class={looking ? "animate-spin" : ""} />{t("assets.checkNow")}
-  </Button>
+  <!-- The built-in lookup is this page's lens: when it last looked, and a reload. -->
+  <LensesMenu state={lensState} label={t("category.lensesAll", { count: 1 })}>
+    <Card class="flex flex-col gap-2 p-4">
+      <div class="flex items-center gap-2.5">
+        <StateDot state={lensState} />
+        <h3 class="m-0 min-w-0 truncate text-base font-semibold">{title}</h3>
+        <Tag>{t("lens.builtIn")}</Tag>
+        <span class="flex-1"></span>
+        {@render reload()}
+      </div>
+      {#if purpose}<p class="m-0 text-sm text-muted">{purpose}</p>{/if}
+      <div class="text-xs text-faint">{lookStatus}</div>
+    </Card>
+  </LensesMenu>
+  {@render reload()}
+{/snippet}
+{#snippet reload()}
+  <IconButton
+    icon={RefreshCw}
+    label={t("assets.checkNow")}
+    disabled={looking}
+    class={looking ? "[&_svg]:animate-spin motion-reduce:[&_svg]:animate-none" : ""}
+    onclick={() => model.loadAssets([kind], true)}
+  />
 {/snippet}
 
 <Page fill>
-  <PageHeader {title} description={kindDescription(kind)} icon={kindIcon(kind)} {meta} {actions} />
+  <PageHeader {title} {meta} {actions} />
 
-  <section class="mt-6 flex min-h-0 flex-1 flex-col">
+  <section class="mt-4 flex min-h-0 flex-1 flex-col">
     {#if !found}
       <Card>
         {#if model.assetsError && !looking}
@@ -238,176 +267,180 @@
     {:else if !all.length}
       <Card><Empty title={tOr(`assets.kinds.${kind}.empty`, t("assets.noMatchTitle"))} /></Card>
     {:else}
-      <div class="mb-3 flex gap-2">
-        <TextField
-          icon={Search}
-          bind:value={query}
-          type="search"
-          aria-label={t("assets.searchLabel", { kind: title })}
-          placeholder={t("assets.search")}
-          class="min-w-60 flex-1"
-        />
-        {#if filters.length}
-          <FilterMenu groups={filters} {active} onclear={() => ((source = null), (holding = null))} />
-        {/if}
-      </div>
-
-      {#if !shown.length}
-        <Card><Empty title={t("assets.noMatchTitle")}>{t("assets.noMatchBody")}</Empty></Card>
-      {:else}
-        <div class="grid min-h-[240px] flex-1 grid-cols-[minmax(300px,42%)_1fr] gap-3">
-          <!-- A rounded box of rows per source, each row led by its source's icon. -->
-          <div class="@container min-h-0 overflow-auto pr-1.5">
-            <div bind:this={list} role="listbox" aria-label={t("assets.listLabel", { kind: title })} tabindex="-1" onkeydown={keys} class="pb-1">
-              {#each groups as g (g.source)}
-                {@const from = sourceIcon(kind, g.source)}
-                <ListGroup heading={sourceTitle(kind, g.source)} count={g.assets.length}>
-                  {#each g.assets as a (a.id)}
-                    {@const alerts = alertsOf(a)}
-                    {@const granted = allowed(a)}
-                    {@const elevated = granted.filter((p) => p.elevated).length}
-                    {@const tags = a.tags.filter((tag) => tag.key !== "elevated")}
-                    {@const on = current?.id === a.id}
-                    <!-- The worst finding about it that needs attention, on the icon's corner. -->
-                    {#snippet badge()}<SeverityIcon severity={worst(alerts)} size={13} />{/snippet}
-                    {#snippet before()}{@render status(a)}{/snippet}
-                    {#snippet trailing()}
-                      <!-- Tags only where the name still fits beside them; the details show them all. -->
-                      {#if tags.length}
-                        <span class="hidden items-center gap-1.5 @[25rem]:flex">
-                          {#each tags.slice(0, 2) as tag (tag.key)}<Tag>{tagLabel(tag)}</Tag>{/each}
-                        </span>
-                      {/if}
-                      <!-- How many permissions it holds; in the high colour when one is elevated. -->
-                      {#if granted.length}
-                        <span
-                          class="inline-flex items-center gap-1 text-xs font-medium tabular {elevated ? 'text-t-high' : 'text-muted'}"
-                          title={t("assets.permissionsTitle", { count: granted.length })}
-                        >
-                          {#if elevated}<ShieldAlert size={13} aria-hidden="true" />{:else}<Shield size={13} aria-hidden="true" />{/if}
-                          <span aria-hidden="true">{granted.length}</span><span class="sr-only">{t("assets.permissionsTitle", { count: granted.length })}</span>
-                        </span>
-                      {/if}
-                    {/snippet}
-                    <BoxRow
-                      role="option"
-                      aria-selected={on}
-                      tabindex={on ? 0 : -1}
-                      selected={on}
-                      title={a.name}
-                      subtitle={granted.length ? permissionSummary(granted) : summary(a)}
-                      icon={from.icon}
-                      tint={from.tint}
-                      badge={alerts.length ? badge : undefined}
-                      before={a.status ? before : undefined}
-                      trailing={tags.length || granted.length ? trailing : undefined}
-                      onclick={() => show(a.id)}
-                    />
-                  {/each}
-                </ListGroup>
-              {/each}
-            </div>
+      <!-- The search and filters head the list; the details beside it are only as tall as they need. -->
+      <div class="grid min-h-[240px] flex-1 grid-cols-[minmax(300px,42%)_1fr] gap-3">
+        <div class="flex min-h-0 flex-col">
+          <div class="mb-3 flex gap-2">
+            <TextField
+              icon={Search}
+              bind:value={query}
+              type="search"
+              aria-label={t("assets.searchLabel", { kind: title })}
+              placeholder={t("assets.search")}
+              class="min-w-0 flex-1"
+            />
+            {#if filters.length}
+              <FilterMenu groups={filters} {active} onclear={() => ((source = null), (holding = null))} />
+            {/if}
           </div>
-
-          <Card class="overflow-auto p-5" aria-live="polite">
-            {#if current}
-              {@const findings = about.get(current.id) ?? []}
-              {@const alerts = findings.filter(model.isAlert)}
-              <div class="flex flex-wrap items-center gap-2">
-                {#if current.status}
-                  <span class="inline-flex items-center gap-1.5 text-xs font-medium text-muted">
-                    {@render status(current)}{t(`assets.status.${current.status}`)}
-                  </span>
-                {/if}
-                <Tag>{sourceTitle(kind, current.source)}</Tag>
-                {#each current.tags as tag (tag.key)}<Tag>{tagLabel(tag)}</Tag>{/each}
+          {#if !shown.length}
+            <Card><Empty title={t("assets.noMatchTitle")}>{t("assets.noMatchBody")}</Empty></Card>
+          {:else}
+            <!-- A rounded box of rows per source, each row led by its source's icon. -->
+            <div class="@container min-h-0 flex-1 overflow-auto pr-1.5">
+              <div bind:this={list} role="listbox" aria-label={t("assets.listLabel", { kind: title })} tabindex="-1" onkeydown={keys} class="pb-1">
+                {#each groups as g (g.source)}
+                  {@const from = sourceIcon(kind, g.source)}
+                  <ListGroup heading={sourceTitle(kind, g.source)} count={g.assets.length}>
+                    {#each g.assets as a (a.id)}
+                      {@const alerts = alertsOf(a)}
+                      {@const granted = allowed(a)}
+                      {@const elevated = granted.filter((p) => p.elevated).length}
+                      {@const tags = a.tags.filter((tag) => tag.key !== "elevated")}
+                      {@const on = current?.id === a.id}
+                      <!-- The worst finding about it that needs attention, on the icon's corner. -->
+                      {#snippet badge()}<SeverityIcon severity={worst(alerts)} size={13} />{/snippet}
+                      {#snippet before()}{@render status(a)}{/snippet}
+                      {#snippet trailing()}
+                        <!-- Tags only where the name still fits beside them; the details show them all. -->
+                        {#if tags.length}
+                          <span class="hidden items-center gap-1.5 @[25rem]:flex">
+                            {#each tags.slice(0, 2) as tag (tag.key)}<Tag>{tagLabel(tag)}</Tag>{/each}
+                          </span>
+                        {/if}
+                        <!-- How many permissions it holds; in the high colour when one is elevated. -->
+                        {#if granted.length}
+                          <span
+                            class="inline-flex items-center gap-1 text-xs font-medium tabular {elevated ? 'text-t-high' : 'text-muted'}"
+                            title={t("assets.permissionsTitle", { count: granted.length })}
+                          >
+                            {#if elevated}<ShieldAlert size={13} aria-hidden="true" />{:else}<Shield size={13} aria-hidden="true" />{/if}
+                            <span aria-hidden="true">{granted.length}</span><span class="sr-only">{t("assets.permissionsTitle", { count: granted.length })}</span>
+                          </span>
+                        {/if}
+                      {/snippet}
+                      <BoxRow
+                        role="option"
+                        aria-selected={on}
+                        tabindex={on ? 0 : -1}
+                        selected={on}
+                        title={a.name}
+                        subtitle={granted.length ? permissionSummary(granted) : summary(a)}
+                        icon={from.icon}
+                        tint={from.tint}
+                        badge={alerts.length ? badge : undefined}
+                        before={a.status ? before : undefined}
+                        trailing={tags.length || granted.length ? trailing : undefined}
+                        onclick={() => show(a.id)}
+                      />
+                    {/each}
+                  </ListGroup>
+                {/each}
               </div>
-              <SectionHeading level={3} size="lg" title={current.name} class="mt-2.5" />
+            </div>
+          {/if}
+        </div>
 
-              {#each current.tags as tag (tag.key)}
-                {@const note = tOr(`assets.tagNotes.${tag.key}`, "")}
-                {#if note}
-                  <Callout tone={tag.key === "credentialsInFile" || tag.key === "allSites" ? "attention" : "neutral"} class="mt-3">{note}</Callout>
-                {/if}
+        {#if current}
+          <Card class="max-h-full self-start overflow-y-auto overflow-x-hidden p-5" aria-live="polite">
+            {@const findings = about.get(current.id) ?? []}
+            {@const alerts = findings.filter(model.isAlert)}
+            <SectionHeading level={3} size="xl" title={current.name} />
+
+            {#each current.tags as tag (tag.key)}
+              {@const note = tOr(`assets.tagNotes.${tag.key}`, "")}
+              {#if note}
+                <Callout tone={tag.key === "credentialsInFile" || tag.key === "allSites" ? "attention" : "neutral"} class="mt-3">{note}</Callout>
+              {/if}
+            {/each}
+
+            <!-- Where it comes from, its state and its marks are properties like the rest. -->
+            <dl class="m-0 mt-4 grid grid-cols-[max-content_minmax(0,1fr)] items-baseline gap-x-5 gap-y-2 text-sm">
+              <dt class="text-muted">{t("assets.source")}</dt>
+              <dd class="m-0 break-words">{sourceTitle(kind, current.source)}</dd>
+              {#if current.status}
+                <dt class="text-muted">{t("assets.statusLabel")}</dt>
+                <dd class="m-0 flex items-center gap-1.5 self-center">{@render status(current)}{t(`assets.status.${current.status}`)}</dd>
+              {/if}
+              {#each current.facts as f (f.key)}
+                <dt class="text-muted">{factLabel(f)}</dt>
+                <dd class="m-0 break-words">{f.value}</dd>
               {/each}
-
-              {#if current.facts.length}
-                <dl class="m-0 mt-4 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-5 gap-y-2 text-sm">
-                  {#each current.facts as f (f.key)}
-                    <dt class="text-muted">{factLabel(f)}</dt>
-                    <dd class="m-0 break-words">{f.value}</dd>
-                  {/each}
-                </dl>
+              {#if current.tags.length}
+                <dt class="text-muted">{t("assets.tagsLabel")}</dt>
+                <dd class="m-0 flex flex-wrap gap-1.5">{#each current.tags as tag (tag.key)}<Tag>{tagLabel(tag)}</Tag>{/each}</dd>
               {/if}
+            </dl>
 
-              {#if current.permissions?.length}
-                {@const on = current.permissions.filter((p) => p.allowed)}
-                {@const off = current.permissions.filter((p) => !p.allowed)}
-                <SectionHeading
-                  level={4}
-                  size="sm"
-                  title={t("assets.permissionsTitle", { count: on.length })}
-                  note={t("assets.permissionsNote")}
-                  class="mb-1 mt-6"
-                />
-                {#if on.length}
-                  <Card>{#each on as p (p.key + (p.detail ?? ""))}{@render permission(p)}{/each}</Card>
-                {/if}
-                {#if off.length}
-                  <div class="mt-2">
-                    <Disclosure summary={t("assets.turnedOff", { count: off.length })}>
-                      <ul class="m-0 mt-1.5 list-none p-0">
-                        {#each off as p (p.key + (p.detail ?? ""))}
-                          <li class="py-0.5">{permissionTitle(p)}{p.detail ? ` · ${p.detail}` : ""}</li>
-                        {/each}
-                      </ul>
-                    </Disclosure>
-                  </div>
-                {/if}
+            {#if current.permissions?.length}
+              {@const on = current.permissions.filter((p) => p.allowed)}
+              {@const off = current.permissions.filter((p) => !p.allowed)}
+              <SectionHeading
+                level={4}
+                size="sm"
+                title={t("assets.permissionsTitle", { count: on.length })}
+                note={t("assets.permissionsNote")}
+                class="mb-1 mt-6"
+              />
+              {#if on.length}
+                <Card>{#each on as p (p.key + (p.detail ?? ""))}{@render permission(p)}{/each}</Card>
               {/if}
-
-              {#if current.path}
-                <div class="@container mt-4 flex items-center gap-2 border-t border-line pt-3 font-mono text-xs">
-                  <span class="min-w-0 flex-1 truncate" title={current.path}>{current.path}</span>
-                  <span class="flex shrink-0 font-sans">
-                    <PathActions path={current.path} edit={opens} terminal={kind !== "applications"} />
-                  </span>
+              {#if off.length}
+                <div class="mt-2">
+                  <Disclosure summary={t("assets.turnedOff", { count: off.length })}>
+                    <ul class="m-0 mt-1.5 list-none p-0">
+                      {#each off as p (p.key + (p.detail ?? ""))}
+                        <li class="py-0.5">{permissionTitle(p)}{p.detail ? ` · ${p.detail}` : ""}</li>
+                      {/each}
+                    </ul>
+                  </Disclosure>
                 </div>
-              {/if}
-
-              {#if project}
-                <div class="mt-4">
-                  <Button
-                    onclick={() => {
-                      model.setScope(project.path);
-                      model.go("overview");
-                    }}
-                  >
-                    {t("assets.showProject")}
-                  </Button>
-                </div>
-              {/if}
-
-              {#if findings.length}
-                <SectionHeading
-                  level={4}
-                  size="sm"
-                  title={t("assets.findings", { count: findings.length })}
-                  aside={alerts.length ? t("assets.needAttention", { count: alerts.length }) : undefined}
-                  note={kind === "repositories" ? null : t("assets.findingsNote")}
-                  class="mb-1 mt-6"
-                />
-                <Card>
-                  {#each findings.slice(0, 25) as i (i.id)}
-                    {#snippet icon()}<SeverityIcon severity={i.severity} />{/snippet}
-                    <ListRow title={i.title} subtitle={i.lensTitle} leading={icon} onclick={() => model.go(i.category, i.id)} />
-                  {/each}
-                </Card>
               {/if}
             {/if}
+
+            {#if current.path}
+              {@const short = shortPath(current.path)}
+              <div class="group mt-4 flex items-center gap-1.5 border-t border-line pt-3 font-mono text-xs">
+                <span class="min-w-0 truncate {short === current.path ? '' : 'group-hover:hidden'}" title={current.path}>{short}</span>
+                {#if short !== current.path}<span class="hidden min-w-0 break-all group-hover:inline">{current.path}</span>{/if}
+                <span class="flex shrink-0 font-sans opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+                  <PathActions path={current.path} edit={opens} terminal={kind !== "applications"} />
+                </span>
+              </div>
+            {/if}
+
+            {#if project}
+              <div class="mt-4">
+                <Button
+                  onclick={() => {
+                    model.setScope(project.path);
+                    model.go("overview");
+                  }}
+                >
+                  {t("assets.showProject")}
+                </Button>
+              </div>
+            {/if}
+
+            {#if findings.length}
+              <SectionHeading
+                level={4}
+                size="sm"
+                title={t("assets.findings", { count: findings.length })}
+                aside={alerts.length ? t("assets.needAttention", { count: alerts.length }) : undefined}
+                note={kind === "repositories" ? null : t("assets.findingsNote")}
+                class="mb-1 mt-6"
+              />
+              <Card>
+                {#each findings.slice(0, 25) as i (i.id)}
+                  {#snippet icon()}<SeverityIcon severity={i.severity} />{/snippet}
+                  <ListRow title={i.title} subtitle={i.lensTitle} leading={icon} onclick={() => model.go(i.category, i.id)} />
+                {/each}
+              </Card>
+            {/if}
           </Card>
-        </div>
-      {/if}
+        {/if}
+      </div>
     {/if}
   </section>
 </Page>

@@ -35,7 +35,7 @@
 {#snippet meta()}<span class="text-muted">{t("overview.checked", { scope: model.scopeTitle, when: ago(lastRun, model.now) })}</span>{/snippet}
 
 <Page>
-  <PageHeader title={t("overview.title")} description={t("overview.about")} {meta} />
+  <PageHeader title={t("overview.title")} {meta} />
 
   <Card class="mt-5 flex items-center gap-5 p-5">
     <div class="grid size-[56px] shrink-0 place-items-center rounded-2xl border border-rim {ok ? 'bg-glass-strong text-fg' : 'bg-attention/15 text-attention'}">
@@ -46,7 +46,7 @@
       <div class="text-sm text-muted">{t("overview.policy", { days: s.settings.min_days, severity })}</div>
       <div class="mt-2.5"><SeverityCounts items={model.scoped} /></div>
     </div>
-    <Button variant="primary" disabled={running > 0} onclick={() => post({ type: "run" })}>
+    <Button disabled={running > 0} onclick={() => post({ type: "run" })}>
       <RefreshCw size={14} class={running ? "animate-spin motion-reduce:animate-none" : ""} />
       {running ? t("overview.checking", { count: running }) : t("overview.checkEverything")}
     </Button>

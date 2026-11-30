@@ -299,7 +299,6 @@ export const model = new Model();
 
 /** A category's name and description in the window's language (Rust's English if a translation lacks it). */
 export const categoryTitle = (c: Category) => tOr(`categories.${c.id}.title`, c.title);
-export const categoryDescription = (c: Category) => tOr(`categories.${c.id}.description`, c.description);
 /** A topic's name: its translation, the category's own title for it, or its id. */
 export const topicTitle = (c: Category | undefined, id: string) =>
   tOr(`topics.${id}`, c?.topics.find((x) => x.id === id)?.title ?? id);

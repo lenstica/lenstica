@@ -37,6 +37,13 @@
     e.preventDefault();
   }
 
+  // No web page menu (Reload, Inspect) on a right-click; a text field and
+  // selected text keep theirs, for copy and paste.
+  function menu(e: MouseEvent) {
+    const field = (e.target as HTMLElement | null)?.closest("input, textarea, [contenteditable]");
+    if (!field && !window.getSelection()?.toString()) e.preventDefault();
+  }
+
   // A new page, a new section of Settings or a new kind of asset starts at the top.
   $effect(() => {
     if (model.route.page === "settings" || model.route.page === "assets") model.route.sub;
@@ -50,15 +57,21 @@
 {:else if !model.state}
   <Empty title={t("app.loading")} />
 {:else}
-  <div class="flex h-full">
+  <!-- The sidebar's colour fills the window and frames the page, which sits
+       inset in a rounded panel with a thin border. -->
+  <div class="relative flex h-full bg-sidebar">
+    {#if model.state.platform === "macos"}
+      <!-- The frame above the panel moves the window too. -->
+      <div data-tauri-drag-region class="absolute inset-x-0 top-0 z-10 h-2"></div>
+    {/if}
     <Sidebar />
-    <div class="relative flex min-w-0 flex-1 flex-col">
+    <div class="relative my-2 mr-2 flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-line bg-bg">
       {#if model.state.platform === "macos"}
         <!-- macOS has no title bar here: the top of the page moves the window (double-click zooms it). -->
-        <div data-tauri-drag-region class="absolute inset-x-0 top-0 z-10 h-7"></div>
+        <div data-tauri-drag-region class="absolute inset-x-0 top-0 z-10 h-5"></div>
       {/if}
-      <!-- Starts below the window's rounded corner, so the scrollbar does too. -->
-      <main bind:this={main} class="mt-3 min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-scroll">
+      <!-- Its scroll bar keeps clear of the panel's rounded corners (app.css). -->
+      <main bind:this={main} class="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-scroll">
         {#if model.state.configError}
           <div class="mx-auto mt-5 max-w-page px-8">
             <Callout tone="attention" class="flex items-center justify-between gap-3">
@@ -82,4 +95,4 @@
 {/if}
 <PromptDialog />
 <Toasts />
-<svelte:window onkeydown={keys} />
+<svelte:window onkeydown={keys} oncontextmenu={menu} />

@@ -38,7 +38,6 @@ const ICONS = {
 export const isKind = (id: string | null): id is AssetKind => KINDS.includes(id as AssetKind);
 export const kindIcon = (kind: AssetKind) => ICONS[kind];
 export const kindTitle = (kind: AssetKind) => tOr(`assets.kinds.${kind}.title`, kind);
-export const kindDescription = (kind: AssetKind) => tOr(`assets.kinds.${kind}.description`, "");
 /**
  * Each source's icon and tint, so a list reads at a glance: a cloud for a
  * cloud account, a key for SSH, a package for a registry. Not brand logos;

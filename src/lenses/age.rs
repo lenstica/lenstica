@@ -43,11 +43,12 @@ impl Lens for PackageAge {
             .findings
             .iter()
             .map(|f| {
-                let (key, severity, title, remedy) = match f.kind {
+                let (key, severity, title, aside, remedy) = match f.kind {
                     Kind::TooNew => (
                         "too-new",
                         Severity::Medium,
                         format!("{} {} was published {} ago", f.name, f.version, f.age),
+                        format!("{} old", f.age),
                         format!(
                             "It has not had the {}-day cooldown's worth of scrutiny. Pin an older version, or add \"{}@{}\" to audit.ignore once you have checked it.",
                             cfg.min_days, f.name, f.version
@@ -57,6 +58,7 @@ impl Lens for PackageAge {
                         "locked-young",
                         Severity::Info,
                         format!("{} {} was {} old when locked", f.name, f.version, f.age),
+                        format!("{} old when locked", f.age),
                         "It is old enough now; nothing to undo. It shows where the cooldown was bypassed.".to_string(),
                     ),
                 };
@@ -66,6 +68,7 @@ impl Lens for PackageAge {
                     Category::Packages,
                     title,
                 ).topic(topic::COOLDOWN)
+                .listed(format!("{} {}", f.name, f.version), aside)
                 .detail(format!(
                     "{} package published {} UTC. Found in {}.",
                     f.ecosystem.label(),

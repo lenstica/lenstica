@@ -44,14 +44,14 @@
 
 <Popover.Root bind:open>
   <Popover.Trigger
-    class="flex h-nav w-full items-center gap-[11px] rounded-md border border-line bg-panel px-[11px] text-left shadow-card hover:border-line-strong"
+    class="flex h-nav w-full items-center gap-[10px] rounded-full border border-line bg-panel px-[12px] text-left shadow-card hover:border-line-strong"
     aria-label={t("project.label", { name: model.scopeTitle })}
     title={t("project.title")}
   >
     {@const Icon = scopeIcon}
-    <Icon size={18} strokeWidth={1.8} class="shrink-0 text-muted" />
-    <span class="min-w-0 flex-1 truncate text-md font-medium">{model.scopeTitle}</span>
-    <ChevronsUpDown size={15} class="shrink-0 text-faint" />
+    <Icon size={17} strokeWidth={1.8} class="shrink-0 text-muted" />
+    <span class="min-w-0 flex-1 truncate text-base font-medium">{model.scopeTitle}</span>
+    <ChevronsUpDown size={14} class="shrink-0 text-faint" />
   </Popover.Trigger>
   <Popover.Portal>
     <Popover.Content side="top" align="start" sideOffset={6} class="{popover} w-80 overflow-hidden">

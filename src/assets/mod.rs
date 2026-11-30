@@ -151,6 +151,7 @@ pub const FACTS: &[(&str, &str)] = &[
     ("account", "Account"),
     ("user", "User"),
     ("email", "Email"),
+    ("setIn", "Set in"),
     ("host", "Host"),
     ("signIn", "Sign-in"),
     ("region", "Region"),
@@ -502,6 +503,14 @@ impl Asset {
             });
         }
         self
+    }
+
+    /// The value of one of its facts.
+    pub fn fact_value(&self, key: &str) -> Option<&str> {
+        self.facts
+            .iter()
+            .find(|f| f.key == key)
+            .map(|f| f.value.as_str())
     }
 
     pub fn fact_opt(self, key: &'static str, value: Option<impl Into<String>>) -> Self {

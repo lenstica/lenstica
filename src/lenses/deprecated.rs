@@ -66,6 +66,7 @@ impl Lens for Deprecated {
                 format!("{} {} is {kind}", pkg.name, pkg.version),
             )
             .topic(topic::DEPRECATED)
+            .listed(format!("{} {}", pkg.name, pkg.version), kind)
             .detail(message.to_string())
             .remedy(if kind == "yanked" {
                 "Its maintainers pulled this release; move to another version."

@@ -14,8 +14,9 @@ use std::sync::{Mutex, PoisonError};
 use resvg::{tiny_skia, usvg};
 
 /// Canvas size in pixels. Tauri's tray (tray-icon 0.25) always draws the image
-/// 18 pt tall, so this is a ~2.4x (Retina) image.
-pub const SIZE: u32 = 44;
+/// 18 pt tall, so this is exactly 2x (Retina): one pixel per screen pixel.
+/// Any other size is resampled by macOS, which blurs the edges.
+pub const SIZE: u32 = 36;
 
 /// Share of the canvas the 24-unit view box spans. The whole canvas is shown at
 /// 18 pt and the glyph keeps a ~1.5-unit margin, like Lucide, so filling the
@@ -80,7 +81,38 @@ pub enum MenuIcon {
     Failed,
     Running,
     NotRun,
+    /// Copy a prompt for an AI agent: sparkles, as in the window.
     Copy,
+    /// A category's icon, the one beside it in the window's sidebar.
+    Category(lenstica_lens::Category),
+}
+
+/// Template menu icons (drawn in the menu's text colour, light or dark) are
+/// this wide, which is how `gui/menu_images.rs` knows them: 4x the 18 pt
+/// macOS draws, so exactly 2:1 on a Retina screen.
+pub const TEMPLATE_SIZE: u32 = 72;
+
+/// A menu icon's canvas: template icons are [`TEMPLATE_SIZE`], coloured ones
+/// [`MENU_SIZE`].
+pub fn menu_size(icon: MenuIcon) -> u32 {
+    match icon {
+        MenuIcon::Copy | MenuIcon::Category(_) => TEMPLATE_SIZE,
+        _ => MENU_SIZE,
+    }
+}
+
+/// The Lucide icon the window's sidebar shows for a category (`ui/src/lib/icons.ts`).
+fn category_svg(c: lenstica_lens::Category) -> &'static str {
+    use lenstica_lens::Category::*;
+    match c {
+        Agents => include_str!("../assets/lucide/bot.svg"),
+        Packages => include_str!("../assets/lucide/package.svg"),
+        Software => include_str!("../assets/lucide/app-window.svg"),
+        Secrets => include_str!("../assets/lucide/key-round.svg"),
+        Malware => include_str!("../assets/lucide/bug.svg"),
+        Network => include_str!("../assets/lucide/network.svg"),
+        Privacy => include_str!("../assets/lucide/hat-glasses.svg"),
+    }
 }
 
 // The status colours, the same as the window's design tokens
@@ -146,12 +178,14 @@ fn render_menu_icon(icon: MenuIcon) -> Vec<u8> {
         MenuIcon::Failed => (dot(FAILED, FAILED), 1.0),
         MenuIcon::Running => (dot(RUNNING, RUNNING), 1.0),
         MenuIcon::NotRun => (dot("none", INFO), 1.0),
+        // Templates: black, which AppKit replaces with the menu's text colour.
         MenuIcon::Copy => (
-            include_str!("../assets/lucide/clipboard-copy.svg").replace("currentColor", INFO),
-            0.8,
+            include_str!("../assets/lucide/sparkles.svg").replace("currentColor", "#000"),
+            0.78,
         ),
+        MenuIcon::Category(c) => (category_svg(c).replace("currentColor", "#000"), 0.78),
     };
-    render(&svg, MENU_SIZE, scale)
+    render(&svg, menu_size(icon), scale)
 }
 
 fn render(svg: &str, size: u32, share: f32) -> Vec<u8> {
@@ -243,12 +277,22 @@ mod tests {
             MenuIcon::Ok,
             MenuIcon::NotRun,
             MenuIcon::Copy,
+            MenuIcon::Category(lenstica_lens::Category::Packages),
         ] {
             let px = menu_rgba(icon);
-            assert_eq!(px.len(), (MENU_SIZE * MENU_SIZE * 4) as usize);
+            let size = menu_size(icon);
+            assert_eq!(px.len(), (size * size * 4) as usize);
             assert!(
                 px.chunks(4).filter(|p| p[3] > 127).count() > 40,
                 "{icon:?} too faint"
+            );
+        }
+        // Every category has an icon, drawn as a template (black on clear).
+        for c in lenstica_lens::Category::ALL {
+            let px = menu_rgba(MenuIcon::Category(c));
+            assert!(
+                px.chunks(4).all(|p| p[3] == 0 || p[..3] == [0, 0, 0]),
+                "{c:?}"
             );
         }
         // The problem icon is orange, not black.

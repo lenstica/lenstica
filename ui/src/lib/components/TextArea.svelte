@@ -18,7 +18,7 @@
   bind:value
   spellcheck={mono ? false : undefined}
   aria-invalid={invalid || undefined}
-  class="w-full resize-y rounded-md border bg-panel px-2.5 py-2 shadow-card outline-none focus:outline-2 focus:outline-offset-2 focus:outline-focus {mono
+  class="w-full resize-y rounded-md border bg-panel px-2.5 py-2 shadow-card outline-none {mono
     ? 'font-mono text-xs leading-relaxed'
     : 'text-base'} {invalid ? 'border-critical/70' : 'border-line focus:border-line-strong'} {cls}"
   {...rest}

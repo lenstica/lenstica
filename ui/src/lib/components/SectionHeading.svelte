@@ -6,14 +6,14 @@
   type Props = {
     title: string;
     level?: 2 | 3 | 4;
-    size?: "sm" | "md" | "lg";
+    size?: "sm" | "md" | "lg" | "xl";
     aside?: string;
     note?: string | null;
     action?: Snippet;
     class?: string;
   };
   let { title, level = 2, size = "md", aside, note, action, class: cls = "" }: Props = $props();
-  const sizes = { sm: "text-sm", md: "text-md", lg: "text-lg" };
+  const sizes = { sm: "text-sm", md: "text-md", lg: "text-lg", xl: "text-[18px] tracking-tight" };
 </script>
 
 <div class="mb-2.5 flex items-center gap-2 {cls}">

@@ -152,7 +152,7 @@ pub fn run(open_window: Option<String>) -> Result<()> {
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             apply_appearance(app.handle());
             #[cfg(target_os = "macos")]
-            menu_images::show();
+            menu_images::install();
             #[cfg(target_os = "macos")]
             crate::autostart::move_agent_to_login_item();
             menu::create(app.handle())?;

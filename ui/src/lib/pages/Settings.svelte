@@ -157,7 +157,7 @@
     {#snippet actions()}
       <Button onclick={() => post({ type: "openConfig" })}><FileText size={14} />{t("settings.editFile")}</Button>
     {/snippet}
-    <PageHeader title={t("settings.title")} description={t("settings.savedTo", { path: s.configPath })} {actions} />
+    <PageHeader title={t("settings.title")} {actions} />
 
     <Tabs.Root
       value={section.id}

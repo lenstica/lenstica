@@ -579,6 +579,7 @@ Newest last. Dates are when the work landed in the local build.
 | 2026-11-29 | Repository moved from the `lenstica` organisation to `olekslitus/lenstica`; old links redirect. The window is built with Bun |
 | 2026-11-29 | Rounder logo: the three lenses are ovals (60% as wide as they are tall) instead of pointed lenses, the two smaller ones more transparent; the menu bar glyph is the same three lenses a little rounder (67% as wide as tall), scaled to fill the menu bar like its neighbours; app icons regenerated |
 | 2026-11-29 | macOS: Start at login is a login item for Lenstica.app (`SMAppService.mainApp`), under Open at Login with its name and icon and in step with System Settings; an earlier version's launch agent moves over on first start (#44) |
+| 2026-11-30 | Lighter window: pages sit in a rounded panel framed by the sidebar colour; darker dark theme; pill buttons, fields, menus and sidebar rows; severities as coloured dots; one-line finding rows from a finding's new optional `name` and `aside`; lenses behind one button on every page (an asset page's lookup is its built-in lens) with reload icons; details with the recommended fix first, a vulnerability's advisories most severe first with their GHSA and CVE links, icon actions and shortened paths; Git authors set in a repository's own config listed under Identities; menu bar: sharp 2x icon, category icons and right-aligned counts like the sidebar |
 
 ## 10. Decisions
 

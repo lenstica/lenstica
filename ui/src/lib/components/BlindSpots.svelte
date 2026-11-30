@@ -14,7 +14,7 @@
   // from Lenstica), behind one button beside its main action instead of a
   // stack of notes above the list.
   import { Popover } from "bits-ui";
-  import { EyeOff } from "@lucide/svelte";
+  import { CircleDashed } from "@lucide/svelte";
   import { t } from "../i18n/index.svelte";
   import { popover } from "../styles";
   import Button from "./Button.svelte";
@@ -28,7 +28,7 @@
     <Popover.Trigger>
       {#snippet child({ props })}
         <Button {...props} class="data-[state=open]:border-rim data-[state=open]:bg-glass-strong">
-          <EyeOff size={14} aria-hidden="true" />{t("blindSpots.button")}
+          <CircleDashed size={14} aria-hidden="true" />{t("blindSpots.button")}
           <CountBadge count={spots.length} tone="neutral" /><span class="sr-only">({spots.length})</span>
         </Button>
       {/snippet}

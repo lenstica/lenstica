@@ -7,4 +7,4 @@
   let { children, tone = "faint", class: cls = "" }: Props = $props();
 </script>
 
-<div class="text-2xs font-semibold uppercase tracking-wide {tone === 'muted' ? 'text-muted' : 'text-faint'} {cls}">{@render children()}</div>
+<div class="text-xs font-semibold {tone === 'muted' ? 'text-muted' : 'text-faint'} {cls}">{@render children()}</div>

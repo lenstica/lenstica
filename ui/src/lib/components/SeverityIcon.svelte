@@ -1,6 +1,6 @@
 <script lang="ts">
-  // A severity as its icon (octagon critical, triangle high, circle medium,
-  // i low, ring info, as in the menu), with its name for screen readers.
+  // A severity as a dot in its colour, as in the menu, with its name beside
+  // it (label) or for screen readers.
   import { severityIcon } from "../icons";
   import { t } from "../i18n/index.svelte";
   import type { Severity } from "../types";
@@ -18,6 +18,6 @@
   role={label ? undefined : "img"}
   aria-label={label ? undefined : name}
 >
-  <Icon {size} strokeWidth={2.1} />
+  <Icon {size} />
   {#if label}{name}{/if}
 </span>

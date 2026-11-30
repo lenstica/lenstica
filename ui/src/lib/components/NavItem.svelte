@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A navigation row (h-nav): the sidebar's pages, Settings' sections. Takes
+  // A navigation row (h-nav), a pill: the sidebar's pages, Settings' sections. Takes
   // the props of whatever it stands in for, such as a tab.
   import type { Component, Snippet } from "svelte";
   import type { HTMLButtonAttributes } from "svelte/elements";
@@ -12,12 +12,12 @@
 
 <button
   type="button"
-  class="flex h-nav w-full shrink-0 items-center gap-[11px] rounded-md border px-[11px] text-left text-md transition-colors {active
-    ? 'border-rim bg-glass-strong font-medium text-fg'
-    : 'border-transparent text-muted hover:bg-glass hover:text-fg'}"
+  class="flex h-nav w-full shrink-0 items-center gap-[10px] rounded-full border px-[12px] text-left text-base transition-colors {active
+    ? 'border-rim bg-selected font-medium text-fg'
+    : 'border-transparent text-muted hover:bg-hover hover:text-fg'}"
   {...rest}
 >
-  <Icon size={19} strokeWidth={1.8} class="shrink-0" />
+  <Icon size={17} strokeWidth={1.8} class="shrink-0" />
   <span class="min-w-0 flex-1 truncate">{label}</span>
   {#if trailing}{@render trailing()}{/if}
 </button>

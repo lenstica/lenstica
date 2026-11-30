@@ -47,7 +47,7 @@
      one for navigation rows: the sidebar, Settings' sections, the project
      picker (h-nav). */
   --spacing-control: 32px;
-  --spacing-nav: 36px;
+  --spacing-nav: 30px;
 
   /* One type scale. */
   --text-2xs: 10.5px;
@@ -57,6 +57,7 @@
   --text-md: 14px;
   --text-lg: 16px;
   --text-xl: 21px;
+  --text-2xl: 25px;
 }
 
 /* Neutrals and the glass accent, per theme. Light and dark follow the
@@ -75,6 +76,10 @@
   /* Selected, active and hover: graphite glass with a thin rim. */
   --glass: rgb(28 28 30 / 0.055);
   --glass-strong: rgb(28 28 30 / 0.09);
+  /* A selected row in a list or the sidebar, and one under the pointer:
+     quieter than glass-strong (open buttons), so the selection does not glare. */
+  --selected: rgb(28 28 30 / 0.06);
+  --hover: rgb(28 28 30 / 0.035);
   --rim: rgb(28 28 30 / 0.13);
   --primary: #1c1c1e;
   --on-primary: #ffffff;
@@ -94,23 +99,26 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #1c1c1e;
-    --sidebar: #161618;
-    --panel: #232326;
-    --raised: #2a2a2d;
-    --line: #313135;
-    --line-strong: #3c3c41;
+    --bg: #111113;
+    --sidebar: #0c0c0e;
+    --panel: #19191c;
+    --raised: #202023;
+    --line: #29292d;
+    --line-strong: #35353a;
     --fg: #f2f2f4;
     --muted: #b2b2b9;
     --faint: #939399;
     /* White glass. */
     --glass: rgb(255 255 255 / 0.06);
     --glass-strong: rgb(255 255 255 / 0.1);
+    --selected: rgb(255 255 255 / 0.06);
+    --hover: rgb(255 255 255 / 0.03);
     --rim: rgb(255 255 255 / 0.15);
     --primary: #f2f2f4;
-    --on-primary: #1c1c1e;
+    --on-primary: #111113;
     --focus: rgb(255 255 255 / 0.6);
-    --shadow: 0 1px 2px rgb(0 0 0 / 0.35), 0 8px 24px -12px rgb(0 0 0 / 0.5), inset 0 1px 0 rgb(255 255 255 / 0.05);
+    /* No drop shadows in the dark: borders and spacing separate the surfaces. */
+    --shadow: 0 0 #0000;
     --t-critical: #ff6b70;
     --t-high: #ff8a3d;
     --t-medium: #f5b13d;
@@ -134,6 +142,8 @@
   --color-faint: var(--faint);
   --color-glass: var(--glass);
   --color-glass-strong: var(--glass-strong);
+  --color-selected: var(--selected);
+  --color-hover: var(--hover);
   --color-rim: var(--rim);
   --color-primary: var(--primary);
   --color-on-primary: var(--on-primary);
@@ -177,6 +187,16 @@
   summary {
     cursor: default;
   }
+  /* Controls and the sidebar are not text to select, as in other Mac apps (a
+     right-click would select the word under it); details stay selectable. */
+  button,
+  summary,
+  nav,
+  [role="tab"],
+  [role="option"] {
+    -webkit-user-select: none;
+    user-select: none;
+  }
   ::selection {
     background: var(--glass-strong);
   }
@@ -190,6 +210,13 @@
   ::-webkit-scrollbar-corner {
     background: transparent;
   }
+  /* Clear of a rounded box's corners (a card, the page's panel). */
+  ::-webkit-scrollbar-track:vertical {
+    margin-block: 12px;
+  }
+  ::-webkit-scrollbar-track:horizontal {
+    margin-inline: 12px;
+  }
   ::-webkit-scrollbar-thumb {
     background: color-mix(in srgb, var(--fg) 22%, transparent);
     background-clip: padding-box;
@@ -198,6 +225,16 @@
   }
   ::-webkit-scrollbar-thumb:hover {
     background-color: color-mix(in srgb, var(--fg) 38%, transparent);
+  }
+}
+
+/* A pill's label sits 1px higher than its icons: centred on its capitals, a
+   mostly lowercase label looks low beside a centred icon or dot. */
+@utility pill-text {
+  padding-bottom: 2px;
+  & > svg,
+  & > [role="img"] {
+    translate: 0 1px;
   }
 }
 

@@ -23,7 +23,7 @@
 
 <DropdownMenu.Root>
   <DropdownMenu.Trigger
-    class="inline-flex h-control max-w-72 shrink-0 items-center gap-1.5 rounded-md border px-3 text-base font-medium text-fg shadow-card transition-colors {active.length
+    class="pill-text inline-flex h-control max-w-72 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-base font-medium text-fg shadow-card transition-colors {active.length
       ? 'border-rim bg-glass-strong'
       : 'border-line bg-panel hover:border-line-strong hover:bg-raised'}"
   >
@@ -32,7 +32,7 @@
     <span class="truncate">{active.length ? active.join(" · ") : t("filter.button")}</span>
   </DropdownMenu.Trigger>
   <DropdownMenu.Portal>
-    <DropdownMenu.Content align="end" sideOffset={4} class="{popover} max-h-[26rem] w-72 overflow-auto p-1">
+    <DropdownMenu.Content align="end" sideOffset={4} class="{popover} max-h-[26rem] w-72 overflow-auto p-1.5">
       {#each groups as g, n (g.heading)}
         {#if n}<DropdownMenu.Separator class="my-1 h-px bg-line" />{/if}
         <DropdownMenu.RadioGroup value={g.value} onValueChange={g.onchange}>

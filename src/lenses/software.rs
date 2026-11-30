@@ -856,6 +856,10 @@ impl Lens for SoftwareAge {
                     ),
                 )
                 .topic(topic::TOO_NEW)
+                .listed(
+                    format!("{} {}", item.name, item.version),
+                    format!("{} old", humanize(age.max(60))),
+                )
                 .detail(format!(
                     "{} {}, published {} UTC. {}",
                     capitalise(item.what),

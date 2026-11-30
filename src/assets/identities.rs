@@ -81,9 +81,72 @@ fn git(ctx: &Ctx, found: &mut Found) {
         return;
     };
     let path = home().join(".gitconfig");
-    if let Some(a) = git_identity(&out.stdout, &path) {
+    let global = git_identity(&out.stdout, &path);
+    let global_email = global
+        .as_ref()
+        .and_then(|a| a.fact_value("email").map(str::to_lowercase));
+    if let Some(a) = global {
         found.add(a);
     }
+    // A repository can commit as someone else: its own `[user]` in .git/config.
+    let cfg = ctx.cfg;
+    let repos = crate::scan::repositories(&cfg.scan_roots(), cfg.scan.max_depth, &ctx.search);
+    let configs: Vec<(PathBuf, String)> = repos
+        .iter()
+        .filter(|r| r.worktree_of.is_none())
+        .filter_map(|r| {
+            let config = r.path.join(".git").join("config");
+            Some((r.path.clone(), std::fs::read_to_string(config).ok()?))
+        })
+        .collect();
+    for a in repo_identities(&configs, global_email.as_deref()) {
+        found.add(a);
+    }
+}
+
+/// The authors set in repositories' own configs, one per person, each saying
+/// which repositories use it; none that is the global author again.
+fn repo_identities(configs: &[(PathBuf, String)], global_email: Option<&str>) -> Vec<Asset> {
+    let mut people: Vec<(Option<String>, Option<String>, Vec<&Path>)> = Vec::new();
+    for (repo, text) in configs {
+        let mut name = None;
+        let mut email = None;
+        for (section, pairs) in ini_sections(text) {
+            if section.trim().eq_ignore_ascii_case("user") {
+                name = ini_value(&pairs, "name").map(str::to_string).or(name);
+                email = ini_value(&pairs, "email").map(str::to_string).or(email);
+            }
+        }
+        if name.is_none() && email.is_none() {
+            continue;
+        }
+        let same = |e: &Option<String>| e.as_deref().map(str::to_lowercase);
+        if email.is_some() && same(&email).as_deref() == global_email {
+            continue;
+        }
+        match people
+            .iter_mut()
+            .find(|p| same(&p.1) == same(&email) && p.0 == name)
+        {
+            Some(p) => p.2.push(repo),
+            None => people.push((name, email, vec![repo.as_path()])),
+        }
+    }
+    people
+        .into_iter()
+        .map(|(name, email, repos)| {
+            let id = format!(
+                "git|{}",
+                email.clone().or_else(|| name.clone()).unwrap_or_default()
+            );
+            let shown = name.or_else(|| email.clone()).unwrap_or_default();
+            let names: Vec<String> = repos.iter().map(|r| file_name(r)).collect();
+            Asset::new(id, shown, "Git")
+                .path(repos[0].join(".git").join("config"))
+                .fact_opt("email", email)
+                .fact("setIn", names.join(", "))
+        })
+        .collect()
 }
 
 fn git_identity(listing: &str, path: &Path) -> Option<Asset> {
@@ -832,6 +895,33 @@ mod tests {
 
     fn tags(a: &Asset) -> Vec<&str> {
         a.tags.iter().map(|t| t.key).collect()
+    }
+
+    #[test]
+    fn authors_set_in_repositories() {
+        let configs = vec![
+            (
+                PathBuf::from("/code/work"),
+                "[core]\n\tbare = false\n[user]\n\tname = Ada Work\n\temail = ada@work.example\n"
+                    .to_string(),
+            ),
+            (
+                PathBuf::from("/code/api"),
+                "[user]\n\tname = Ada Work\n\temail = ADA@work.example\n".to_string(),
+            ),
+            (
+                PathBuf::from("/code/home"),
+                "[user]\n\temail = ada@example.com\n".to_string(),
+            ),
+            (
+                PathBuf::from("/code/plain"),
+                "[core]\n\tbare = false\n".to_string(),
+            ),
+        ];
+        let list = repo_identities(&configs, Some("ada@example.com"));
+        assert_eq!(list.len(), 1, "the global author is not listed again");
+        assert_eq!(list[0].name, "Ada Work");
+        assert_eq!(list[0].fact_value("setIn"), Some("work, api"));
     }
 
     #[test]

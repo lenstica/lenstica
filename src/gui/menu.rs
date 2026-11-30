@@ -49,7 +49,8 @@ fn image(glyph: Glyph) -> Image<'static> {
 }
 
 fn menu_image(icon: MenuIcon) -> Image<'static> {
-    Image::new_owned(icon::menu_rgba(icon), icon::MENU_SIZE, icon::MENU_SIZE)
+    let size = icon::menu_size(icon);
+    Image::new_owned(icon::menu_rgba(icon), size, size)
 }
 
 pub fn create(app: &AppHandle) -> Result<()> {
@@ -145,6 +146,38 @@ fn category_name(c: Category) -> String {
     i18n::message_or(&format!("categories.{}.title", c.id()), c.title(), &[])
 }
 
+/// A severity's row: its name, and how many at the right as the categories'
+/// counts are.
+fn severity_row(severity: Severity, count: usize) -> String {
+    if cfg!(target_os = "macos") {
+        format!("{}\t{count}", severity_name(severity))
+    } else {
+        t!(
+            "menu.severityCount",
+            severity = severity_name(severity),
+            count = count
+        )
+    }
+}
+
+/// A row's title with its counts at the right: "Packages\t● 27  278", the
+/// critical part in red (`menu_images.rs` lays it out). Elsewhere, where a
+/// title is shown as it is, the counts follow in brackets.
+fn counted(name: &str, total: usize, critical: usize) -> String {
+    if total == 0 {
+        return name.to_string();
+    }
+    if cfg!(target_os = "macos") {
+        use super::menu_images::{END, RED};
+        match critical {
+            0 => format!("{name}\t{total}"),
+            c => format!("{name}\t{RED}\u{25CF} {c}{END}   {total}"),
+        }
+    } else {
+        format!("{name} ({total})")
+    }
+}
+
 /// The file a finding points at, if it is one that can be opened.
 fn file_of(f: &Finding) -> Option<PathBuf> {
     f.locations
@@ -166,17 +199,10 @@ struct Builder<'a> {
 }
 
 impl Builder<'_> {
-    fn trace(
-        &mut self,
-        depth: usize,
-        text: &str,
-        icon: Option<MenuIcon>,
-        accelerator: Option<&str>,
-    ) {
+    fn trace(&mut self, depth: usize, text: &str, icon: Option<MenuIcon>) {
         if let Some(t) = &mut self.trace {
             let icon = icon.map(|i| format!("[{i:?}] ")).unwrap_or_default();
-            let keys = accelerator.map(|a| format!("  ({a})")).unwrap_or_default();
-            t.push(format!("{}{icon}{text}{keys}", "  ".repeat(depth)));
+            t.push(format!("{}{icon}{text}", "  ".repeat(depth)));
         }
     }
 
@@ -193,7 +219,7 @@ impl Builder<'_> {
         enabled: bool,
         click: Option<Click>,
     ) -> Result<MenuItem<Wry>> {
-        self.trace(depth(&id), text, None, None);
+        self.trace(depth(&id), text, None);
         self.record(&id, click);
         Ok(MenuItem::with_id(
             self.app,
@@ -212,7 +238,7 @@ impl Builder<'_> {
         enabled: bool,
         click: Option<Click>,
     ) -> Result<IconMenuItem<Wry>> {
-        self.trace(depth(&id), text, Some(icon), None);
+        self.trace(depth(&id), text, Some(icon));
         self.record(&id, click);
         Ok(IconMenuItem::with_id(
             self.app,
@@ -231,7 +257,7 @@ impl Builder<'_> {
         accelerator: &str,
         click: Click,
     ) -> Result<MenuItem<Wry>> {
-        self.trace(0, text, None, Some(accelerator));
+        self.trace(0, text, None);
         self.record(id, Some(click));
         Ok(MenuItem::with_id(
             self.app,
@@ -248,7 +274,6 @@ impl Builder<'_> {
             1,
             &truncate(&f.title, 80),
             Some(MenuIcon::Severity(f.severity)),
-            None,
         );
         let sub = Submenu::with_id_and_icon(
             self.app,
@@ -329,6 +354,23 @@ impl Builder<'_> {
         }
     }
 
+    /// A category's row as the sidebar shows it: its name, and at the right
+    /// how many need attention, after a red dot and the number of critical ones.
+    fn title(&self, cfg: &Config, category: Category, members: &[&lenses::Registered]) -> String {
+        let alerts: Vec<&Finding> = members
+            .iter()
+            .filter(|r| lenses::enabled(cfg, r))
+            .filter_map(|r| self.results.get(r.id()))
+            .flat_map(|res| res.findings.iter())
+            .filter(|f| f.category == category && lenses::is_alert(cfg, f))
+            .collect();
+        let critical = alerts
+            .iter()
+            .filter(|f| f.severity == Severity::Critical)
+            .count();
+        counted(&category_name(category), alerts.len(), critical)
+    }
+
     /// One category: its lenses' state, then its findings that need attention.
     fn category(
         &mut self,
@@ -350,13 +392,15 @@ impl Builder<'_> {
             .collect();
         alerts.sort_by(|a, b| lenses::by_severity(a.0, b.0));
         let name = category_name(category);
-        let label = match alerts.len() {
-            0 => name.clone(),
-            n => format!("{name} ({n})"),
-        };
-        // No dot: the severity rows above say how bad things are; the count is enough here.
-        self.trace(0, &label, None, None);
-        let sub = Submenu::with_id(self.app, format!("{id}:menu"), label, true)?;
+        let label = self.title(cfg, category, members);
+        self.trace(0, &name, None);
+        let sub = Submenu::with_id_and_icon(
+            self.app,
+            format!("{id}:menu"),
+            label,
+            true,
+            Some(menu_image(MenuIcon::Category(category))),
+        )?;
         let open = Click::ShowCategory(category);
         for (i, r) in members.iter().enumerate() {
             let (icon, status) = if lenses::enabled(cfg, r) {
@@ -423,6 +467,23 @@ impl Builder<'_> {
     ) -> Result<Menu<Wry>> {
         let app = self.app;
         let mut items: Vec<Box<dyn IsMenuItem<Wry>>> = Vec::new();
+        let registry = lenses::registry(cfg);
+        // One column for the counts of the severities and the categories, as
+        // wide as they need.
+        #[cfg(target_os = "macos")]
+        super::menu_images::fit(
+            &counts
+                .iter()
+                .map(|&(s, n)| severity_row(s, n))
+                .chain(
+                    Category::ALL
+                        .into_iter()
+                        .map(|c| (c, lenses::in_category(&registry, c)))
+                        .filter(|(_, m)| !m.is_empty())
+                        .map(|(c, m)| self.title(cfg, c, &m)),
+                )
+                .collect::<Vec<_>>(),
+        );
         if self.results.is_empty() {
             items.push(Box::new(self.icon_item(
                 "headline".into(),
@@ -444,11 +505,7 @@ impl Builder<'_> {
             for &(severity, count) in counts {
                 items.push(Box::new(self.icon_item(
                     format!("severity-{}", severity.label()),
-                    &t!(
-                        "menu.severityCount",
-                        severity = severity_name(severity),
-                        count = count
-                    ),
+                    &severity_row(severity, count),
                     MenuIcon::Problem(severity),
                     true,
                     Some(Click::OpenWindow),
@@ -456,7 +513,6 @@ impl Builder<'_> {
             }
         }
         items.push(Box::new(PredefinedMenuItem::separator(app)?));
-        let registry = lenses::registry(cfg);
         for category in Category::ALL {
             let members = lenses::in_category(&registry, category);
             // A category no lens covers (yet) is left out.

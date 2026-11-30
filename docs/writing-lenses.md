@@ -74,6 +74,9 @@ the lens's categories; an optional `topic` puts the finding under one of the
 category's filters in the window (`exposed`, `cooldown`, `prompt-injection`;
 see [Lenses](lenses.md#categories)). A finding whose location is inside a
 repository shows under that project in the window's project picker.
+Optional `name` and `aside` are how the window's list shows it, on one line:
+a short name (`"redis :6379"`) and a few words beside it (`"every interface"`).
+Without them the list shows the title.
 
 ## A Rust crate
 

@@ -2,7 +2,6 @@
   import { CircleDot, LayoutGrid, Settings } from "@lucide/svelte";
   import { post } from "../api";
   import { KINDS, kindIcon, kindTitle } from "../assets";
-  import CountBadge from "../components/CountBadge.svelte";
   import Eyebrow from "../components/Eyebrow.svelte";
   import GitHubMark from "../components/GitHubMark.svelte";
   import NavItem from "../components/NavItem.svelte";
@@ -11,6 +10,7 @@
   import { t } from "../i18n/index.svelte";
   import { categoryIcon } from "../icons";
   import { categoryTitle, model, type LensState } from "../model.svelte";
+  import type { Item } from "../types";
 
   const SYSTEMS: Record<string, string> = { macos: "macOS", windows: "Windows", linux: "Linux" };
   // GitHub's choice of issue forms (.github/ISSUE_TEMPLATE), with the one
@@ -21,17 +21,28 @@
     const running = `${version} (alpha) on ${SYSTEMS[platform] ?? platform}`;
     return `${repo}/issues/new/choose?version=${encodeURIComponent(running)}`;
   }
-  const total = $derived(model.scoped.filter(model.isAlert).length);
+  const alerts = $derived(model.scoped.filter(model.isAlert));
   // macOS draws the window buttons at the top left, over the sidebar's top strip.
   const buttons = $derived(model.state?.platform === "macos");
 </script>
 
-<!-- What a row shows at its end: how many need attention, Off, or the state. The
-     count is read out with the name ("Packages, 6 findings need attention"). -->
-{#snippet status(count: number, state: LensState | null)}
+<!-- What a row shows at its end: how many need attention (plain, as the asset
+     counts are, after a red dot and the number of critical ones when there are
+     any), Off, or the state. The count is read out with the name ("Packages, 6
+     findings need attention"). -->
+{#snippet status(alerts: Item[], state: LensState | null)}
+  {@const count = alerts.length}
+  {@const critical = alerts.filter((i) => i.severity === "critical").length}
   {#if count}
-    <CountBadge {count} />
-    <span class="sr-only">, {t("nav.needAttention", { count })}</span>
+    <span class="flex shrink-0 items-center gap-2 text-xs tabular" aria-hidden="true">
+      {#if critical}
+        <span class="flex items-center gap-1 font-semibold text-t-critical" title={t("nav.criticalTitle", { count: critical })}>
+          <span class="size-[7px] rounded-full bg-critical"></span>{critical}
+        </span>
+      {/if}
+      <span class="font-medium text-muted">{count}</span>
+    </span>
+    <span class="sr-only">, {t("nav.needAttention", { count })}{critical ? `, ${t("nav.criticalTitle", { count: critical })}` : ""}</span>
   {:else if state === "off"}
     <span class="text-xs text-muted" title={t("nav.offTitle")}>{t("nav.off")}</span>
   {:else if state && state !== "clear"}
@@ -39,14 +50,14 @@
   {/if}
 {/snippet}
 
-<nav class="flex h-full w-[236px] shrink-0 flex-col border-r border-line bg-sidebar" aria-label={t("nav.label")}>
+<nav class="flex h-full w-[236px] shrink-0 flex-col bg-sidebar" aria-label={t("nav.label")}>
   {#if buttons}
     <!-- Room for the window buttons, which macOS draws here. Drag it to move the window. -->
     <div data-tauri-drag-region class="h-[40px] shrink-0"></div>
   {/if}
 
-  <div class="flex min-h-0 flex-1 flex-col gap-[4px] overflow-y-auto px-3 pb-3 pt-2">
-    {#snippet overviewEnd()}{@render status(total, null)}{/snippet}
+  <div class="flex min-h-0 flex-1 flex-col gap-[2px] overflow-y-auto px-3 pb-3 pt-2">
+    {#snippet overviewEnd()}{@render status(alerts, null)}{/snippet}
     <NavItem
       icon={LayoutGrid}
       label={t("nav.overview")}
@@ -55,7 +66,7 @@
       onclick={() => model.go("overview")}
       trailing={overviewEnd}
     />
-    <Eyebrow class="px-[11px] pb-[4px] pt-[18px]">{t("nav.assets")}</Eyebrow>
+    <Eyebrow class="px-[12px] pb-[4px] pt-[16px]">{t("nav.assets")}</Eyebrow>
     {#each KINDS as kind (kind)}
       {@const found = model.assets[kind]}
       {@const here = model.route.page === "assets" && model.route.sub === kind}
@@ -70,9 +81,9 @@
         trailing={end}
       />
     {/each}
-    <Eyebrow class="px-[11px] pb-[4px] pt-[18px]">{t("nav.categories")}</Eyebrow>
+    <Eyebrow class="px-[12px] pb-[4px] pt-[16px]">{t("nav.categories")}</Eyebrow>
     {#each model.categories as c (c.id)}
-      {#snippet end()}{@render status(model.alertsIn(c.id).length, model.categoryState(c.id))}{/snippet}
+      {#snippet end()}{@render status(model.alertsIn(c.id), model.categoryState(c.id))}{/snippet}
       <NavItem
         icon={categoryIcon(c.id)}
         label={categoryTitle(c)}

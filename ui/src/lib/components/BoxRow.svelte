@@ -1,5 +1,6 @@
 <script lang="ts">
-  // One row in a list group: a tinted icon tile (a source's, a severity's) with
+  // One row in a list group: an icon tile faintly tinted (a source's colour,
+  // muted to sit with the text, not glow beside it) with
   // an optional badge on its corner, a title over a subtitle, and what follows.
   import type { Snippet } from "svelte";
   import type { Settings } from "@lucide/svelte";
@@ -29,15 +30,15 @@
   type={rest.onclick ? "button" : undefined}
   title={hint}
   class="flex w-full items-center gap-3 border-b border-line px-3 py-2 text-left transition-colors last:border-0 focus-visible:outline-offset-[-2px] {selected
-    ? 'bg-glass-strong'
+    ? 'bg-selected'
     : rest.onclick
-      ? 'hover:bg-glass'
+      ? 'hover:bg-hover'
       : ''}"
   {...rest}
 >
   <span
     class="relative grid size-[30px] shrink-0 place-items-center rounded-md {tint ? '' : 'bg-glass text-muted'}"
-    style={tint ? `color: color-mix(in srgb, ${tint} 82%, var(--fg)); background: color-mix(in srgb, ${tint} 16%, transparent)` : undefined}
+    style={tint ? `color: color-mix(in srgb, ${tint} 50%, var(--muted)); background: color-mix(in srgb, ${tint} 8%, var(--glass))` : undefined}
   >
     <Icon size={16} strokeWidth={2} aria-hidden="true" />
     {#if iconLabel}<span class="sr-only">{iconLabel}:</span>{/if}

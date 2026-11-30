@@ -16,11 +16,13 @@ and comes back counts as new again. The lenses are outlined while the first
 checks run.
 
 The menu starts with how many findings there are of each severity, from
-Critical to Low, each with its coloured dot; clicking one opens the window.
+Critical to Low, each with its coloured dot and its count at the right; clicking one opens the window.
 When nothing needs attention it says so instead, with the cooldown. Then it
 has one submenu per [category](lenses.md#categories) (AI agents,
 Packages, Software, Secrets, Malware, Network, and Privacy once a lens
-covers it), with how many of its findings need attention. Inside, each of the category's lenses has a line with its own dot and summary
+covers it), each with the icon the window's sidebar gives it and, at the
+right as in the sidebar, how many of its findings need attention, after a red
+dot with the number of critical ones. Inside, each of the category's lenses has a line with its own dot and summary
 (a lens that is off says so, and whether it is third party), then come the
 findings needing attention. Each has a severity icon (filled red octagon
 critical, orange triangle high, amber circle medium, blue `i` low, grey dot
@@ -40,7 +42,8 @@ with the version filled in, or a private report for a security problem.
 ⌘[ and ⌘] go back and forward between the pages you have opened. On macOS
 the window has no separate title bar: the window buttons sit at the top of
 the sidebar, and dragging the top of the window moves it (double-click zooms
-it). Windows and Linux keep their usual title bar.
+it). Windows and Linux keep their usual title bar. The sidebar's colour
+frames the window, and the pages sit inside it in a rounded panel.
 
 - **Overview**: how many findings need attention, by severity; a card per
   category with its state and topics; and the findings that need attention
@@ -72,24 +75,31 @@ it). Windows and Linux keep their usual title bar.
   permissions) from the Filter button; and shows an asset's details, its
   file or folder (in your editor, file manager or a terminal), and the findings with a location in it; a
   repository also shows its project's findings in one click. Lenstica looks again each time a page
-  opens, and on Check now; nothing is started, changed or sent. What a look
-  could not include is behind **Blind spots**, beside Check now: a tool that
+  opens, and on the reload icon; nothing is started, changed or sent. The look
+  is the page's one built-in lens, behind the same lenses button as a
+  category's, saying when it last looked. What a look could not include is
+  behind **Blind spots**, beside it: a tool that
   is installed but not running (Docker), folders macOS keeps from apps
   without Full Disk Access (browser profiles, with a button to that setting),
   and sources that could not be read.
-- **A category** (AI agents, Packages, …): what it covers and its state; its
-  **lenses** as a line of names with their state, each opening its card:
-  summary and last run, a Run button and an on/off switch (third-party lenses
-  say what they send or install, and are off until you turn them on); and its
-  **findings**, in a box per topic (Prompt injection, Cooldown, Exposed…),
-  the most severe topic first, each row led by its severity: filter by text,
-  and by topic and severity from the Filter button; the details, remedy,
-  every location (in your editor, file manager or a terminal), references, and actions: fix, copy a
-  prompt for an AI agent, ignore a package or one version of it, ignore an
-  advisory, ignore a listening program or one of its ports. One button copies
-  a single prompt for everything shown. A prompt is shown before it is copied.
-- Every page says what it is in one line, behind the ⓘ beside its title.
-- Asset and category pages fit the window: only their lists scroll.
+- **A category** (AI agents, Packages, …): what it covers, its state and how
+  many findings there are at each severity; its **lenses** behind one button,
+  with a reload icon beside it that runs them all; each lens is a card with its
+  summary and last run, a reload icon and an on/off switch (third-party lenses say what they send or install, and are off
+  until you turn them on); and its **findings**, in a box per topic (Prompt
+  injection, Cooldown, Exposed…), the most severe topic first, one line each:
+  its severity as a coloured dot, a short name and a few words such as its
+  age. Filter by text, and by topic and severity from the Filter
+  button. The details give its short name with its actions as icons beside it
+  (fix, copy a prompt for an AI agent, and an Ignore menu: a package or one
+  version of it, an advisory, a listening program or one of its ports), its
+  severity, topic and lens in one line, the recommended fix, what was found
+  (a vulnerability's advisories most severe first, each with its severity in
+  colour and its GHSA and CVE ids linking to their pages), and every
+  location (in your editor, file manager or a terminal) and reference. A prompt is shown before it is
+  copied.
+- Asset and category pages fit the window: only their lists scroll. Search
+  and Filter head the list; the details beside it are as tall as they need.
 - **Network** also lists every program **listening now** for TCP
   connections: first what other devices on your network can reach (riskiest
   first, with the severity of the `listening-ports` finding that covers it;

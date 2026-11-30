@@ -1,10 +1,10 @@
 <script lang="ts">
   import { RefreshCw } from "@lucide/svelte";
   import { post } from "../api";
-  import Button from "../components/Button.svelte";
   import Callout from "../components/Callout.svelte";
   import Card from "../components/Card.svelte";
   import Disclosure from "../components/Disclosure.svelte";
+  import IconButton from "../components/IconButton.svelte";
   import StateDot from "../components/StateDot.svelte";
   import Switch from "../components/Switch.svelte";
   import Tag from "../components/Tag.svelte";
@@ -37,10 +37,13 @@
     {#if lens.thirdParty}<Tag title={lens.thirdParty}>{t("lens.thirdParty")}</Tag>{/if}
     {#if lens.origin !== "built-in"}<Tag>{lens.origin}</Tag>{/if}
     <span class="flex-1"></span>
-    <Button variant="quiet" disabled={lens.running || !lens.enabled} onclick={() => post({ type: "run", lens: lens.id })} title={t("lens.runTitle", { lens: lens.title })}>
-      <RefreshCw size={14} class={lens.running ? "animate-spin motion-reduce:animate-none" : ""} />
-      {lens.running ? t("lens.running") : t("lens.run")}
-    </Button>
+    <IconButton
+      icon={RefreshCw}
+      label={t("lens.runTitle", { lens: lens.title })}
+      disabled={lens.running || !lens.enabled}
+      class={lens.running ? "[&_svg]:animate-spin motion-reduce:[&_svg]:animate-none" : ""}
+      onclick={() => post({ type: "run", lens: lens.id })}
+    />
     <Switch
       checked={lens.enabled}
       label={lens.enabled ? t("lens.turnOff", { lens: lens.title }) : t("lens.turnOn", { lens: lens.title })}

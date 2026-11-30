@@ -14,13 +14,13 @@
 <Select.Root type="single" {value} onValueChange={(v) => v !== value && onchange(v)} items={options} {disabled}>
   <Select.Trigger
     aria-label={label}
-    class="inline-flex h-control min-w-28 shrink-0 items-center justify-between gap-2 rounded-md border border-line bg-panel px-2.5 text-base shadow-card hover:border-line-strong data-[disabled]:opacity-45 {cls}"
+    class="pill-text inline-flex h-control min-w-28 shrink-0 items-center justify-between gap-2 rounded-full border border-line bg-panel px-3.5 text-base shadow-card hover:border-line-strong data-[disabled]:opacity-45 {cls}"
   >
     <span class="truncate">{shown}</span>
     <ChevronsUpDown size={14} class="shrink-0 text-faint" />
   </Select.Trigger>
   <Select.Portal>
-    <Select.Content sideOffset={4} class="{popover} max-h-72 min-w-[var(--bits-select-anchor-width)] p-1">
+    <Select.Content sideOffset={4} class="{popover} max-h-72 min-w-[var(--bits-select-anchor-width)] p-1.5">
       <Select.Viewport>
         {#each options as o (o.value)}
           <Select.Item value={o.value} label={o.label} class="{option} justify-between gap-4">

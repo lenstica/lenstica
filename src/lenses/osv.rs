@@ -371,6 +371,50 @@ fn fixed_in(advisories: &[&Advisory], pkg: &Package) -> (Option<String>, usize) 
     (needed.map(|(_, v)| v.clone()), unfixed)
 }
 
+/// An advisory's summary without the package's name in front, which the
+/// finding already gives: "Next.js: Server-Side Request Forgery…" and
+/// "Next.js has a Middleware bypass…" become "Server-Side Request Forgery…"
+/// and "Middleware bypass…".
+fn about(package: &str, summary: &str) -> String {
+    let plain = |s: &str| -> String {
+        s.to_lowercase()
+            .trim_end_matches(".js")
+            .chars()
+            .filter(|c| c.is_alphanumeric())
+            .collect()
+    };
+    let name = plain(package.rsplit('/').next().unwrap_or(package));
+    let Some((first, rest)) = summary.split_once(' ') else {
+        return summary.to_string();
+    };
+    let named = first.trim_end_matches(':');
+    if name.is_empty() || plain(named) != name {
+        return summary.to_string();
+    }
+    let mut rest = rest.trim_start();
+    if !first.ends_with(':') {
+        for lead in [
+            "has a ",
+            "has an ",
+            "has ",
+            "is ",
+            "vulnerable to ",
+            "allows ",
+            "contains ",
+        ] {
+            if let Some(r) = rest.strip_prefix(lead) {
+                rest = r;
+                break;
+            }
+        }
+    }
+    let mut chars = rest.chars();
+    match chars.next() {
+        Some(c) => c.to_uppercase().chain(chars).collect(),
+        None => summary.to_string(),
+    }
+}
+
 fn finding(
     pkg: &Package,
     advisories: &[&Advisory],
@@ -401,6 +445,7 @@ fn finding(
                 pkg.ecosystem.label()
             ),
         )
+        .listed(format!("{} {}", pkg.name, pkg.version), "malicious")
         .remedy(MALWARE_REMEDY)
     } else {
         let remedy = match (&fix, unfixed) {
@@ -436,14 +481,47 @@ fn finding(
             ),
         )
         .topic(topic::VULNERABILITIES)
+        .listed(
+            format!("{} {}", pkg.name, pkg.version),
+            if advisories.len() == 1 {
+                "1 vulnerability".to_string()
+            } else {
+                format!("{} vulnerabilities", advisories.len())
+            },
+        )
         .remedy(remedy)
     };
-    f.detail = advisories
+    // Most severe first; each with its CVE ids, which the references use.
+    let mut sorted = advisories.to_vec();
+    sorted.sort_by(|a, b| b.severity.cmp(&a.severity).then_with(|| a.id.cmp(&b.id)));
+    f.detail = sorted
         .iter()
-        .map(|a| format!("{} ({}): {}", a.id, a.severity.label(), a.summary))
+        .map(|a| {
+            let cves: Vec<&str> = a
+                .aliases
+                .iter()
+                .map(String::as_str)
+                .filter(|x| x.starts_with("CVE-"))
+                .collect();
+            match cves.as_slice() {
+                [] => format!(
+                    "{} ({}): {}",
+                    a.id,
+                    a.severity.label(),
+                    about(&pkg.name, &a.summary)
+                ),
+                c => format!(
+                    "{} ({}, {}): {}",
+                    a.id,
+                    a.severity.label(),
+                    c.join(", "),
+                    about(&pkg.name, &a.summary)
+                ),
+            }
+        })
         .collect::<Vec<_>>()
         .join("\n");
-    for a in advisories.iter().take(5) {
+    for a in sorted.iter().take(5) {
         f = f.link(a.url.clone());
     }
     for s in sources {
@@ -560,6 +638,40 @@ impl Lens for Vulnerabilities {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn advisory_summaries_drop_the_package_name() {
+        assert_eq!(
+            about(
+                "next",
+                "Next.js: Server-Side Request Forgery in Server Actions"
+            ),
+            "Server-Side Request Forgery in Server Actions"
+        );
+        assert_eq!(
+            about("next", "Next.js has a Middleware / Proxy bypass"),
+            "Middleware / Proxy bypass"
+        );
+        assert_eq!(
+            about(
+                "@babel/traverse",
+                "Babel vulnerable to arbitrary code execution"
+            ),
+            "Babel vulnerable to arbitrary code execution"
+        );
+        assert_eq!(
+            about("handlebars", "Handlebars.js has JavaScript Injection"),
+            "JavaScript Injection"
+        );
+        assert_eq!(
+            about("next", "Next.js vulnerable to server-side request forgery"),
+            "Server-side request forgery"
+        );
+        assert_eq!(
+            about("pillow", "Arbitrary code execution in Pillow"),
+            "Arbitrary code execution in Pillow"
+        );
+    }
     use lenstica_lens::Ecosystem;
 
     #[test]

@@ -4,23 +4,23 @@
   // severity and text. Like an asset page, it fits the window: the lenses are
   // a line of names, each opening its card, and only the list scrolls.
   import { tick } from "svelte";
-  import { Popover } from "bits-ui";
-  import { ClipboardCopy, RefreshCw, Search } from "@lucide/svelte";
+  import { RefreshCw, Search } from "@lucide/svelte";
   import { post } from "../api";
-  import BoxRow from "../components/BoxRow.svelte";
-  import Button from "../components/Button.svelte";
   import Card from "../components/Card.svelte";
   import Empty from "../components/Empty.svelte";
   import FilterMenu, { type FilterGroup } from "../components/FilterMenu.svelte";
+  import IconButton from "../components/IconButton.svelte";
+  import LensesMenu from "../components/LensesMenu.svelte";
   import ListGroup from "../components/ListGroup.svelte";
   import Page from "../components/Page.svelte";
   import PageHeader from "../components/PageHeader.svelte";
   import SeverityCounts from "../components/SeverityCounts.svelte";
+  import SeverityIcon from "../components/SeverityIcon.svelte";
   import StateDot from "../components/StateDot.svelte";
   import TextField from "../components/TextField.svelte";
-  import { ago, t } from "../i18n/index.svelte";
-  import { categoryIcon, severityIcon, severityTint } from "../icons";
-  import { ALL, categoryDescription, categoryTitle, model, rank, SEVERITIES, topicTitle } from "../model.svelte";
+  import { t } from "../i18n/index.svelte";
+  import { severityIcon, severityTint } from "../icons";
+  import { ALL, categoryTitle, model, rank, SEVERITIES, topicTitle } from "../model.svelte";
   import type { Category, Item, Lens, Severity } from "../types";
   import FindingDetail from "./FindingDetail.svelte";
   import LensCard from "./LensCard.svelte";
@@ -99,6 +99,13 @@
     [topic ? topicTitle(category, topic) : "", minimum === "low" ? "" : t("severity.andAbove", { severity: t(`severity.${minimum}`) })].filter(Boolean),
   );
   const status = $derived(model.categoryState(category.id));
+  /** Its lenses ran (and may be running again) and found nothing at all. */
+  const clean = $derived(on.length > 0 && !items.length && on.every((l) => l.result && !l.result.error));
+  // The lenses' button: running while any runs, failed if one failed, else as the first that is on.
+  const lensesState = $derived.by(() => {
+    const states = lenses.map((l) => model.lensState(l));
+    return states.find((x) => x === "running") ?? states.find((x) => x === "failed") ?? (on.length ? model.lensState(on[0]) : "off");
+  });
   const headline = $derived(
     !on.length
       ? t("category.headlineNoLens")
@@ -139,121 +146,100 @@
     });
   });
 
-  /** A lens's line under its name: off, running, never run, or its last summary. */
-  function lensStatus(lens: Lens) {
-    const r = lens.result;
-    if (!lens.enabled) return t("lens.off");
-    if (lens.running) return t("lens.runningStatus");
-    if (!r) return t("lens.notRun");
-    return t("lens.status", { summary: r.error ? t("lens.failed", { error: r.error }) : r.summary, when: ago(r.ran_at, model.now), seconds: r.seconds.toFixed(1) });
-  }
-
-  function copyShown() {
-    const first = shown.slice(0, 50);
-    model.showPrompt(
-      first.map((i) => ({ lens: i.lens, key: i.key })),
-      shown.length > 50
-        ? t("category.aboutFirst", { count: 50, total: shown.length, category: title })
-        : t("category.about", { count: shown.length, category: title }),
-    );
-  }
 </script>
 
+<!-- How many at each severity; the project is in the sidebar. With none, what the state is. -->
 {#snippet meta()}
-  <StateDot state={status} />
-  <span class="font-medium">{headline}</span>
-  <span class="text-faint">· {model.scopeTitle}</span>
-  {#if on.length}<span class="ml-2"><SeverityCounts {items} /></span>{/if}
+  {#if on.length && items.length}
+    <SeverityCounts {items} />
+  {:else}
+    <StateDot state={status} />
+    <span class="font-medium">{headline}</span>
+  {/if}
 {/snippet}
 {#snippet actions()}
-  <Button variant="primary" disabled={!on.length || on.every((l) => l.running)} onclick={() => post({ type: "run", lenses: on.map((l) => l.id) })}>
-    <RefreshCw size={14} />{t("category.check", { category: title })}
-  </Button>
+  <LensesMenu
+    state={lensesState}
+    label={on.length === lenses.length ? t("category.lensesAll", { count: lenses.length }) : t("category.lensesSome", { on: on.length, count: lenses.length })}
+  >
+    {#each lenses as lens (lens.id)}<LensCard {lens} />{/each}
+  </LensesMenu>
+  <IconButton
+    icon={RefreshCw}
+    label={t("category.check", { category: title })}
+    disabled={!on.length || on.every((l) => l.running)}
+    class={on.some((l) => l.running) ? "[&_svg]:animate-spin motion-reduce:[&_svg]:animate-none" : ""}
+    onclick={() => post({ type: "run", lenses: on.map((l) => l.id) })}
+  />
 {/snippet}
 
 <Page fill>
-  <PageHeader {title} description={categoryDescription(category)} icon={categoryIcon(category.id)} {meta} {actions} />
-
-  <!-- The lenses as a line of names with their state; each opens its card to run it or turn it on or off. -->
-  <section class="mt-5 flex flex-wrap items-center gap-1.5" aria-label={t("category.lenses")}>
-    <span class="mr-1 text-sm font-semibold">{t("category.lenses")}</span>
-    <span class="mr-2 text-sm text-faint">{t("category.lensesOn", { on: on.length, count: lenses.length })}</span>
-    {#each lenses as lens (lens.id)}
-      <Popover.Root>
-        <Popover.Trigger
-          class="inline-flex h-7 max-w-64 items-center gap-1.5 rounded-full border border-line bg-panel px-2.5 text-xs font-medium shadow-card transition-colors hover:border-line-strong data-[state=open]:border-rim data-[state=open]:bg-glass-strong {lens.enabled
-            ? 'text-fg'
-            : 'text-muted'}"
-          title={lensStatus(lens)}
-        >
-          <StateDot state={model.lensState(lens)} /><span class="truncate">{lens.title}</span>
-        </Popover.Trigger>
-        <Popover.Portal>
-          <Popover.Content sideOffset={6} align="start" class="z-50 w-[min(460px,calc(100vw-32px))] rounded-lg shadow-[0_16px_40px_-12px_rgb(0_0_0/0.45)] outline-none">
-            <LensCard {lens} />
-          </Popover.Content>
-        </Popover.Portal>
-      </Popover.Root>
-    {/each}
-  </section>
+  <PageHeader {title} meta={clean ? undefined : meta} {actions} />
 
   {#if category.id === "network"}<ListeningPanel />{/if}
 
-  <section class="mt-5 flex min-h-0 flex-1 flex-col" aria-label={t("category.findings")}>
-    <div class="mb-3 flex gap-2">
-      <TextField icon={Search} bind:value={query} type="search" aria-label={t("category.searchLabel")} placeholder={t("category.search")} class="min-w-60 flex-1" />
-      <FilterMenu groups={filters} {active} onclear={() => ((topic = ""), (minimum = "low"))} />
-      {#if shown.length}
-        <Button title={t("category.copyTitle")} onclick={copyShown}>
-          <ClipboardCopy size={14} />
-          {shown.length > 50
-            ? t("category.copyFirst", { count: 50 })
-            : shown.length === 1
-              ? t("category.copyOne")
-              : t("category.copyAll", { count: shown.length })}
-        </Button>
-      {/if}
-    </div>
-
-    {#if !shown.length}
+  <section class="mt-4 flex min-h-0 flex-1 flex-col" aria-label={t("category.findings")}>
+    {#if clean}
+      <!-- Checked, and nothing found: one quiet pill near the top, nothing else. -->
+      <div class="mt-6 flex justify-center" role="status">
+        <div class="inline-flex items-center gap-2.5 rounded-full border border-line bg-panel px-5 py-2.5 shadow-card">
+          <span class="size-[10px] rounded-full bg-clear" aria-hidden="true"></span>
+          <span class="pill-text text-base font-medium">{t("category.headlineNothing")}</span>
+        </div>
+      </div>
+    {:else if !items.length}
       <Card>
         {#if !on.length}
           <Empty title={t("category.noLensTitle")}>{t("category.noLensBody", { category: title.toLowerCase() })}</Empty>
-        {:else if items.length}
-          <Empty title={t("category.noMatchTitle")}>{t("category.noMatchBody")}</Empty>
         {:else}
-          <Empty title={t("category.nothingTitle")}>{t("category.nothingBody", { scope: model.scopeTitle })}</Empty>
+          <Empty title={headline} />
         {/if}
       </Card>
     {:else}
+      <!-- The search and filters head the list; the details beside it are only as tall as they need. -->
       <div class="grid min-h-[240px] flex-1 grid-cols-[minmax(320px,42%)_1fr] gap-3">
-        <div class="min-h-0 overflow-auto pr-1.5">
-          <div bind:this={list} role="listbox" aria-label={t("category.listLabel")} tabindex="-1" onkeydown={keys} class="pb-1">
-            {#each groups as g (g.topic)}
-              <ListGroup heading={g.topic ? topicTitle(category, g.topic) : groups.length > 1 ? t("category.otherTopic") : undefined} count={g.items.length}>
-                {#each g.items as i (i.id)}
-                  {@const where = i.locations.length ? i.locations[0].label + (i.locations.length > 1 ? ` (+${i.locations.length - 1})` : "") : ""}
-                  {@const on = current?.id === i.id}
-                  <BoxRow
-                    role="option"
-                    aria-selected={on}
-                    tabindex={on ? 0 : -1}
-                    selected={on}
-                    title={i.title}
-                    subtitle={i.lensTitle + (where ? ` · ${where}` : "")}
-                    icon={severityIcon(i.severity)}
-                    tint={severityTint(i.severity)}
-                    iconLabel={t(`severity.${i.severity}`)}
-                    onclick={() => show(i.id)}
-                  />
-                {/each}
-              </ListGroup>
-            {/each}
+        <div class="flex min-h-0 flex-col">
+          <div class="mb-3 flex gap-2">
+            <TextField icon={Search} bind:value={query} type="search" aria-label={t("category.searchLabel")} placeholder={t("category.search")} class="min-w-0 flex-1" />
+            <FilterMenu groups={filters} {active} onclear={() => ((topic = ""), (minimum = "low"))} />
           </div>
+          {#if !shown.length}
+            <Card><Empty title={t("category.noMatchTitle")}>{t("category.noMatchBody")}</Empty></Card>
+          {:else}
+            <div class="min-h-0 flex-1 overflow-auto pr-1.5">
+              <div bind:this={list} role="listbox" aria-label={t("category.listLabel")} tabindex="-1" onkeydown={keys} class="pb-1">
+                {#each groups as g (g.topic)}
+                  <ListGroup heading={g.topic ? topicTitle(category, g.topic) : groups.length > 1 ? t("category.otherTopic") : undefined} count={g.items.length}>
+                    {#each g.items as i (i.id)}
+                      {@const on = current?.id === i.id}
+                      <!-- One line: its severity as a dot, its short name, and a few words beside it. -->
+                      <button
+                        type="button"
+                        role="option"
+                        aria-selected={on}
+                        tabindex={on ? 0 : -1}
+                        class="flex h-[38px] w-full items-center gap-2.5 border-b border-line px-3 text-left transition-colors last:border-0 focus-visible:outline-offset-[-2px] {on
+                          ? 'bg-selected'
+                          : 'hover:bg-hover'}"
+                        title={i.title}
+                        onclick={() => show(i.id)}
+                      >
+                        <SeverityIcon severity={i.severity} size={14} />
+                        <span class="min-w-0 flex-1 truncate text-base">{i.name || i.title}</span>
+                        {#if i.aside}<span class="shrink-0 text-xs tabular text-faint">{i.aside}</span>{/if}
+                      </button>
+                    {/each}
+                  </ListGroup>
+                {/each}
+              </div>
+            </div>
+          {/if}
         </div>
-        <Card class="overflow-auto p-5" aria-live="polite">
-          {#if current}<FindingDetail item={current} {category} />{/if}
-        </Card>
+        {#if current}
+          <Card class="max-h-full self-start overflow-y-auto overflow-x-hidden p-5" aria-live="polite">
+            <FindingDetail item={current} {category} />
+          </Card>
+        {/if}
       </div>
     {/if}
   </section>

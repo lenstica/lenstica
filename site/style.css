@@ -204,7 +204,7 @@ footer a:hover { color: var(--fg); }
 .prose blockquote { margin: 16px 0 0; padding: 2px 0 2px 16px; border-left: 3px solid var(--rim); color: var(--muted); }
 .prose hr { border: 0; border-top: 1px solid var(--line); margin: 40px 0; }
 
-/* The roadmap: a board of Complete, Working on and Planned, a card per item (scripts/site.ts) */
+/* The roadmap: a board of Planned, Working on and Complete, a card per item (scripts/site.ts) */
 .board { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-top: 40px; align-items: start; }
 @media (max-width: 860px) { .board { grid-template-columns: 1fr; gap: 36px; } }
 .column h2 { display: flex; align-items: center; gap: 9px; font-size: 18px; letter-spacing: -0.01em; margin: 0; }

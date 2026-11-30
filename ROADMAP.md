@@ -2,8 +2,8 @@
 
 Ideas are welcome as [GitHub issues](https://github.com/lenstica/lenstica/issues/new?template=idea.yml); the designs are in [SPEC.md](https://github.com/lenstica/lenstica/blob/main/SPEC.md#8-roadmap-and-backlog).
 
-<!-- lenstica.com/roadmap/ shows a board of three columns: Done as Complete, Now as Working on,
-     Next and Later as Planned, a card per item. Keep every item one line, "- **Title.** What it is." -->
+<!-- lenstica.com/roadmap/ shows a board of three columns, left to right: Next and Later as Planned,
+     Now as Working on, Done as Complete, a card per item. Keep every item one line, "- **Title.** What it is." -->
 
 ## Now
 

@@ -116,17 +116,18 @@ export function sitemap(paths: string[]): string {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`;
 }
 
-/** Each ROADMAP.md section, as the roadmap page shows it, in the page's order. */
+/** Each ROADMAP.md section, as the roadmap page shows it, left to right: from planned to complete. */
 const STAGES = [
-  { status: "complete", title: "Complete", sections: ["Done"] },
-  { status: "working", title: "Working on", sections: ["Now"] },
   { status: "planned", title: "Planned", sections: ["Next", "Later"] },
+  { status: "working", title: "Working on", sections: ["Now"] },
+  { status: "complete", title: "Complete", sections: ["Done"] },
 ] as const;
 
 /**
  * The roadmap page's body from ROADMAP.md: its introduction, then a board of three columns,
- * Complete, Working on and Planned, with a card for every item. Items are one line each, `- **Title.** What it is.`; anything
- * else, or a section the page doesn't know, fails the build rather than drop off the page.
+ * Planned, Working on and Complete, with a card for every item. Items are one line each,
+ * `- **Title.** What it is.`; anything else, or a section the page doesn't know, fails the build
+ * rather than drop off the page.
  */
 export function roadmapHtml(markdown: string): string {
   const text = markdown.replace(/\r\n?/g, "\n").replace(/<!--[\s\S]*?-->\n?/g, "").replace(/^# .*\n/, "");

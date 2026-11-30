@@ -362,7 +362,11 @@ at lenstica.com.
 #### F-2 Website
 🚧 A landing page (what it is, the main features, install) lives in `site/`
 and is published to lenstica.com on GitHub Pages by
-`.github/workflows/pages.yml`. Still to do: the lens catalogue, docs
+`.github/workflows/pages.yml`, with HTTPS enforced; `www.lenstica.com`
+redirects to it. lenstica.net and lenstica.org (and their `www.`) redirect to
+https://lenstica.com with a 301 that keeps the path, by Porkbun URL
+forwarding; all three domains are registered at Porkbun, and lenstica.com is
+verified for GitHub Pages on the `olekslitus` account. Still to do: the lens catalogue, docs
 generated from the README.
 
 #### F-20 Signing and notarisation

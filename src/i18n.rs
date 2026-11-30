@@ -281,4 +281,107 @@ mod tests {
             check(code, code, english, messages);
         }
     }
+
+    /// Every key the code asks for exists in English, the source and the
+    /// fallback: a missing one would show the bare key to the user. Keys
+    /// built at run time (`t(`severity.${s}`)`) must match some message.
+    #[test]
+    fn every_message_the_code_uses_exists() {
+        fn files(dir: &std::path::Path, exts: &[&str], out: &mut Vec<std::path::PathBuf>) {
+            for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    if path.file_name().is_none_or(|n| n != "node_modules") {
+                        files(&path, exts, out);
+                    }
+                } else if path
+                    .extension()
+                    .is_some_and(|e| exts.iter().any(|x| e == *x))
+                {
+                    out.push(path);
+                }
+            }
+        }
+        /// Every message's key: `menu.need`, and plural ones once (`nav.needAttention`).
+        fn keys(value: &Value, prefix: &str, out: &mut Vec<String>) {
+            if value.is_string() || value.get("other").is_some_and(Value::is_string) {
+                out.push(prefix.to_string());
+            } else if let Some(map) = value.as_object() {
+                for (k, v) in map {
+                    let key = if prefix.is_empty() {
+                        k.clone()
+                    } else {
+                        format!("{prefix}.{k}")
+                    };
+                    keys(v, &key, out);
+                }
+            }
+        }
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let english = &catalogs()["en"];
+        let mut known = Vec::new();
+        keys(english, "", &mut known);
+
+        // `t!("key"` in Rust, `t("key"` and t(`key`) in the window.
+        let rust = regex::Regex::new(r#"\bt!\(\s*"([^"]+)""#).unwrap();
+        let ui = regex::Regex::new(r#"\bt\(\s*(?:"([^"]+)"|'([^']+)'|`([^`]+)`)"#).unwrap();
+        let mut used: Vec<(String, std::path::PathBuf)> = Vec::new();
+        let mut sources = Vec::new();
+        files(&root.join("src"), &["rs"], &mut sources);
+        let code = |path: &std::path::Path| -> String {
+            // Without comment lines, which show examples.
+            std::fs::read_to_string(path)
+                .unwrap()
+                .lines()
+                .filter(|l| !l.trim_start().starts_with("//"))
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        for path in &sources {
+            let text = code(path);
+            for c in rust.captures_iter(&text) {
+                used.push((c[1].to_string(), path.clone()));
+            }
+        }
+        assert!(
+            used.len() > 20,
+            "the Rust scan found only {} keys",
+            used.len()
+        );
+        let mut window = Vec::new();
+        files(&root.join("ui").join("src"), &["svelte", "ts"], &mut window);
+        let before = used.len();
+        for path in &window {
+            let text = code(path);
+            for c in ui.captures_iter(&text) {
+                let key = c.get(1).or(c.get(2)).or(c.get(3)).unwrap().as_str();
+                used.push((key.to_string(), path.clone()));
+            }
+        }
+        // The window's sources are not in a crate package, so may be absent.
+        assert!(
+            window.is_empty() || used.len() - before > 50,
+            "the window scan found too few keys"
+        );
+
+        let placeholder = regex::Regex::new(r"\$\{[^}]*\}").unwrap();
+        for (key, path) in &used {
+            let found = if key.contains("${") {
+                // `${…}` stands for one or more key segments.
+                let pattern = regex::Regex::new(&format!(
+                    "^{}$",
+                    placeholder
+                        .split(key)
+                        .map(regex::escape)
+                        .collect::<Vec<_>>()
+                        .join("[^.]+(?:\\.[^.]+)*")
+                ))
+                .unwrap();
+                known.iter().any(|k| pattern.is_match(k))
+            } else {
+                known.contains(key)
+            };
+            assert!(found, "{}: `{key}` is not in i18n/en.json", path.display());
+        }
+    }
 }

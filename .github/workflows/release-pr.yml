@@ -1,0 +1,75 @@
+# Keeps the next release's pull request up to date: after each push to main, works out the next
+# version from the commits since the last release (scripts/release.ts), and opens or updates
+# "chore(release): v…" with Cargo.toml and Cargo.lock bumped and CHANGELOG.md's new notes. Merging it
+# releases (release.yml). docs/releasing.md has the whole process.
+name: Release pull request
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pull-requests: write
+  # To approve the pull request's checks (GitHub holds those of a pull request this token opens).
+  actions: write
+
+concurrency:
+  group: release-pr
+  cancel-in-progress: true
+
+jobs:
+  update:
+    # A release's own commit is tagged by release.yml instead.
+    if: "${{ !startsWith(github.event.head_commit.message, 'chore(release): ') }}"
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Every commit and tag, to find the last release and what came after it.
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - name: Work out the next release
+        id: next
+        run: bun scripts/release.ts prepare >> "$GITHUB_OUTPUT"
+      - name: Open or update its pull request
+        if: steps.next.outputs.version
+        env:
+          VERSION: ${{ steps.next.outputs.version }}
+        run: |
+          title="chore(release): v$VERSION"
+          body="$RUNNER_TEMP/body.md"
+          {
+            echo "Merging this releases Lenstica $VERSION: it's tagged, the macOS, Windows and Linux apps are built and attached to its GitHub release, and lenstica.com offers them. It's kept up to date as more is merged."
+            echo
+            bun scripts/release.ts notes "$VERSION"
+          } > "$body"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c release/next
+          git add -A
+          git commit -m "$title"
+          git push --force origin release/next
+          if [ "$(gh pr view release/next --json state --jq .state 2>/dev/null)" = "OPEN" ]; then
+            gh pr edit release/next --title "$title" --body-file "$body"
+          else
+            gh pr create --base main --head release/next --title "$title" --body-file "$body"
+          fi
+          head=$(git rev-parse HEAD)
+          # GitHub holds the checks of a pull request this token opened or updated, until they're approved.
+          for _ in $(seq 1 30); do
+            run=$(gh run list --branch release/next --event pull_request --json databaseId,headSha,conclusion --jq ".[] | select(.headSha == \"$head\" and .conclusion == \"action_required\") | .databaseId" | head -1)
+            if [ -n "$run" ]; then
+              gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$run/approve" && exit 0
+              break
+            fi
+            sleep 5
+          done
+          echo "::warning::Couldn't approve the release pull request's checks: approve them from its Checks tab, or run Checks on release/next from the Actions tab (docs/releasing.md)."
+      - name: Close the release pull request, when nothing since the last release calls for one
+        if: ${{ !steps.next.outputs.version }}
+        run: gh pr close release/next --delete-branch 2>/dev/null || true

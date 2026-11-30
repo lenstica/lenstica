@@ -1,0 +1,120 @@
+# The checks every pull request has to pass, and every push to main gets. CONTRIBUTING.md says what
+# each one is for; docs/releasing.md how they fit with releases.
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  # To run them by hand on any branch, from the Actions tab.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # Release notes and the next version come from these titles (scripts/release.ts).
+  conventions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - name: The pull request's title (or the commit's subject) follows the commit convention
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: bun scripts/release.ts check-title "${TITLE:-$(git log -1 --format=%s)}"
+
+  # The app and the CLI on each system they're released for: formatting, lints, and the unit,
+  # property and integration tests (the integration tests drive the real binary in a sandbox).
+  rust:
+    name: rust (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Linux libraries Tauri builds against
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+      - name: Rust
+        run: rustup toolchain install stable --profile minimal --component clippy,rustfmt && rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Formatting
+        if: runner.os == 'Linux'
+        run: cargo fmt --all --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Tests
+        run: cargo test --workspace --locked
+
+  # The CLI alone, without the menu bar app (servers, CI, a Linux machine without GTK).
+  headless:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust
+        run: rustup toolchain install stable --profile minimal --component clippy && rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Clippy, without the app
+        run: cargo clippy --workspace --all-targets --locked --no-default-features --features secrets -- -D warnings
+      - name: Tests, without the app
+        run: cargo test --workspace --locked --no-default-features --features secrets
+
+  # The window: types, and that the build committed in assets/ui is the one its sources make
+  # (the app embeds assets/ui, so a change to ui/ must come with its build).
+  window:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ui
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - name: Types
+        run: bun run check
+      - name: The committed build is up to date (cd ui && bun run build)
+        run: bun run build && git diff --exit-code -- ../assets/ui
+
+  # The release and website tooling: its tests, and the website built with every link checked.
+  tools:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - name: Tests (examples and properties)
+        run: bun test scripts
+      - name: The website, and every link in it (bun scripts/site.ts)
+        run: bun scripts/site.ts
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: The next release, as it stands
+        run: |
+          git fetch --tags --unshallow --quiet || git fetch --tags --quiet
+          bun scripts/release.ts next | tee -a "$GITHUB_STEP_SUMMARY"

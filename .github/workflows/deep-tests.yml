@@ -1,0 +1,75 @@
+# The property tests, every week, with far more generated cases than the checks on each pull request
+# run (proptest's PROPTEST_CASES, fast-check's FC_NUM_RUNS), so a rare case is found here rather than
+# by someone's pull request. A failure is noted in an issue titled "Deep tests failed". Also by hand,
+# from the Actions tab.
+name: Deep tests
+
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+  # And on a pull request that changes this file, so a change to it is seen to work.
+  pull_request:
+    paths: [.github/workflows/deep-tests.yml]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  rust:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Linux libraries Tauri builds against
+        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+      - name: Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Property tests, 20,000 cases each
+        run: cargo test --workspace --locked
+        env:
+          PROPTEST_CASES: "20000"
+
+  tools:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - name: Property tests, 50,000 runs each
+        run: bun test scripts --timeout 600000
+        env:
+          FC_NUM_RUNS: "50000"
+
+  report:
+    needs: [rust, tools]
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Note the failure in the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          body="This week's [deep test run]($RUN) failed. Its log names the failing property and the smallest case found; add that case as a regular test with the fix."
+          issue=$(gh issue list --state all --search 'in:title "Deep tests failed"' --json number --jq '.[0].number')
+          if [ -z "$issue" ]; then
+            gh issue create --title "Deep tests failed" --body "$body"
+          else
+            gh issue reopen "$issue" || true
+            gh issue comment "$issue" --body "$body"
+          fi

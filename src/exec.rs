@@ -124,7 +124,7 @@ fn nvm_bins(home: &Path) -> Vec<PathBuf> {
             Some((version, e.path().join("bin")))
         })
         .collect();
-    versions.sort_by(|a, b| b.0.cmp(&a.0));
+    versions.sort_by_key(|(v, _)| std::cmp::Reverse(*v));
     versions.into_iter().map(|(_, bin)| bin).collect()
 }
 

@@ -95,8 +95,18 @@ export interface State {
   apps: { editors: string[]; terminals: string[]; files: string[] };
   lenses: Lens[];
   autostart: boolean;
+  /** How updating the app from Lenstica's releases stands (src/gui/updates.rs). */
+  updates: UpdateStatus;
   now: string;
 }
+
+export type UpdateStatus =
+  | { kind: "unsupported" | "idle" | "checking" | "upToDate" }
+  /** `due`: when it has been out for the cooldown and installs by itself; null when it won't. */
+  | { kind: "available"; version: string; due: string | null }
+  | { kind: "downloading"; version: string; progress: number | null }
+  | { kind: "ready"; version: string }
+  | { kind: "failed"; error: string };
 
 export interface Repo {
   path: string;

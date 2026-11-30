@@ -3,7 +3,7 @@
 import { getState, listAssets, listRepos, listen, post, reportErrorsTo } from "./api";
 import { isKind, KINDS } from "./assets";
 import { t, tOr } from "./i18n/index.svelte";
-import type { Asset, AssetKind, Category, Discovery, Item, Lens, Location, Repo, Severity, State } from "./types";
+import type { Asset, AssetKind, Category, Discovery, Item, Lens, Location, Repo, Severity, State, UpdateStatus } from "./types";
 
 export const SEVERITIES: Severity[] = ["info", "low", "medium", "high", "critical"];
 export const rank = (s: Severity) => SEVERITIES.indexOf(s);
@@ -280,6 +280,9 @@ class Model {
     setInterval(() => (this.now = Date.now()), 30_000);
     try {
       await listen<State>("state", (s) => (this.state = s));
+      await listen<UpdateStatus>("updates", (u) => {
+        if (this.state) this.state.updates = u;
+      });
       await listen<string>("navigate", (target) => {
         const r = parseRoute(target);
         this.go(r.page, r.sub);

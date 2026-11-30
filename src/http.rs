@@ -120,6 +120,35 @@ pub fn post_json(url: &str, body: &str, dir: &Path, search: &OsStr) -> Result<St
     Ok(out.stdout)
 }
 
+/// GET `url`'s body, with extra curl options for it (`["--header", "Accept: ..."]`).
+/// Any HTTP error status is an error.
+#[cfg_attr(not(feature = "tray"), allow(dead_code))] // only the app uses it
+pub fn get(url: &str, search: &OsStr, extra: &[&str]) -> Result<String> {
+    let curl = curl(search)?;
+    let mut args = vec![
+        "--silent",
+        "--show-error",
+        "--fail",
+        "--compressed",
+        "--location",
+        "--retry",
+        "2",
+        "--connect-timeout",
+        "15",
+        "--max-time",
+        "60",
+        "--user-agent",
+        USER_AGENT,
+    ];
+    args.extend_from_slice(extra);
+    args.push(url);
+    let out = exec::run_timeout(&curl, &args, search, Duration::from_secs(90))?;
+    if !out.success {
+        bail!("GET {url} failed: {}", out.error_text());
+    }
+    Ok(out.stdout)
+}
+
 /// Whether a conditional GET brought a new body.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Fetched {

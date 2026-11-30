@@ -1,0 +1,9 @@
+[install]
+# Hold every dependency to the same 7-day cooldown Lenstica sets for its users.
+minimumReleaseAge = 604800 # seconds
+# pnpm-style node_modules: code can only import the packages it declares.
+linker = "isolated"
+exact = true
+
+[test]
+preload = ["./scripts/test-setup.ts"]

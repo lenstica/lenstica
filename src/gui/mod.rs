@@ -6,6 +6,7 @@
 //! - [`schedule`] decides which lenses are due and runs them on threads.
 //! - [`menu`] builds the tray menu and icon from the latest results.
 //! - [`commands`] answers what the window asks for.
+//! - [`updates`] keeps the app up to date from Lenstica's releases.
 //!
 //! A second launch (`lenstica window`, or opening the app again) hands over to
 //! the running instance, which opens the window.
@@ -16,6 +17,7 @@ mod menu;
 mod menu_images;
 mod schedule;
 mod seen;
+mod updates;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::mpsc::{self, Sender};
@@ -130,6 +132,8 @@ pub fn run(open_window: Option<String>) -> Result<()> {
             hand_over(app, argv.get(1..).unwrap_or_default());
         }))
         .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(updates::Updates::default())
         .manage(AppState {
             shared: Mutex::new(Shared {
                 results: lenses::store::load(),
@@ -156,6 +160,7 @@ pub fn run(open_window: Option<String>) -> Result<()> {
             #[cfg(target_os = "macos")]
             crate::autostart::move_agent_to_login_item();
             menu::create(app.handle())?;
+            updates::start(app.handle());
             match system::acquire_lock()? {
                 Some(lock) => {
                     *app.state::<AppState>()
@@ -195,6 +200,8 @@ pub fn run(open_window: Option<String>) -> Result<()> {
         // macOS: opening the app again (Finder, Spotlight, `open`) reuses this process.
         #[cfg(target_os = "macos")]
         RunEvent::Reopen { .. } => show_window(app),
+        // However Lenstica quits, an update that is ready is installed first.
+        RunEvent::Exit => updates::on_exit(app),
         _ => {
             let _ = app;
         }
@@ -421,6 +428,7 @@ fn state(app: &AppHandle) -> Value {
         "apps": crate::apps::installed(),
         "lenses": lenses,
         "autostart": autostart::installed().is_some(),
+        "updates": updates::status(app),
         "now": chrono::Utc::now(),
     })
 }

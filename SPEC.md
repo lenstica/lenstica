@@ -117,7 +117,10 @@ lenstica (one binary: CLI + menu bar app + MCP server)
 ├── i18n/                     the app's text, one JSON file per language (window, menu, notifications)
 ├── ui/                       the window: Svelte 5 + Vite + Tailwind CSS + Bits UI, design tokens in ui/src/app.css
 ├── assets/ui/                the window as built by `bun run build` (committed; rendered by the system web view)
-└── site/                     the website, lenstica.com: plain HTML, published by .github/workflows/pages.yml
+├── site/                     the website, lenstica.com: plain HTML; scripts/site.ts adds the downloads, changelog and roadmap
+├── scripts/                  release and website tooling (Bun, TypeScript): release.ts, site.ts, with their tests
+├── tests/                    integration tests that run the binary in a throwaway home
+└── .github/workflows/        checks, release pull request, release, website, weekly deep tests
 ```
 
 ### 4.2 How a lens runs
@@ -321,6 +324,9 @@ Kinds:
 ### 7.2 Rules
 
 - **Commit and push only when asked.** No AI tool credits in commits or PRs.
+- **Titles by the convention**: `type(scope): what changed` (`feat`, `fix`,
+  `perf`, `docs`, …); release notes and versions are made from them
+  ([CONTRIBUTING.md](CONTRIBUTING.md#commits-and-pull-requests)).
 - **Never print or store secret values**, also while developing: inspect
   config files by key names, never `cat` a credentials file.
 - **Pin new dependencies** to a release at least 7 days old (`cargo add`, then
@@ -335,7 +341,7 @@ Kinds:
 ```sh
 cargo test --workspace
 cargo clippy --all-targets --workspace
-LENSTICA_CROSS_CHECK=1 cargo check --target x86_64-pc-windows-msvc
+LENSTICA_CROSS_CHECK=1 cargo check --target x86_64-pc-windows-msvc --no-default-features --features secrets   # the app needs a Windows C toolchain (ring); CI builds it natively
 cargo check --target x86_64-unknown-linux-gnu --no-default-features --features secrets
 cargo tauri build --bundles app            # macOS app bundle
 codesign -s - -f --deep target/release/bundle/macos/Lenstica.app
@@ -345,19 +351,40 @@ lenstica test-notification                 # check notifications and their icon
 
 ### 7.4 Releases
 
-Tags `v*` run `.github/workflows/release.yml`, which builds native bundles on
-each platform and attaches them to a draft release. Versioning: semantic,
-`0.x` until the lens API is declared stable ([F-12](#f-12-stable-lens-api)).
+Releases follow the commits: titles use the Conventional Commits convention
+(checked on every pull request), `release-pr.yml` keeps a `chore(release):
+v…` pull request with the next version and its `CHANGELOG.md` notes, and
+merging it runs `release.yml`, which tags, builds the apps on each platform
+and the Linux CLI, adds the signed update manifest, publishes the release and
+redeploys the website. The app updates itself to a release once it has been
+out for the cooldown (`src/gui/updates.rs`). Versioning: semantic, `0.x` until
+the lens API is declared stable ([F-12](#f-12-stable-lens-api)), starting at
+0.1.0. [docs/releasing.md](docs/releasing.md) has the details.
+
+### 7.5 Tests
+
+Unit tests beside the code; property tests (`proptest`, and `fast-check` for
+the tooling) for invariants; integration tests in `tests/` that drive the real
+binary in a throwaway home; static tests over the sources (translation keys,
+the settings template). `checks.yml` runs them on macOS, Windows and Linux,
+with and without the app, on every pull request; `deep-tests.yml` runs the
+properties weekly with many more cases. [CONTRIBUTING.md](CONTRIBUTING.md#tests)
+says which kind fits which change.
 
 ## 8. Roadmap and backlog
+
+[ROADMAP.md](ROADMAP.md) is the public summary of this section (Now, Next,
+Later, Done), shown at lenstica.com/roadmap/; keep the two in step when an
+item's status changes.
 
 ### 8.1 Next up
 
 #### F-1 Publish the repository
-🚧 Pushed to `github.com/olekslitus/lenstica` (public, `main`, 2026-11-02; moved from the `lenstica` organisation on 2026-11-29). Still to do: CI (tests, clippy,
-cross-checks on every PR), CodeRabbit review on every PR, branch protection, issue templates, `CONTRIBUTING.md`
-with the DCO ([D-9](#10-decisions)), `SECURITY.md` with a disclosure address
+🚧 Pushed to `github.com/olekslitus/lenstica` (public, `main`, 2026-11-02; moved from the `lenstica` organisation on 2026-11-29). CI (`checks.yml`: formatting, Clippy and every test on macOS, Windows and Linux, the CLI alone, the window's build, the tooling), issue templates, a pull request template, Dependabot with a 7-day cooldown and `CONTRIBUTING.md` are in. Still to do: CodeRabbit review on every PR, branch protection, the DCO ([D-9](#10-decisions)), `SECURITY.md` with a disclosure address
 at lenstica.com.
+
+#### F-21 Releases and updates
+✅ Release pull requests, changelog and releases from the commit titles, as in Lines ([§7.4](#74-releases)); installers for macOS (universal), Windows and Linux and the Linux CLI on every release; downloads, the changelog and the roadmap on lenstica.com; the app updating itself once a release has been out for the cooldown, from packages signed with Lenstica's own key ([docs/releasing.md](docs/releasing.md)). First release: 0.1.0.
 
 #### F-2 Website
 🚧 A landing page (what it is, the main features, install) lives in `site/`
@@ -367,7 +394,9 @@ redirects to it. lenstica.net and lenstica.org (and their `www.`) redirect to
 https://lenstica.com with a 301 that keeps the path, by Porkbun URL
 forwarding; all three domains are registered at Porkbun, and lenstica.com is
 verified for GitHub Pages on the `olekslitus` account. Still to do: the lens catalogue, docs
-generated from the README.
+generated from the README. Done: downloads from the latest release, and
+`/changelog/` and `/roadmap/` from `CHANGELOG.md` and `ROADMAP.md`, built by
+`scripts/site.ts` and published by `.github/workflows/website.yml`.
 
 #### F-20 Signing and notarisation
 📋 Apple Developer ID and notarisation, so the app opens without Gatekeeper
@@ -580,6 +609,7 @@ Newest last. Dates are when the work landed in the local build.
 | 2026-11-29 | Rounder logo: the three lenses are ovals (60% as wide as they are tall) instead of pointed lenses, the two smaller ones more transparent; the menu bar glyph is the same three lenses a little rounder (67% as wide as tall), scaled to fill the menu bar like its neighbours; app icons regenerated |
 | 2026-11-29 | macOS: Start at login is a login item for Lenstica.app (`SMAppService.mainApp`), under Open at Login with its name and icon and in step with System Settings; an earlier version's launch agent moves over on first start (#44) |
 | 2026-11-30 | Lighter window: pages sit in a rounded panel framed by the sidebar colour; darker dark theme; pill buttons, fields, menus and sidebar rows; severities as coloured dots; one-line finding rows from a finding's new optional `name` and `aside`; lenses behind one button on every page (an asset page's lookup is its built-in lens) with reload icons; details with the recommended fix first, a vulnerability's advisories most severe first with their GHSA and CVE links, icon actions and shortened paths; Git authors set in a repository's own config listed under Identities; menu bar: sharp 2x icon, category icons and right-aligned counts like the sidebar |
+| 2026-11-30 | Releases and CI: conventional commit titles, a release pull request keeping the next version and `CHANGELOG.md`, releases built on each platform with the Linux CLI and a signed update manifest (as in Lines), starting at 0.1.0; the app updating itself once a release has been out for the cooldown; downloads, changelog and roadmap on lenstica.com; `ROADMAP.md`; checks on macOS, Windows and Linux with unit, property and integration tests, a weekly deep property run, Dependabot with a 7-day cooldown |
 
 ## 10. Decisions
 

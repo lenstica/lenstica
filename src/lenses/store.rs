@@ -255,4 +255,136 @@ mod tests {
         place(&mut malware, &[Category::Packages, Category::Malware]);
         assert_eq!(malware[0].category, Category::Malware);
     }
+
+    mod properties {
+        use super::*;
+        use lenstica_lens::Location;
+        use proptest::prelude::*;
+
+        fn severity() -> impl Strategy<Value = Severity> {
+            prop::sample::select(vec![
+                Severity::Info,
+                Severity::Low,
+                Severity::Medium,
+                Severity::High,
+                Severity::Critical,
+            ])
+        }
+
+        fn location() -> impl Strategy<Value = Location> {
+            (
+                any::<String>(),
+                prop::option::of("[a-z/._-]{1,30}"),
+                prop::option::of(any::<u32>()),
+            )
+                .prop_map(|(label, path, line)| Location {
+                    label,
+                    path: path.map(PathBuf::from),
+                    line,
+                })
+        }
+
+        /// Findings as lenses build them, with optional parts empty or not.
+        fn finding() -> impl Strategy<Value = Finding> {
+            (
+                (
+                    any::<String>(),
+                    severity(),
+                    prop::sample::select(Category::ALL.to_vec()),
+                    any::<String>(),
+                ),
+                (
+                    prop::option::of(any::<String>()),
+                    prop::option::of(any::<String>()),
+                    any::<String>(),
+                    any::<String>(),
+                ),
+                (
+                    prop::collection::vec(location(), 0..3),
+                    prop::collection::vec(any::<String>(), 0..3),
+                    any::<bool>(),
+                    "[a-z-]{0,12}",
+                ),
+            )
+                .prop_map(
+                    |(
+                        (key, sev, cat, title),
+                        (topic, listed, detail, remedy),
+                        (locations, links, fixable, lens),
+                    )| {
+                        let mut f = Finding::new(key, sev, cat, title)
+                            .detail(detail)
+                            .remedy(remedy);
+                        if let Some(t) = topic {
+                            f = f.topic(t);
+                        }
+                        if let Some(n) = listed {
+                            f = f.listed(n.clone(), n);
+                        }
+                        for l in locations {
+                            f = f.at(l);
+                        }
+                        for l in links {
+                            f = f.link(l);
+                        }
+                        if fixable {
+                            f = f.fixable();
+                        }
+                        f.lens = lens;
+                        f
+                    },
+                )
+        }
+
+        proptest! {
+            /// Findings saved to findings.json, or printed by an external
+            /// lens, read back as the same findings; empty optional parts are
+            /// left out of the JSON and come back empty.
+            #[test]
+            fn findings_round_trip_through_json(f in finding()) {
+                let json = serde_json::to_value(&f).unwrap();
+                for optional in ["topic", "name", "aside"] {
+                    let empty = json[optional].as_str().is_none_or(str::is_empty);
+                    prop_assert_eq!(json.get(optional).is_none(), empty, "{}", optional);
+                }
+                for (i, l) in f.locations.iter().enumerate() {
+                    prop_assert_eq!(json["locations"][i].get("path").is_none(), l.path.is_none());
+                    prop_assert_eq!(json["locations"][i].get("line").is_none(), l.line.is_none());
+                }
+                let back: Finding = serde_json::from_value(json.clone()).unwrap();
+                prop_assert_eq!(serde_json::to_value(&back).unwrap(), json);
+                prop_assert_eq!(back.locations, f.locations);
+            }
+
+            /// A report an external tool prints reads back whole.
+            #[test]
+            fn reports_round_trip_through_json(
+                findings in prop::collection::vec(finding(), 0..4),
+                summary in any::<String>(),
+                passing in prop::collection::vec(any::<String>(), 0..3),
+            ) {
+                let report = Report { findings, summary, passing, ..Default::default() };
+                let json = serde_json::to_string(&report).unwrap();
+                let back: Report = serde_json::from_str(&json).unwrap();
+                prop_assert_eq!(serde_json::to_string(&back).unwrap(), json);
+            }
+
+            /// Wherever a finding came from, it ends up under one of its
+            /// lens's categories, and one it already had is kept.
+            #[test]
+            fn placed_findings_use_a_registered_category(
+                mut findings in prop::collection::vec(finding(), 0..6),
+                categories in prop::sample::subsequence(Category::ALL.to_vec(), 1..4),
+            ) {
+                let before: Vec<Category> = findings.iter().map(|f| f.category).collect();
+                place(&mut findings, &categories);
+                for (f, was) in findings.iter().zip(before) {
+                    prop_assert!(categories.contains(&f.category));
+                    if categories.contains(&was) {
+                        prop_assert_eq!(f.category, was);
+                    }
+                }
+            }
+        }
+    }
 }

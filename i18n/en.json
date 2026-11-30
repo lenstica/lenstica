@@ -666,6 +666,7 @@
       "cooldown": "Cooldown",
       "alerts": "Alerts",
       "app": "App",
+      "updates": "Updates",
       "look": "Where to look",
       "lookNote": "The folders lenses search. Each repository found there is a project in the window's project picker.",
       "packages": "Installed packages",
@@ -752,6 +753,26 @@
       "mcpOther": "MCP server for other agents (Claude Desktop, Cursor…)",
       "mcpOtherNote": "Their mcpServers setting",
       "copyJson": "Copy JSON"
+    },
+    "updates": {
+      "automatic": "Update automatically",
+      "automaticNote": "Installs a new version as Lenstica quits, once it has been out for your {days}-day cooldown, like the packages Lenstica guards.",
+      "version": "Lenstica {version}",
+      "unsupported": "This copy doesn't update itself: it was built from source. Download Lenstica from lenstica.com to get updates.",
+      "idle": "Lenstica looks for updates a little after it starts, then every six hours.",
+      "idleManual": "Lenstica looks for updates only when you ask.",
+      "checking": "Checking for updates…",
+      "upToDate": "Up to date.",
+      "available": "Lenstica {version} is out.",
+      "availableDue": "Lenstica {version} is out. It installs by itself after {date}, once it has been out for your cooldown.",
+      "downloading": "Downloading Lenstica {version}…",
+      "downloadingProgress": "Downloading Lenstica {version}… {percent}%",
+      "ready": "Lenstica {version} is ready. It is installed when Lenstica quits.",
+      "failed": "Couldn't check for updates: {error}",
+      "check": "Check for Updates",
+      "installNow": "Install Now",
+      "restart": "Restart to Update",
+      "whatsNew": "What's new"
     }
   },
   "templates": {
@@ -791,6 +812,7 @@
     "openCategory": "Open {category} in Lenstica",
     "openLenstica": "Open Lenstica",
     "settings": "Settings",
+    "restartToUpdate": "Restart to Update to {version}",
     "quit": "Quit",
     "tooltipChecking": "Lenstica: checking…",
     "tooltipClear": "Lenstica: nothing needs attention",

@@ -254,6 +254,7 @@ pub fn write_many(t: &Templates, findings: &[(&Finding, &str)]) -> String {
 }
 
 /// Two findings to preview templates with when nothing needs attention.
+#[cfg_attr(not(feature = "tray"), allow(dead_code))] // only the app uses it
 pub fn samples() -> Vec<(Finding, &'static str)> {
     use lenstica_lens::{Location, Severity, topic};
     let mut age = Finding::new(
@@ -507,5 +508,60 @@ mod tests {
             "`count` is for the findings template"
         );
         Templates::default().check().unwrap();
+    }
+
+    mod properties {
+        use super::*;
+        use proptest::prelude::*;
+
+        proptest! {
+            /// `lenstica fix <lens> <key>` is shown for copying into a shell,
+            /// and keys hold paths and values: the quoted key must be one
+            /// word that reads back as the key itself.
+            #[test]
+            fn shell_quoting_reads_back(text in any::<String>()) {
+                let quoted = shell_quote(&text);
+                // Outside quotes there is only `\'`; inside, anything but `'`.
+                let mut read = String::new();
+                let mut rest = quoted.as_str();
+                loop {
+                    let body = rest.strip_prefix('\'').expect("a quoted part");
+                    let end = body.find('\'').expect("closed");
+                    read.push_str(&body[..end]);
+                    rest = &body[end + 1..];
+                    match rest.strip_prefix("\\'") {
+                        Some(r) => {
+                            read.push('\'');
+                            rest = r;
+                        }
+                        None => break,
+                    }
+                }
+                prop_assert_eq!(rest, "");
+                prop_assert_eq!(read, text);
+            }
+        }
+
+        /// The real shell agrees, for awkward keys.
+        #[cfg(unix)]
+        #[test]
+        fn sh_reads_quoted_keys_back() {
+            for key in [
+                "npm|Weaker|1",
+                "it's",
+                "''",
+                "$(touch /nonexistent) `x` $HOME \\ \" ; & | > *",
+                "~/code/app/.env|DB_PASSWORD",
+                "line\nbreak",
+                "ünïcödé ☃",
+            ] {
+                let out = std::process::Command::new("/bin/sh")
+                    .arg("-c")
+                    .arg(format!("printf %s {}", shell_quote(key)))
+                    .output()
+                    .expect("sh runs");
+                assert_eq!(String::from_utf8_lossy(&out.stdout), key);
+            }
+        }
     }
 }

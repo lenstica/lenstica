@@ -49,6 +49,7 @@ pub struct Config {
     pub homebrew: Homebrew,
     pub software: Software,
     pub window: Window,
+    pub updates: Updates,
     pub apps: Apps,
     pub prompts: Prompts,
     /// `[lenses.<id>]`: `enabled`, `interval_minutes`, and lens-specific keys.
@@ -129,6 +130,21 @@ impl Default for Window {
             appearance: Appearance::System,
             language: "system".to_string(),
         }
+    }
+}
+
+/// `[updates]`: whether the app updates itself from Lenstica's releases.
+/// Like the packages it guards, a release is installed by itself only once
+/// it has been out for `min_days` (`src/gui/updates.rs`).
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(default)]
+pub struct Updates {
+    pub automatic: bool,
+}
+
+impl Default for Updates {
+    fn default() -> Self {
+        Self { automatic: true }
     }
 }
 
@@ -274,6 +290,7 @@ impl Default for Config {
             homebrew: Homebrew::default(),
             software: Software::default(),
             window: Window::default(),
+            updates: Updates::default(),
             apps: Apps::default(),
             prompts: Prompts::default(),
             lenses: Default::default(),
@@ -450,6 +467,13 @@ item = ""                  # one finding in that list
 appearance = "system"
 # The window's language: "system", or a language code it speaks ("en").
 language = "system"
+
+[updates]
+# Update the app by itself from Lenstica's releases on GitHub. Like the
+# packages it guards, a new version is installed only once it has been out
+# for min_days; Settings → General can install a newer one sooner. Only the
+# app installed from a release updates itself, not `cargo install`.
+automatic = true
 
 [apps]
 # What opens a finding's file or the settings file, shows one in a file
@@ -955,5 +979,253 @@ mod tests {
         assert!(cfg.validate().is_err());
         let cfg: Config = toml::from_str("[managers]\ndisabled = [\"nmp\"]").unwrap();
         assert!(cfg.validate().is_err());
+    }
+
+    /// The settings as a TOML table, the way they are written to a file.
+    fn as_table(cfg: &Config) -> toml::Table {
+        toml::Table::try_from(cfg).expect("settings serialize to a table")
+    }
+
+    /// The template documents every setting, each at its default, and
+    /// nothing else: a misspelt key in it would be silently ignored, and a
+    /// setting missing from it would never be added to users' files.
+    #[test]
+    fn the_template_is_exactly_the_defaults() {
+        let template: toml::Table = toml::from_str(&TEMPLATE.replace("__ROOTS__", "")).unwrap();
+        let mut defaults = as_table(&Config::default());
+        // `[[external]]` is only an example in comments: there is none by default.
+        assert_eq!(
+            defaults.remove("external"),
+            Some(toml::Value::Array(Vec::new()))
+        );
+        for (key, value) in &template {
+            let Some(default) = defaults.get(key) else {
+                panic!("the template's `{key}` is not a setting");
+            };
+            if let (Some(t), Some(d)) = (value.as_table(), default.as_table()) {
+                for sub in t.keys() {
+                    assert!(
+                        d.contains_key(sub),
+                        "the template's `{key}.{sub}` is not a setting"
+                    );
+                }
+                for sub in d.keys() {
+                    assert!(
+                        t.contains_key(sub),
+                        "`{key}.{sub}` is missing from the template"
+                    );
+                }
+            }
+            assert_eq!(value, default, "the template's `{key}` is not the default");
+        }
+        for key in defaults.keys() {
+            assert!(
+                template.contains_key(key),
+                "`{key}` is missing from the template"
+            );
+        }
+    }
+
+    mod properties {
+        use super::*;
+        use proptest::prelude::*;
+
+        fn severity() -> impl Strategy<Value = String> {
+            prop::sample::select(vec![
+                "info", "low", "medium", "high", "critical", "Moderate", "bogus",
+            ])
+            .prop_map(str::to_string)
+        }
+
+        fn lens_table() -> impl Strategy<Value = toml::Table> {
+            (
+                any::<bool>(),
+                prop::option::of(1i64..10_000),
+                prop::collection::vec(any::<String>(), 0..3),
+            )
+                .prop_map(|(enabled, interval, ignore)| {
+                    let mut t = toml::Table::new();
+                    t.insert("enabled".into(), enabled.into());
+                    if let Some(m) = interval {
+                        t.insert("interval_minutes".into(), m.into());
+                    }
+                    t.insert("ignore".into(), ignore.into());
+                    t
+                })
+        }
+
+        fn external() -> impl Strategy<Value = External> {
+            (
+                "[a-z0-9_-]{1,12}",
+                prop::collection::vec(any::<String>(), 1..4),
+                prop::sample::select(vec![
+                    ExternalFormat::Lenstica,
+                    ExternalFormat::Gitleaks,
+                    ExternalFormat::OsvScanner,
+                    ExternalFormat::Trufflehog,
+                ]),
+                prop::sample::subsequence(lenstica_lens::Category::ALL.to_vec(), 0..3),
+                (
+                    any::<bool>(),
+                    prop::option::of(1u64..10_000),
+                    1u64..100_000,
+                    any::<bool>(),
+                ),
+            )
+                .prop_map(
+                    |(
+                        id,
+                        command,
+                        format,
+                        categories,
+                        (per_root, interval_minutes, timeout_seconds, enabled),
+                    )| External {
+                        title: (id.len() % 2 == 0).then(|| id.to_uppercase()),
+                        id,
+                        command,
+                        format,
+                        categories,
+                        per_root,
+                        interval_minutes,
+                        timeout_seconds,
+                        enabled,
+                    },
+                )
+        }
+
+        /// Settings as someone might have them: any values, starting from
+        /// the defaults so a new setting needs no change here.
+        fn settings() -> impl Strategy<Value = Config> {
+            (
+                (
+                    0u32..400,
+                    1u64..100_000,
+                    any::<bool>(),
+                    any::<bool>(),
+                    severity(),
+                    prop_oneof![Just(String::new()), severity()],
+                ),
+                (
+                    prop::sample::subsequence(crate::managers::ids(), 0..3),
+                    prop::collection::vec(any::<String>(), 0..3),
+                    prop::collection::vec(any::<String>(), 0..3),
+                    prop::collection::vec(any::<String>(), 0..3),
+                    any::<bool>(),
+                    0usize..20,
+                ),
+                (
+                    any::<bool>(),
+                    1u64..100_000,
+                    prop::collection::vec("[a-z@./-]{1,20}", 0..3),
+                    any::<String>(),
+                ),
+                (
+                    prop::sample::select(vec![
+                        Appearance::System,
+                        Appearance::Light,
+                        Appearance::Dark,
+                    ]),
+                    "[a-z]{2}(-[A-Z]{2})?|system",
+                    any::<String>(),
+                    any::<bool>(),
+                ),
+                prop::collection::btree_map("[a-z-]{1,16}", lens_table(), 0..3),
+                prop::collection::vec(external(), 0..3),
+            )
+                .prop_map(|(monitor, scan, audit, look, lenses, external)| {
+                    let mut cfg = Config::default();
+                    let (days, interval, auto_apply, notify, alert, notify_at) = monitor;
+                    cfg.min_days = days;
+                    cfg.monitor.interval_minutes = interval;
+                    cfg.monitor.auto_apply = auto_apply;
+                    cfg.monitor.notify = notify;
+                    cfg.monitor.alert_severity = alert;
+                    cfg.monitor.notify_severity = notify_at;
+                    let (disabled, extra_path, roots, exclude, worktrees, depth) = scan;
+                    cfg.managers.disabled = disabled.into_iter().map(str::to_string).collect();
+                    cfg.managers.extra_path = extra_path;
+                    cfg.scan.roots = roots;
+                    cfg.scan.exclude = exclude;
+                    cfg.scan.worktrees = worktrees;
+                    cfg.scan.max_depth = depth;
+                    let (enabled, audit_interval, ignore, registry) = audit;
+                    cfg.audit.enabled = enabled;
+                    cfg.audit.interval_minutes = audit_interval;
+                    cfg.audit.ignore = ignore.clone();
+                    cfg.audit.npm_registry = registry;
+                    cfg.software.ignore = ignore;
+                    let (appearance, language, editor, block) = look;
+                    cfg.window.appearance = appearance;
+                    cfg.window.language = language;
+                    cfg.apps.editor = editor;
+                    cfg.install_scripts.block = block;
+                    cfg.lenses = lenses;
+                    cfg.external = external;
+                    cfg
+                })
+        }
+
+        proptest! {
+            /// Written out and read back, settings are the same settings,
+            /// and just as valid or invalid.
+            #[test]
+            fn settings_round_trip_through_toml(cfg in settings()) {
+                let text = toml::to_string(&cfg).expect("settings serialize");
+                let back: Config = toml::from_str(&text).expect("what was written reads back");
+                prop_assert_eq!(as_table(&back), as_table(&cfg));
+                prop_assert_eq!(back.validate().is_ok(), cfg.validate().is_ok());
+            }
+
+            /// Settings added since a file was written are filled in from the
+            /// template, and the user's own values, whatever they are, are
+            /// never changed.
+            #[test]
+            fn adding_missing_settings_keeps_every_existing_value(
+                cfg in settings(),
+                drop_top in prop::collection::vec(any::<bool>(), 32),
+                drop_sub in prop::collection::vec(any::<bool>(), 256),
+            ) {
+                let mut partial = as_table(&cfg);
+                let mut flips = drop_sub.iter().cycle();
+                for (i, key) in partial.keys().cloned().collect::<Vec<_>>().into_iter().enumerate() {
+                    if drop_top[i % drop_top.len()] {
+                        partial.remove(&key);
+                    } else if let Some(t) = partial.get_mut(&key).and_then(toml::Value::as_table_mut) {
+                        t.retain(|_, _| !*flips.next().unwrap());
+                    }
+                }
+                let text = toml::to_string(&partial).unwrap();
+                let upgraded = add_missing_settings(&text).expect("a valid file upgrades");
+                let upgraded: toml::Table = match &upgraded {
+                    Some(new) => toml::from_str(new).expect("the upgraded file is valid TOML"),
+                    None => partial.clone(),
+                };
+                // What the file should hold: the user's values over the template's.
+                let mut want: toml::Table = toml::from_str(&render_template()).unwrap();
+                for (key, value) in &partial {
+                    match (want.get_mut(key).and_then(toml::Value::as_table_mut), value.as_table()) {
+                        (Some(template), Some(mine)) => {
+                            for (sub, v) in mine {
+                                template.insert(sub.clone(), v.clone());
+                            }
+                        }
+                        _ => {
+                            want.insert(key.clone(), value.clone());
+                        }
+                    }
+                }
+                prop_assert_eq!(&upgraded, &want);
+                // And once upgraded, there is nothing left to add.
+                let again = add_missing_settings(&toml::to_string(&upgraded).unwrap()).unwrap();
+                prop_assert_eq!(again, None);
+            }
+
+            /// `min_days` is valid exactly from 1 to 365.
+            #[test]
+            fn min_days_must_be_1_to_365(days in any::<u32>()) {
+                let cfg = Config { min_days: days, ..Config::default() };
+                prop_assert_eq!(cfg.validate().is_ok(), (1..=MAX_DAYS).contains(&days));
+            }
+        }
     }
 }

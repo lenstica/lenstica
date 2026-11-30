@@ -51,9 +51,14 @@ often a one-click fix.
 
 ## Installation
 
-> [!NOTE]
-> Lenstica 0.1 has no prebuilt releases yet. Build it from source with
-> [Rust](https://rustup.rs) 1.90 or newer.
+Download the app for macOS, Windows or Linux from
+[lenstica.com](https://lenstica.com/#download) or the
+[releases](https://github.com/olekslitus/lenstica/releases), and open it.
+It updates itself, installing each new release once it has been out for
+your cooldown, as it asks of your packages. For Linux servers and CI there is
+also the CLI alone, `lenstica-cli_<version>_linux_<arch>.tar.gz`.
+
+To build it from source instead, with [Rust](https://rustup.rs) 1.90 or newer:
 
 ```sh
 git clone https://github.com/olekslitus/lenstica.git && cd lenstica
@@ -64,7 +69,8 @@ cargo install --path .
   libwebkit2gtk-4.1-dev`, or build the CLI without the menu bar app:
   `cargo install --path . --no-default-features --features secrets`.
 - **Native packages** (`.app`/`.dmg`, `.msi`, `.deb`/`.rpm`/`.AppImage`): run
-  `cargo install tauri-cli --version "^2" --locked && CI=true cargo tauri build`.
+  `bun install && bun run tauri build`.
+- A copy built from source doesn't update itself.
 
 ## Quick start
 
@@ -132,6 +138,8 @@ things up:
   versions to OSV.dev
 - Only if you turn on the `aikido-malware` lens: a download of Aikido's
   malware lists, whole
+- To update the app: a request for the list of Lenstica's releases to
+  GitHub, every six hours (none with `[updates] automatic = false`)
 
 It never sends:
 
@@ -151,35 +159,21 @@ It never sends:
 - [Writing lenses](docs/writing-lenses.md): how to add your own
 - [Translating](docs/translating.md): how to add a language
 - [Related tools](docs/related-tools.md): other tools in the same space, and which ones Lenstica uses
-- [SPEC.md](SPEC.md): architecture and roadmap
+- [Releasing](docs/releasing.md): how releases and updates work
+- [Changelog](CHANGELOG.md) and [roadmap](ROADMAP.md)
+- [SPEC.md](SPEC.md): architecture and designs
 
 ## Contributing
 
-Issues and pull requests are welcome. Please open an issue before a large
-change.
+Issues and pull requests are welcome; please open an issue before a large
+change. [CONTRIBUTING.md](CONTRIBUTING.md) covers building, the tests, the
+commit convention release notes are written from, and the checks.
 
 ```sh
 cargo test --workspace
-cargo clippy --all-targets --workspace
-cargo build && HOME=$(mktemp -d) target/debug/lenstica apply   # try changes without touching your real configs
+cargo clippy --workspace --all-targets -- -D warnings
+bun install && bun test scripts
 ```
-
-The window is a Svelte app in `ui/`. Its build output in `assets/ui/` is
-committed, so building Lenstica needs no Node; after changing `ui/`, rebuild
-it and commit both:
-
-```sh
-cd ui && bun install && bun run check && bun run build
-```
-
-Build pages from the components in `ui/src/lib/components/` (every button
-and field is one height, `h-control`), and put any text the app shows in
-`i18n/en.json` rather than in the code, so it can be translated: `t("key")`
-in the window, `t!("key")` in Rust.
-
-- Never print, log or store a secret value, even in tests.
-- Pin new dependencies to a release at least 7 days old.
-- Keep the README, `docs/` and `SPEC.md` up to date.
 
 ## Security
 

@@ -343,4 +343,74 @@ mod tests {
             }
         }
     }
+
+    mod parts_properties {
+        use super::super::{END, RED, parts};
+        use proptest::prelude::*;
+
+        /// Menu titles: any text, with tabs and colour marks mixed in
+        /// anywhere, balanced or not.
+        fn title() -> impl Strategy<Value = String> {
+            prop::collection::vec(
+                prop_oneof![
+                    4 => any::<char>().prop_map(String::from),
+                    1 => Just("\t".to_string()),
+                    1 => Just(RED.to_string()),
+                    1 => Just(END.to_string()),
+                    1 => Just("\u{25CF}".to_string()),
+                    1 => Just("\u{1F600}".to_string()),
+                ],
+                0..24,
+            )
+            .prop_map(|parts| parts.concat())
+        }
+
+        proptest! {
+            /// AppKit raises on a range past the end of the string, so every
+            /// range must fit the plain text, counted in UTF-16.
+            #[test]
+            fn ranges_stay_inside_the_text(text in title()) {
+                let (plain, (from, len), red) = parts(&text);
+                let total = plain.encode_utf16().count();
+                prop_assert!(from + len == total, "{text:?}");
+                let mut end_of_last = 0;
+                for &(at, n) in &red {
+                    prop_assert!(at + n <= total, "{text:?}: {red:?}");
+                    // In order and not overlapping.
+                    prop_assert!(at >= end_of_last, "{text:?}: {red:?}");
+                    end_of_last = at + n;
+                }
+            }
+
+            /// The marks are removed and nothing else is.
+            #[test]
+            fn only_the_marks_are_removed(text in title()) {
+                let (plain, ..) = parts(&text);
+                let expected: String = text.chars().filter(|&c| c != RED && c != END).collect();
+                prop_assert_eq!(plain, expected);
+            }
+
+            /// The secondary part starts right after the first tab, or is
+            /// empty at the end when there is none.
+            #[test]
+            fn the_count_starts_after_the_first_tab(text in title()) {
+                let (plain, (from, _), _) = parts(&text);
+                let want = match plain.find('\t') {
+                    Some(i) => plain[..i].encode_utf16().count() + 1,
+                    None => plain.encode_utf16().count(),
+                };
+                prop_assert_eq!(from, want);
+            }
+
+            /// A marked part covers exactly the text between its marks.
+            #[test]
+            fn a_red_part_covers_its_text(before in "[a-z\t ]{0,8}", red in "[0-9\u{25CF}\u{1F600} ]{0,6}", after in "[a-z ]{0,8}") {
+                let (plain, _, ranges) = parts(&format!("{before}{RED}{red}{END}{after}"));
+                let utf16: Vec<u16> = plain.encode_utf16().collect();
+                prop_assert_eq!(ranges.len(), 1);
+                let (at, n) = ranges[0];
+                prop_assert_eq!(String::from_utf16(&utf16[at..at + n]).unwrap(), red);
+            }
+        }
+    }
 }

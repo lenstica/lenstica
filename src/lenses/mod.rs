@@ -115,6 +115,7 @@ pub fn registry(cfg: &Config) -> Vec<Registered> {
 }
 
 /// The lenses registered with a category, on or off, in display order.
+#[cfg_attr(not(feature = "tray"), allow(dead_code))] // only the app uses it
 pub fn in_category(all: &[Registered], category: lenstica_lens::Category) -> Vec<&Registered> {
     all.iter()
         .filter(|r| r.lens.categories().contains(&category))
@@ -401,5 +402,63 @@ mod tests {
             (f.category, f.topic.as_str()),
             (lenstica_lens::Category::Packages, "")
         );
+    }
+
+    /// The README's table of lenses and the registry agree, so a new lens is
+    /// documented and a documented one exists.
+    #[test]
+    fn the_readme_lists_every_lens() {
+        let readme = include_str!("../../README.md");
+        let table = readme.split("## Lenses").nth(1).expect("a Lenses section");
+        let documented: BTreeSet<&str> = table
+            .lines()
+            .skip_while(|l| !l.starts_with('|'))
+            .take_while(|l| l.starts_with('|'))
+            .filter_map(|l| l.split('|').nth(2)?.split('`').nth(1))
+            .collect();
+        let cfg = Config::default();
+        let registered: BTreeSet<String> =
+            registry(&cfg).iter().map(|r| r.id().to_string()).collect();
+        let mut expected: BTreeSet<String> = documented.iter().map(|s| s.to_string()).collect();
+        if !cfg!(feature = "secrets") {
+            expected.remove("secrets");
+        }
+        assert_eq!(registered, expected);
+        // Lenses marked * rely on a third party, exactly as the registry says.
+        for r in registry(&cfg) {
+            let starred = table.contains(&format!("`{}`\\*", r.id()));
+            assert_eq!(starred, r.lens.third_party().is_some(), "{}", r.id());
+        }
+    }
+
+    mod properties {
+        use super::*;
+        use proptest::prelude::*;
+
+        proptest! {
+            /// Severities in settings and MCP arguments read in any case,
+            /// with spaces around; nothing else is a severity.
+            #[test]
+            fn severities_read_in_any_case(
+                which in 0usize..5,
+                upper in prop::collection::vec(any::<bool>(), 8),
+                pad in "[ \t]{0,2}",
+            ) {
+                let sev = [Severity::Info, Severity::Low, Severity::Medium, Severity::High, Severity::Critical][which];
+                let written: String = sev
+                    .label()
+                    .chars()
+                    .zip(upper.iter().cycle())
+                    .map(|(c, &u)| if u { c.to_ascii_uppercase() } else { c })
+                    .collect();
+                prop_assert_eq!(parse_severity(&format!("{pad}{written}{pad}")), Some(sev));
+            }
+
+            #[test]
+            fn other_words_are_not_severities(word in "[a-z]{0,10}") {
+                let known = ["info", "low", "medium", "moderate", "high", "critical"];
+                prop_assert_eq!(parse_severity(&word).is_some(), known.contains(&word.as_str()));
+            }
+        }
     }
 }

@@ -63,6 +63,9 @@ ignore = []                # "name" or "name@version"
 appearance = "system"      # "light" or "dark" overrides the system setting
 language = "system"        # or a language code the window speaks: "en"
 
+[updates]
+automatic = true           # install new releases once they are min_days old; false: look only when asked
+
 [prompts]                  # templates for prompts handed to AI agents; empty: Lenstica's own
 finding = ""               # see docs/ai-agents.md#prompt-templates
 findings = ""

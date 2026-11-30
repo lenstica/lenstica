@@ -208,7 +208,14 @@ pub fn toml_get(src: &str, keys: &[&str]) -> Result<Option<String>> {
 pub fn toml_set(src: &str, keys: &[&str], value: Value) -> Result<String> {
     let (last, tables) = keys.split_last().expect("at least one key");
     let mut doc: DocumentMut = src.parse().context("invalid TOML")?;
-    toml_table_at(doc.as_item_mut(), tables)?.insert(last, Item::Value(value));
+    let table = toml_table_at(doc.as_item_mut(), tables)?;
+    match table.get_mut(last) {
+        // Replacing only the value keeps the key, and the comment lines above it.
+        Some(existing) => *existing = Item::Value(value),
+        None => {
+            table.insert(last, Item::Value(value));
+        }
+    }
     Ok(doc.to_string())
 }
 
@@ -401,6 +408,17 @@ mod tests {
             Some("7 days")
         );
         assert!(toml_set("install = 3\n", &["install", "x"], Value::from(1)).is_err());
+        // Found by `toml_set_is_idempotent_and_reads_back`: the comment lines
+        // above a replaced setting are the user's and stay.
+        assert_eq!(
+            toml_set(
+                "# top\n\n[a]\n# note\nx = 1 # old\ny = 2\n",
+                &["a", "x"],
+                Value::from(5)
+            )
+            .unwrap(),
+            "# top\n\n[a]\n# note\nx = 5\ny = 2\n"
+        );
     }
 
     #[test]
@@ -441,5 +459,198 @@ mod tests {
             Some("P2D")
         );
         assert_eq!(ini_get(pip, Some("global"), "uploaded-prior-to"), None);
+    }
+
+    mod properties {
+        use super::*;
+        use proptest::prelude::*;
+
+        /// Lines of a `.yarnrc.yml` or `pnpm-workspace.yaml`: settings, lists,
+        /// nested maps, comments, blank lines, Windows line endings.
+        fn yaml(key: &'static str) -> impl Strategy<Value = String> {
+            let line = prop_oneof![
+                "[a-zA-Z]{1,12}: [a-z0-9\"']{0,10}( # [a-z ]{0,10})?",
+                "  - [a-z]{1,8}",
+                "  [a-zA-Z]{1,8}: [0-9]{1,4}",
+                "# [a-z ]{0,20}",
+                Just(String::new()),
+                "[0-9]{1,6}( # [a-z ]{0,10})?".prop_map(move |v| format!("{key}: {v}")),
+                "[0-9]{1,6}".prop_map(move |v| format!("\"{key}\": {v}")),
+                Just(format!("{key}:")),
+                Just(format!("  {key}: 5")),
+            ];
+            (
+                prop::collection::vec(line, 0..10),
+                any::<bool>(),
+                any::<bool>(),
+            )
+                .prop_map(|(lines, crlf, last)| {
+                    let newline = if crlf { "\r\n" } else { "\n" };
+                    let mut text = lines.join(newline);
+                    if last {
+                        text.push_str(newline);
+                    }
+                    text
+                })
+        }
+
+        proptest! {
+            /// Setting a value twice is setting it once, and it reads back.
+            #[test]
+            fn yaml_set_is_idempotent_and_reads_back(src in yaml("npmMinimalAgeGate"), value in "[0-9]{1,7}") {
+                let key = "npmMinimalAgeGate";
+                let once = yaml_set_top(&src, key, &value);
+                prop_assert_eq!(yaml_set_top(&once, key, &value), once.clone());
+                prop_assert_eq!(yaml_get_top(&once, key), Some(value));
+                // One top-level line holds it, and the line endings stay.
+                prop_assert_eq!(once.lines().filter(|l| yaml_key_value(l, key).is_some()).count(), 1);
+                prop_assert_eq!(once.contains("\r\n"), src.contains("\r\n"));
+                // Every other top-level setting is kept.
+                for line in src.lines() {
+                    if !line.starts_with([' ', '\t']) && yaml_key_value(line, key).is_none() && !line.trim().is_empty() {
+                        prop_assert!(once.lines().any(|l| l == line), "lost {:?}", line);
+                    }
+                }
+            }
+
+            /// The same for TOML files, and every other value survives.
+            #[test]
+            fn toml_set_is_idempotent_and_reads_back(
+                other in prop::collection::btree_map("[a-z]{1,8}", "[a-z0-9]{0,8}", 0..4),
+                section in prop::option::of("[a-z]{1,8}"),
+                existing in prop::option::of(0i64..1_000_000),
+                value in 0i64..100_000_000,
+            ) {
+                let mut src = String::from("# kept\n");
+                for (k, v) in &other {
+                    src.push_str(&format!("{k} = \"{v}\"\n"));
+                }
+                let keys: Vec<&str> = match &section {
+                    Some(s) => vec![s.as_str(), "minimumReleaseAge"],
+                    None => vec!["minimumReleaseAge"],
+                };
+                if let Some(old) = existing {
+                    let table = keys[..keys.len() - 1].join(".");
+                    if !table.is_empty() {
+                        src.push_str(&format!("[{table}]\n"));
+                    }
+                    src.push_str(&format!("minimumReleaseAge = {old} # old\n"));
+                }
+                let Ok(once) = toml_set(&src, &keys, Value::from(value)) else {
+                    // Only when the section's name is taken by a value.
+                    prop_assert!(section.as_ref().is_some_and(|s| other.contains_key(s)));
+                    return Ok(());
+                };
+                prop_assert_eq!(toml_set(&once, &keys, Value::from(value)).unwrap(), once.clone());
+                prop_assert_eq!(toml_get(&once, &keys).unwrap(), Some(value.to_string()));
+                // The comment stays where it was; in a file with nothing else,
+                // toml_edit keeps it as the file's trailing text.
+                if other.is_empty() && existing.is_none() {
+                    prop_assert!(once.contains("# kept\n"));
+                } else {
+                    prop_assert!(once.starts_with("# kept\n"));
+                }
+                for (k, v) in &other {
+                    prop_assert_eq!(toml_get(&once, &[k.as_str()]).unwrap(), Some(v.clone()));
+                }
+            }
+
+            /// The last assignment of a key wins, in its own section only.
+            #[test]
+            fn ini_reads_the_last_value_in_its_section(
+                values in prop::collection::vec(("[a-z]{1,3}", "[A-Za-z0-9]{1,8}", any::<bool>()), 1..12),
+            ) {
+                let mut src = String::new();
+                let mut want: std::collections::BTreeMap<(bool, String), String> = Default::default();
+                let mut in_install = false;
+                for (key, value, install) in &values {
+                    if *install != in_install {
+                        src.push_str(if *install { "[install]\n" } else { "[other]\n" });
+                        in_install = *install;
+                    }
+                    src.push_str(&format!("{key} = {value}\n"));
+                    want.insert((*install, key.clone()), value.clone());
+                }
+                for ((install, key), value) in &want {
+                    if *install {
+                        prop_assert_eq!(ini_get(&src, Some("install"), key), Some(value.clone()));
+                    }
+                }
+                // Keys before any section are top-level; here there are none
+                // unless the first value came first.
+                let top: Vec<&(String, String, bool)> = values.iter().take_while(|(_, _, i)| !*i).collect();
+                for (key, ..) in &values {
+                    let last_top = top.iter().rev().find(|(k, ..)| k == key).map(|(_, v, _)| v.clone());
+                    prop_assert_eq!(ini_get(&src, None, key), last_top);
+                }
+            }
+
+            /// Plain JSON is valid JSON with comments: reading it changes nothing,
+            /// whatever its strings hold (`//`, `/*`, `,}` and escaped quotes).
+            #[test]
+            fn plain_json_passes_through_jsonc(value in json_value()) {
+                for text in [serde_json::to_string(&value).unwrap(), serde_json::to_string_pretty(&value).unwrap()] {
+                    let read: serde_json::Value = serde_json::from_str(&jsonc_to_json(&text)).unwrap();
+                    prop_assert_eq!(&read, &value);
+                }
+            }
+
+            /// Comments and trailing commas around values are dropped.
+            #[test]
+            fn comments_and_trailing_commas_are_dropped(
+                entries in prop::collection::btree_map("[a-z]{1,6}", "[a-z/*, ]{0,8}", 1..5),
+                comment in "[a-z ]{0,10}",
+            ) {
+                let mut text = String::from("{\n");
+                for (k, v) in &entries {
+                    text.push_str(&format!("  // {comment}\n  \"{k}\": \"{v}\", /* {comment} */\n"));
+                }
+                text.push('}');
+                let read: serde_json::Value = serde_json::from_str(&jsonc_to_json(&text)).unwrap();
+                let want: serde_json::Map<String, serde_json::Value> =
+                    entries.into_iter().map(|(k, v)| (k, v.into())).collect();
+                prop_assert_eq!(read, serde_json::Value::Object(want));
+            }
+
+            /// Lenstica's own writes keep a backup of the original exactly once.
+            #[test]
+            fn the_first_write_backs_up_the_original(original in any::<String>(), edits in prop::collection::vec(any::<String>(), 1..4)) {
+                let dir = std::env::temp_dir().join(format!("lenstica-files-prop-{}", unique_suffix()));
+                let path = dir.join("config.toml");
+                fs::create_dir_all(&dir).unwrap();
+                fs::write(&path, &original).unwrap();
+                for edit in &edits {
+                    write_atomic(&path, edit).unwrap();
+                }
+                let backup = fs::read_to_string(backup_path(&path)).unwrap();
+                let now = fs::read_to_string(&path).unwrap();
+                let leftovers = fs::read_dir(&dir).unwrap().count();
+                fs::remove_dir_all(&dir).unwrap();
+                prop_assert_eq!(backup, original);
+                prop_assert_eq!(&now, edits.last().unwrap());
+                // No temp file is left behind.
+                prop_assert_eq!(leftovers, 2);
+            }
+        }
+
+        fn json_value() -> impl Strategy<Value = serde_json::Value> {
+            let text = prop_oneof![
+                any::<String>(),
+                r#"[a-z/*,"\\}\] ]{0,12}"#.prop_map(String::from),
+            ];
+            let leaf = prop_oneof![
+                Just(serde_json::Value::Null),
+                any::<bool>().prop_map(serde_json::Value::from),
+                any::<i64>().prop_map(serde_json::Value::from),
+                text.prop_map(serde_json::Value::from),
+            ];
+            leaf.prop_recursive(3, 24, 4, |inner| {
+                prop_oneof![
+                    prop::collection::vec(inner.clone(), 0..4).prop_map(serde_json::Value::from),
+                    prop::collection::btree_map(r#"[a-z/*,"]{0,6}"#, inner, 0..4)
+                        .prop_map(|m| serde_json::Value::Object(m.into_iter().collect())),
+                ]
+            })
+        }
     }
 }

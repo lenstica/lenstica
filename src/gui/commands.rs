@@ -225,6 +225,20 @@ fn handle(app: &AppHandle, msg: &Value) -> Result<()> {
             crate::apps::open(role, &path)?;
         }
         "openUrl" => system::open_url(str_field(msg, "url")?)?,
+        // Check for Updates, or Install Now (`now`): a newer release however new.
+        "checkUpdates" => {
+            let look = if msg.get("now").and_then(Value::as_bool) == Some(true) {
+                super::updates::Look::Now
+            } else {
+                super::updates::Look::Regular
+            };
+            let app = app.clone();
+            std::thread::spawn(move || super::updates::check(&app, look));
+        }
+        "restartToUpdate" => {
+            let app = app.clone();
+            std::thread::spawn(move || super::updates::restart(&app));
+        }
         // The System Settings pane where a permission is changed (Full Disk Access, Camera…).
         "openPermissionSettings" => {
             let key = str_field(msg, "key")?;
@@ -281,6 +295,16 @@ fn handle(app: &AppHandle, msg: &Value) -> Result<()> {
             )?;
             super::toast(app, t!("toast.saved", setting = path.join(".")), true);
             super::refresh(app);
+            if keys == ["updates", "automatic"] {
+                if msg.get("value").and_then(Value::as_bool) == Some(true) {
+                    let app = app.clone();
+                    std::thread::spawn(move || {
+                        super::updates::check(&app, super::updates::Look::Regular)
+                    });
+                } else {
+                    super::updates::forget(app);
+                }
+            }
         }
         "toggleLens" => {
             let on = msg

@@ -12,6 +12,12 @@
       "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; script-src 'self'"
     }
   },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDg2MjcwMkUzMDFDQjEzMzcKUldRM0U4c0I0d0luaHFjWURFSW54L1Nva3M5cG1IM1R3R01UUWl3eHpnZ1FtRWtOb0lCTWdORlYK",
+      "requireSignedVersion": true
+    }
+  },
   "bundle": {
     "active": true,
     "targets": "all",

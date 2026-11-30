@@ -1,69 +1,244 @@
-# Native packages for every platform, built on that platform: Tauri cannot
-# cross-bundle (macOS signing tools, the Windows resource compiler and the
-# Linux system libraries are each only available natively).
-#
-# Push a tag like v0.2.0, or run it by hand for an existing tag; the bundles
-# land on a draft release. Actions are pinned to commits and the Tauri CLI to
-# a version at least 7 days old (SPEC principle 6).
+# Releases Lenstica when its release pull request is merged (release-pr.yml): tags the version,
+# builds the apps natively on macOS, Windows and Linux (Tauri can't cross-bundle) and the Linux CLI,
+# attaches them and the apps' signed update packages to a GitHub release with the version's notes
+# from CHANGELOG.md, adds the update manifest the apps check, publishes it, and deploys the website
+# again for its downloads. docs/releasing.md has the whole process.
 name: Release
 
 on:
   push:
-    tags: ["v*"]
-  workflow_dispatch:
-    inputs:
-      tag:
-        description: Existing tag to build, such as v0.2.0
-        required: true
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
 
 jobs:
-  bundle:
-    permissions:
-      contents: write
+  tag:
+    if: "${{ startsWith(github.event.head_commit.message, 'chore(release): v') }}"
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - id: version
+        run: echo "version=$(bun scripts/release.ts version)" >> "$GITHUB_OUTPUT"
+      - name: Tag it, and draft its release with its notes
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          # Whether the Mac app will be signed with a Developer ID, and notarized, as the build does
+          # when the secrets are there (docs/releasing.md#the-mac-apps-signature).
+          SIGNED: ${{ secrets.APPLE_CERTIFICATE != '' }}
+          NOTARIZED: ${{ secrets.APPLE_CERTIFICATE != '' && secrets.APPLE_API_ISSUER != '' && secrets.APPLE_API_KEY != '' && secrets.APPLE_API_PRIVATE_KEY != '' }}
+        run: |
+          notes="$RUNNER_TEMP/notes.md"
+          {
+            if [ "$NOTARIZED" = true ]; then
+              echo "The Mac app is signed with a Developer ID and notarized by Apple, so it opens like any other app."
+            elif [ "$SIGNED" = true ]; then
+              echo "The Mac app is signed with a Developer ID but not yet notarized by Apple: if macOS says it can't verify Lenstica is free of malware, open it once from System Settings → Privacy & Security → Open Anyway."
+            else
+              echo "The Mac app isn't signed with a Developer ID yet: macOS asks before opening it the first time. Open it from System Settings → Privacy & Security → Open Anyway."
+            fi
+            echo "The Windows app isn't signed yet: if SmartScreen stops it, choose More info → Run anyway."
+            echo
+            echo "Installed from here, the app updates itself to later releases, each once it has been out for your cooldown (7 days unless you changed it)."
+            echo
+            bun scripts/release.ts notes "$VERSION"
+          } > "$notes"
+          git tag "v$VERSION"
+          git push origin "v$VERSION"
+          gh release create "v$VERSION" --draft --verify-tag --title "Lenstica $VERSION" --notes-file "$notes"
+
+  app:
+    name: app (${{ matrix.os }})
+    needs: tag
     strategy:
       fail-fast: false
       matrix:
         include:
-          - platform: macos-latest
-            target: aarch64-apple-darwin
-          - platform: macos-latest
-            target: x86_64-apple-darwin
-          - platform: windows-latest
-            target: x86_64-pc-windows-msvc
-          - platform: ubuntu-22.04
-            target: x86_64-unknown-linux-gnu
-    runs-on: ${{ matrix.platform }}
+          # One app for Apple silicon and Intel Macs.
+          - os: macos-latest
+            args: --target universal-apple-darwin
+            targets: aarch64-apple-darwin x86_64-apple-darwin
+          - os: windows-latest
+            args: ""
+            targets: ""
+          # The oldest Ubuntu the AppImage and packages should still run on.
+          - os: ubuntu-22.04
+            args: ""
+            targets: ""
+    runs-on: ${{ matrix.os }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.tag.outputs.version }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.tag || github.ref }}
-
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+          ref: v${{ needs.tag.outputs.version }}
+          persist-credentials: false
+      - name: Linux libraries Tauri builds against
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          targets: ${{ matrix.target }}
-
-      - name: Linux system libraries (tray, window)
-        if: startsWith(matrix.platform, 'ubuntu')
+          bun-version-file: package.json
+      - name: Rust
+        shell: bash
         run: |
-          sudo apt-get update
-          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
-
-      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-
-      - name: Tests
-        run: cargo test --workspace
-
-      - name: Tauri CLI
-        run: cargo install tauri-cli --version "=2.12.4" --locked
-
-      - uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # Skips the Finder window layout step of the .dmg, which needs a GUI session.
-          CI: "true"
+          rustup toolchain install stable --profile minimal && rustup default stable
+          for target in ${{ matrix.targets }}; do rustup target add "$target"; done
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          tauriScript: cargo tauri
-          args: --target ${{ matrix.target }}
-          tagName: ${{ inputs.tag || github.ref_name }}
-          releaseName: Lenstica ${{ inputs.tag || github.ref_name }}
-          releaseDraft: true
+          key: release
+      # The Tauri CLI, pinned in package.json and held to the 7-day cooldown like everything else.
+      - run: bun install --frozen-lockfile
+      # With a Developer ID certificate in the secrets the Mac app is signed with it, and notarized
+      # when there's an App Store Connect key too; without one it's signed ad hoc
+      # (docs/releasing.md#the-mac-apps-signature).
+      - name: The Mac app's certificate, and the key it's notarized with
+        if: runner.os == 'macOS'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
+        run: |
+          if [ -z "$APPLE_CERTIFICATE" ]; then
+            echo "::warning title=Signed ad hoc::The Mac app is signed ad hoc: APPLE_CERTIFICATE isn't in the repository's secrets."
+            echo 'MAC_CONFIG={"bundle":{"macOS":{"signingIdentity":"-"}}}' >> "$GITHUB_ENV"
+            exit 0
+          fi
+          echo "SIGN=true" >> "$GITHUB_ENV"
+          if [ -n "$APPLE_API_ISSUER" ] && [ -n "$APPLE_API_KEY" ] && [ -n "$APPLE_API_PRIVATE_KEY" ]; then
+            printf '%s\n' "$APPLE_API_PRIVATE_KEY" > "$RUNNER_TEMP/notarization-key.p8"
+            echo "NOTARIZE=true" >> "$GITHUB_ENV"
+          else
+            echo "::warning title=Not notarized::The Mac app is signed but not notarized: APPLE_API_ISSUER, APPLE_API_KEY and APPLE_API_PRIVATE_KEY aren't all in the repository's secrets."
+          fi
+      - name: Build
+        # With the packages the apps update themselves from, each signed (a .sig beside it).
+        shell: bash
+        run: |
+          # Tauri takes a variable that's there but empty as given, and would sign or notarize with nothing.
+          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_API_ISSUER APPLE_API_KEY APPLE_API_KEY_PATH; do
+            [ -n "${!name}" ] || unset "$name"
+          done
+          bun run tauri build ${{ matrix.args }} --config '{"bundle":{"createUpdaterArtifacts":true}}' ${MAC_CONFIG:+--config "$MAC_CONFIG"}
+        env:
+          # The key whose public half is in tauri.conf.json; the apps install only what it signed.
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # The Mac app's Developer ID certificate, which Tauri imports into a keychain of its own to
+          # sign the app (the hardened runtime, a secure timestamp) and then the .dmg; and the key it
+          # notarizes the app with, stapling the ticket before the .dmg and update package are made.
+          APPLE_CERTIFICATE: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE || '' }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
+          APPLE_SIGNING_IDENTITY: ${{ runner.os == 'macOS' && secrets.APPLE_SIGNING_IDENTITY || '' }}
+          APPLE_API_ISSUER: ${{ env.NOTARIZE && secrets.APPLE_API_ISSUER || '' }}
+          APPLE_API_KEY: ${{ env.NOTARIZE && secrets.APPLE_API_KEY || '' }}
+          APPLE_API_KEY_PATH: ${{ env.NOTARIZE && format('{0}/notarization-key.p8', runner.temp) || '' }}
+      # Tauri notarizes the app but not the .dmg it's in; with the .dmg's own ticket stapled to it,
+      # macOS doesn't have to ask Apple about it when it's opened.
+      - name: Notarize the .dmg
+        if: env.NOTARIZE == 'true'
+        env:
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+        run: |
+          for dmg in target/*/release/bundle/dmg/*.dmg; do
+            xcrun notarytool submit "$dmg" --key "$RUNNER_TEMP/notarization-key.p8" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER" --wait
+            xcrun stapler staple "$dmg"
+          done
+      - name: Signed with the Developer ID, and notarized if it could be
+        if: env.SIGN == 'true'
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+        run: bun scripts/release.ts check-mac-signature target "$APPLE_SIGNING_IDENTITY" ${NOTARIZE:+notarized}
+      - name: Name the downloads by the system they're for, lenstica_0.2.0_macos_universal.dmg
+        shell: bash
+        run: bun scripts/release.ts name-downloads "$VERSION" target
+      - name: Attach the installers and update packages to the release
+        shell: bash
+        run: |
+          find target -path '*/release/bundle/*' -type f \
+            \( -name '*.dmg' -o -name '*.msi' -o -name '*-setup.exe' -o -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.app.tar.gz' -o -name '*.sig' \) \
+            -print0 | xargs -0 gh release upload "v$VERSION" --clobber
+
+  # The CLI alone, for Linux servers and CI: `lenstica check` without the menu bar app or GTK.
+  cli:
+    name: cli (${{ matrix.arch }})
+    needs: tag
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            arch: x86_64
+          - os: ubuntu-22.04-arm
+            arch: aarch64
+    runs-on: ${{ matrix.os }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.tag.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: v${{ needs.tag.outputs.version }}
+          persist-credentials: false
+      - name: Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: cli
+      - name: Build
+        run: cargo build --release --locked --no-default-features --features secrets
+      - name: Package and attach it, with its checksum
+        run: |
+          name="lenstica-cli_${VERSION}_linux_${{ matrix.arch }}"
+          mkdir "$name"
+          cp target/release/lenstica LICENSE NOTICE README.md "$name/"
+          tar -czf "$name.tar.gz" "$name"
+          sha256sum "$name.tar.gz" > "$name.tar.gz.sha256"
+          "$name/lenstica" --version
+          gh release upload "v$VERSION" "$name.tar.gz" "$name.tar.gz.sha256" --clobber
+
+  publish:
+    needs: [tag, app, cli]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      # To deploy the website again (website.yml).
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.tag.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: v${{ needs.tag.outputs.version }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - name: Add the update manifest the apps check (latest.json)
+        run: |
+          gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --pattern '*.sig' --dir "$RUNNER_TEMP/signatures"
+          bun scripts/release.ts manifest "$VERSION" "$RUNNER_TEMP/signatures" > "$RUNNER_TEMP/latest.json"
+          gh release upload "v$VERSION" "$RUNNER_TEMP/latest.json" --repo "$GITHUB_REPOSITORY" --clobber
+      - name: Publish the release
+        run: gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+      # A release published with this workflow's token starts no workflow by itself; a dispatch does.
+      - name: Offer its downloads on the website
+        run: gh workflow run website.yml --repo "$GITHUB_REPOSITORY" --ref main

@@ -29,7 +29,7 @@ critical, orange triangle high, amber circle medium, blue `i` low, grey dot
 info) and a submenu: Fix It when Lenstica can, Open the file, **Copy Prompt
 for AI Agent**, and Show in Lenstica. The category ends with a prompt for all
 of them and Open in Lenstica. Below the categories: Open Lenstica (⌘O),
-Settings (⌘,) and Quit (⌘Q). The menu always covers every project; the
+Settings (⌘,), Restart to Update while an update is ready, and Quit (⌘Q). The menu always covers every project; the
 window's project picker does not change it.
 
 ## The window
@@ -159,6 +159,21 @@ no icon. `lenstica test-notification` (or Settings → Notifications → Send a
 test) shows one and says which way it went. Apple's newer notification API
 needs a Developer ID signature; ad-hoc builds use the older one, which macOS
 still supports.
+
+## Updates
+
+The app updates itself from Lenstica's releases on GitHub, holding itself to
+your cooldown: a new release is downloaded only once it has been out for
+`min_days` (7 days unless changed), and installed as Lenstica quits, or at
+once with **Restart to Update** in the menu or in Settings → General →
+Updates. That section shows the version and what is happening (up to date, a
+newer release and the day it installs itself, downloading, ready), with
+**Check for Updates**, and **Install Now** for a release still inside the
+cooldown.
+Turning off **Update automatically** (`[updates] automatic = false`) stops
+the regular checks. Only an app installed from a release updates itself; a
+copy built from source or installed with `cargo install` does not.
+[docs/releasing.md](releasing.md#updates) has the details.
 
 ## Start at login
 

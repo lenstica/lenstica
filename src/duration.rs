@@ -205,4 +205,132 @@ mod tests {
         assert_eq!(humanize(0), "none");
         assert_eq!(humanize(7 * DAY - HOUR), "6.9 days");
     }
+
+    mod properties {
+        use super::*;
+        use proptest::prelude::*;
+
+        /// The units a package manager can count a bare number in.
+        fn bare_unit() -> impl Strategy<Value = i64> {
+            prop_oneof![Just(1), Just(MINUTE), Just(DAY)]
+        }
+
+        /// Any moment from 1970 to 2200.
+        fn moment() -> impl Strategy<Value = DateTime<Utc>> {
+            (0i64..7_258_118_400).prop_map(|s| DateTime::from_timestamp(s, 0).unwrap())
+        }
+
+        /// What `humanize` may have cut off: its last digit's worth.
+        fn granularity(secs: i64) -> i64 {
+            match secs {
+                s if s % DAY == 0 => 1,
+                s if s >= DAY => DAY / 10,
+                s if s % HOUR == 0 => 1,
+                s if s >= HOUR => HOUR / 10,
+                _ => 1,
+            }
+        }
+
+        proptest! {
+            /// Whatever is in a config file, reading it never panics and
+            /// never yields a negative age.
+            #[test]
+            fn parse_age_never_panics_or_goes_negative(
+                raw in any::<String>(),
+                unit in bare_unit(),
+                now in moment(),
+            ) {
+                if let Some(secs) = parse_age(&raw, unit, now) {
+                    prop_assert!(secs >= 0, "{raw:?} -> {secs}");
+                }
+                let _ = is_timestamp(&raw);
+            }
+
+            /// Text shaped like a value (digits, units, ISO 8601 and dates)
+            /// is where the parsers do real work.
+            #[test]
+            fn value_shaped_text_never_panics(
+                raw in r#"["']?[PpTt]?[0-9.,]{0,24}[ dDhHmMsSwWyYTt:Z+-]{0,6}[0-9]{0,24}[a-z]{0,8}["']?"#,
+                unit in bare_unit(),
+                now in moment(),
+            ) {
+                if let Some(secs) = parse_age(&raw, unit, now) {
+                    prop_assert!(secs >= 0);
+                }
+            }
+
+            /// Every spelling of "n days" means the same.
+            #[test]
+            fn every_spelling_of_n_days_agrees(n in 0i64..100_000, unit in bare_unit()) {
+                let want = Some(n * DAY);
+                for raw in [
+                    format!("{n}d"),
+                    format!("{n} days"),
+                    format!("{n}days"),
+                    format!("P{n}D"),
+                    format!("p{n}d"),
+                    format!("PT{}H", n * 24),
+                    format!("\"{n} days\""),
+                    format!("'P{n}D'"),
+                    format!("  {n} d  "),
+                ] {
+                    prop_assert_eq!(parse_age(&raw, unit, now()), want, "{}", raw);
+                }
+                prop_assert_eq!(parse_age(&n.to_string(), DAY, now()), want);
+                prop_assert_eq!(parse_age(&(n * 24 * 60).to_string(), MINUTE, now()), want);
+                prop_assert_eq!(parse_age(&(n * DAY).to_string(), 1, now()), want);
+            }
+
+            /// `humanize` never overstates an age (a value just short of the
+            /// cooldown must not read as the cooldown), loses at most its last
+            /// digit, and its words read back.
+            #[test]
+            fn humanize_reads_back_without_rounding_up(secs in 1i64..(400 * DAY)) {
+                let text = humanize(secs);
+                let back = parse_age(&text, DAY, now());
+                prop_assert!(back.is_some(), "{text:?} does not read back");
+                let back = back.unwrap();
+                prop_assert!(back <= secs, "{secs} -> {text:?} -> {back}");
+                prop_assert!(secs - back < granularity(secs), "{secs} -> {text:?} -> {back}");
+            }
+
+            /// Whole days read back exactly.
+            #[test]
+            fn whole_days_round_trip(days in 1i64..100_000) {
+                prop_assert_eq!(parse_age(&humanize(days * DAY), MINUTE, now()), Some(days * DAY));
+            }
+
+            /// More of something is never a shorter age, whatever the unit.
+            #[test]
+            fn ages_grow_with_the_number(a in 0u32..1_000_000, b in 0u32..1_000_000, unit in bare_unit()) {
+                let (lo, hi) = (a.min(b), a.max(b));
+                prop_assert!(parse_age(&lo.to_string(), unit, now()) <= parse_age(&hi.to_string(), unit, now()));
+                for suffix in ["m", "h", "d", "w"] {
+                    let (short, long) = (format!("{lo}{suffix}"), format!("{hi}{suffix}"));
+                    prop_assert!(parse_age(&short, unit, now()) <= parse_age(&long, unit, now()));
+                }
+            }
+
+            /// An earlier cutoff date enforces a longer age, and a cutoff in
+            /// the future enforces none.
+            #[test]
+            fn earlier_cutoffs_enforce_longer_ages(a in moment(), b in moment(), now in moment()) {
+                let (early, late) = (a.min(b), a.max(b));
+                let age = |t: DateTime<Utc>| parse_age(&t.to_rfc3339(), DAY, now).unwrap();
+                prop_assert!(age(early) >= age(late));
+                prop_assert_eq!(age(late), (now - late).num_seconds().max(0));
+                let day = late.format("%Y-%m-%d").to_string();
+                prop_assert!(is_timestamp(&day));
+                prop_assert!(parse_age(&day, DAY, now).unwrap() >= age(late) - DAY);
+            }
+
+            /// Quoting a value, as YAML and TOML files do, changes nothing.
+            #[test]
+            fn quotes_do_not_change_a_value(raw in "[0-9]{1,6}( ?(d|h|m|days|hours|weeks))?|P[0-9]{1,4}D") {
+                for quoted in [format!("\"{raw}\""), format!("'{raw}'"), format!(" {raw} ")] {
+                    prop_assert_eq!(parse_age(&quoted, MINUTE, now()), parse_age(&raw, MINUTE, now()));
+                }
+            }
+        }
+    }
 }

@@ -6,9 +6,11 @@
 export const popover =
   "z-50 rounded-[20px] border border-rim bg-panel/95 shadow-card outline-none backdrop-blur-xl";
 
-/** One option in a floating list; highlighted by keyboard or pointer. */
+/** One option in a floating list; highlighted by keyboard or pointer. Options
+    next to each other keep a little space, so a highlighted one stays apart
+    from the selected one. */
 export const option =
-  "flex min-h-control cursor-default items-center gap-2 rounded-full px-3 text-base outline-none data-[highlighted]:bg-glass-strong data-[selected]:bg-glass-strong";
+  "flex min-h-control [&+&]:mt-1 cursor-default items-center gap-2 rounded-full px-3 text-base outline-none data-[highlighted]:bg-glass-strong data-[selected]:bg-glass-strong";
 
 /** The search field at the top of a floating list. */
 export const listSearch =

@@ -41,6 +41,8 @@ pub enum Click {
     OpenWindow,
     OpenSettings,
     OpenFile(PathBuf),
+    /// Install the update that is ready and start again.
+    RestartToUpdate,
     Quit,
 }
 
@@ -108,6 +110,11 @@ fn on_click(app: &AppHandle, event: MenuEvent) {
             Ok(())
         }
         Some(Click::OpenFile(path)) => crate::apps::open(crate::apps::Role::Editor, &path),
+        Some(Click::RestartToUpdate) => {
+            let app = app.clone();
+            std::thread::spawn(move || super::updates::restart(&app));
+            Ok(())
+        }
         Some(Click::Quit) => {
             app.exit(0);
             Ok(())
@@ -534,6 +541,14 @@ impl Builder<'_> {
             Click::OpenSettings,
         )?));
         items.push(Box::new(PredefinedMenuItem::separator(app)?));
+        if let super::updates::Status::Ready { version } = super::updates::status(app) {
+            items.push(Box::new(self.item(
+                "update".to_string(),
+                &t!("menu.restartToUpdate", version = version),
+                true,
+                Some(Click::RestartToUpdate),
+            )?));
+        }
         items.push(Box::new(self.shortcut(
             "quit",
             &t!("menu.quit"),

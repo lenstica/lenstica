@@ -1,0 +1,219 @@
+// Builds lenstica.com into dist-site/ (`bun scripts/site.ts [out]`; website.yml publishes it):
+//
+// - site/ as it is, with the home page's Download section filled in from the latest release on
+//   GitHub (its installers, by system), or left saying none is out yet;
+// - /changelog/ from CHANGELOG.md and /roadmap/ from ROADMAP.md, with the home page's header,
+//   footer and styles;
+// - and checks that every link within the site leads to a page, and an anchor to a heading on it.
+//
+// GH_TOKEN, if set, is sent with the request for the latest release (GitHub limits requests
+// without one). With no network the downloads are left out, with a warning.
+
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+import { escape, render } from "./markdown";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const API = "https://api.github.com/repos/olekslitus/lenstica/releases/latest";
+const SITE = "https://lenstica.com";
+
+export interface Asset {
+  name: string;
+  browser_download_url: string;
+}
+
+export interface GitHubRelease {
+  tag_name: string;
+  html_url: string;
+  published_at: string | null;
+  assets: Asset[];
+}
+
+const ICONS = {
+  macos:
+    '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.37 12.6c-.02-2.3 1.88-3.4 1.96-3.46-1.07-1.56-2.73-1.78-3.32-1.8-1.41-.14-2.76.83-3.48.83-.72 0-1.83-.81-3-.79-1.55.02-2.97.9-3.77 2.28-1.6 2.79-.41 6.92 1.16 9.18.76 1.11 1.67 2.35 2.87 2.31 1.15-.05 1.58-.74 2.97-.74s1.78.74 2.99.72c1.24-.02 2.02-1.13 2.78-2.24.87-1.28 1.23-2.52 1.25-2.59-.03-.01-2.4-.92-2.41-3.67Zm-2.29-6.76c.64-.77 1.07-1.85.95-2.92-.92.04-2.03.61-2.69 1.38-.59.68-1.11 1.77-.97 2.82 1.03.08 2.07-.52 2.71-1.28Z"/></svg>',
+  windows:
+    '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.1 10.4 4v7.1H3V5.1Zm0 13.8L10.4 20v-7H3v5.9ZM11.3 3.9 21 2.5v8.6h-9.7V3.9Zm0 16.2 9.7 1.4v-8.5h-9.7v7.1Z"/></svg>',
+  linux:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/><path d="m7 8 3 2-3 2"/><path d="M13 12h4"/></svg>',
+};
+
+/** The systems, their installers by how their names end, and what each is. */
+const SYSTEMS: { os: keyof typeof ICONS; name: string; about: string; files: [string, string][] }[] = [
+  { os: "macos", name: "macOS", about: "Apple silicon and Intel · macOS 11 or later", files: [["_macos_universal.dmg", "Download .dmg"]] },
+  { os: "windows", name: "Windows", about: "Windows 10 or later, x64", files: [["_windows_x64-setup.exe", "Installer (.exe)"], ["_windows_x64.msi", ".msi"]] },
+  { os: "linux", name: "Linux", about: "x86-64 · Ubuntu 22.04 or later, or alike", files: [["_linux_amd64.AppImage", "AppImage"], ["_linux_amd64.deb", ".deb"], ["_linux_x86_64.rpm", ".rpm"]] },
+];
+
+const plainDate = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+
+/** The Download section's content for `release`, or null when it has none of the installers. */
+export function downloadsHtml(release: GitHubRelease): string | null {
+  const version = release.tag_name.replace(/^v/, "");
+  const url = (end: string) => release.assets.find((a) => a.name.endsWith(end) && !a.name.endsWith(".sig"))?.browser_download_url;
+  const cards = SYSTEMS.map(({ os, name, about, files }) => {
+    const links = files
+      .map(([end, label], i) => {
+        const href = url(end);
+        return href ? `<a class="btn ${i ? "secondary" : "primary"}" href="${escape(href)}">${escape(label)}</a>` : "";
+      })
+      .filter(Boolean);
+    if (!links.length) return "";
+    return `<div class="dl" data-os="${os}"><div class="os">${ICONS[os]}${name}</div><p class="about">${escape(about)}</p><div class="files">${links.join("")}</div></div>`;
+  }).filter(Boolean);
+  if (!cards.length) return null;
+  const date = release.published_at ? `, released ${plainDate(release.published_at)}` : "";
+  return [
+    `<p class="lede">Lenstica ${escape(version)}${date}. <a href="/changelog/#${escape(version)}">What's new</a></p>`,
+    `<div class="downloads">${cards.join("")}</div>`,
+    `<p class="note">The app updates itself, once a new release has been out for your cooldown. Every file, with its signature, is on the <a href="${escape(release.html_url)}">release page</a>.</p>`,
+  ].join("\n      ");
+}
+
+/** The home page with its Download section filled in. */
+export function withDownloads(index: string, downloads: string | null): string {
+  if (!downloads) return index;
+  const marker = /<!-- downloads:[^>]*-->[\s\S]*?<!-- \/downloads -->/;
+  if (!marker.test(index)) throw new Error("site/index.html has no <!-- downloads: … --> … <!-- /downloads --> section");
+  return index.replace(marker, () => downloads);
+}
+
+const BLOB = "https://github.com/olekslitus/lenstica/blob/main/";
+
+/** Markdown with links to files in the repository (`docs/x.md`, `../SPEC.md#8`) made links to them on GitHub. */
+export function repositoryLinks(markdown: string): string {
+  return markdown.replace(/\]\((?!https?:|mailto:|\/|#)(?:\.\/)?([^)\s]+)\)/g, (_, path: string) => `](${BLOB}${path.replace(/^(\.\.\/)+/, "")})`);
+}
+
+/** A page written in Markdown, with the home page's head, header and footer around it. */
+export function page(index: string, { path, title, description, markdown }: { path: string; title: string; description: string; markdown: string }): string {
+  const part = (pattern: RegExp, what: string) => {
+    const found = pattern.exec(index)?.[0];
+    if (!found) throw new Error(`site/index.html has no ${what}`);
+    return found;
+  };
+  const header = part(/<header>[\s\S]*?<\/header>/, "<header>");
+  const footer = part(/<footer>[\s\S]*?<\/footer>/, "<footer>");
+  // Markdown pages' own first heading is the page's title; the rest follows. Links to files in
+  // the repository (`docs/releasing.md`) go to them on GitHub.
+  const body = render(repositoryLinks(markdown.replace(/^# .*\n/, "")));
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${escape(title)} · Lenstica</title>
+<meta name="description" content="${escape(description)}">
+<link rel="canonical" href="${SITE}${path}">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon-256.png">
+<meta name="color-scheme" content="light dark">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+${header}
+
+<main class="page">
+  <div class="wrap">
+    <h1>${escape(title)}</h1>
+    <div class="prose">
+${body}
+    </div>
+  </div>
+</main>
+
+${footer}
+</body>
+</html>
+`;
+}
+
+/** Every page in `dir` (`/`, `/changelog/`) and its HTML. */
+function pages(dir: string): Map<string, string> {
+  const found = new Map<string, string>();
+  const walk = (at: string) => {
+    for (const name of readdirSync(at)) {
+      const path = join(at, name);
+      if (statSync(path).isDirectory()) walk(path);
+      else if (name.endsWith(".html")) found.set(`/${relative(dir, path).replace(/\\/g, "/").replace(/index\.html$/, "")}`, readFileSync(path, "utf8"));
+    }
+  };
+  walk(dir);
+  return found;
+}
+
+/**
+ * Links within the site that lead nowhere: to a page or file that isn't there, or to an anchor
+ * no element on its page has. `files` are the other files' paths (`/style.css`).
+ */
+export function brokenLinks(pages: Map<string, string>, files: Set<string>): string[] {
+  const ids = (html: string) => new Set([...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]));
+  const broken: string[] = [];
+  for (const [from, html] of pages) {
+    for (const [, href] of html.matchAll(/\s(?:href|src)="([^"]+)"/g)) {
+      if (/^(https?:|mailto:|data:)/.test(href)) continue;
+      const [path, anchor] = href.split("#");
+      const target = path === "" ? from : path.startsWith("/") ? path : new URL(path, `https://x${from}`).pathname;
+      const html = pages.get(target) ?? pages.get(`${target}/`);
+      if (!html && !files.has(target)) broken.push(`${from}: ${href} (no ${target})`);
+      else if (anchor && html && !ids(html).has(decodeURIComponent(anchor))) broken.push(`${from}: ${href} (no #${anchor} there)`);
+    }
+  }
+  return broken;
+}
+
+async function latestRelease(): Promise<GitHubRelease | null> {
+  const headers: Record<string, string> = { Accept: "application/vnd.github+json", "User-Agent": "lenstica-site" };
+  if (process.env.GH_TOKEN) headers.Authorization = `Bearer ${process.env.GH_TOKEN}`;
+  try {
+    const response = await fetch(API, { headers });
+    if (response.status === 404) return null;
+    if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
+    return (await response.json()) as GitHubRelease;
+  } catch (e) {
+    // On GitHub Actions a failed lookup fails the build, rather than publish a page without downloads.
+    if (process.env.CI) throw e;
+    console.warn(`The latest release couldn't be read (${e}); the downloads are left out.`);
+    return null;
+  }
+}
+
+async function build(out: string) {
+  rmSync(out, { recursive: true, force: true });
+  cpSync(join(root, "site"), out, { recursive: true });
+  const index = readFileSync(join(out, "index.html"), "utf8");
+  const release = await latestRelease();
+  const downloads = release && downloadsHtml(release);
+  writeFileSync(join(out, "index.html"), withDownloads(index, downloads));
+  console.log(downloads ? `Downloads: Lenstica ${release!.tag_name}` : "Downloads: none yet; the page says so");
+
+  const markdownPages = [
+    { file: "CHANGELOG.md", path: "/changelog/", title: "Changelog", description: "What changed in each release of Lenstica." },
+    { file: "ROADMAP.md", path: "/roadmap/", title: "Roadmap", description: "What Lenstica is working on now, what comes next, and what's been done." },
+  ];
+  for (const { file, path, title, description } of markdownPages) {
+    const markdown = existsSync(join(root, file)) ? readFileSync(join(root, file), "utf8") : `# ${title}\n\nNothing here yet.\n`;
+    mkdirSync(join(out, path), { recursive: true });
+    writeFileSync(join(out, path, "index.html"), page(index, { path, title, description, markdown }));
+  }
+
+  const all = pages(out);
+  const files = new Set<string>();
+  const walk = (at: string) =>
+    readdirSync(at).forEach((name) => {
+      const path = join(at, name);
+      if (statSync(path).isDirectory()) walk(path);
+      else files.add(`/${relative(out, path).replace(/\\/g, "/")}`);
+    });
+  walk(out);
+  const broken = brokenLinks(all, files);
+  if (broken.length) {
+    console.error(`Links that lead nowhere:\n${broken.join("\n")}`);
+    process.exit(1);
+  }
+  console.log(`Built ${all.size} pages into ${relative(root, out) || out}`);
+}
+
+if (import.meta.main) await build(join(root, process.argv[2] ?? "dist-site"));

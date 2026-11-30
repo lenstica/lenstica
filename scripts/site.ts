@@ -88,7 +88,7 @@ export function repositoryLinks(markdown: string): string {
 }
 
 /** The picture shown when a page is shared, from assets/social/card.html (scripts/social-card.ts). */
-const CARD = { url: `${SITE}/social-card.png`, width: 1280, height: 640, alt: "Lenstica: security monitoring for your development machine" };
+const CARD = { url: `${SITE}/social-card.png`, width: 1280, height: 640, alt: "Lenstica: security for your dev machine" };
 
 /** What a page needs in its head to be found and shared: its address, and its card in Open Graph's
     terms (which X reads too). A page that shouldn't be found, such as the 404 page, says so. */

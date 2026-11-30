@@ -116,7 +116,8 @@ lenstica (one binary: CLI + menu bar app + MCP server)
 ├── src/migrate.rs            moving over from the pre-rename `cooldown` paths
 ├── i18n/                     the app's text, one JSON file per language (window, menu, notifications)
 ├── ui/                       the window: Svelte 5 + Vite + Tailwind CSS + Bits UI, design tokens in ui/src/app.css
-└── assets/ui/                the window as built by `bun run build` (committed; rendered by the system web view)
+├── assets/ui/                the window as built by `bun run build` (committed; rendered by the system web view)
+└── site/                     the website, lenstica.com: plain HTML, published by .github/workflows/pages.yml
 ```
 
 ### 4.2 How a lens runs
@@ -359,8 +360,10 @@ with the DCO ([D-9](#10-decisions)), `SECURITY.md` with a disclosure address
 at lenstica.com.
 
 #### F-2 Website
-📋 lenstica.com: what it is, install, the lens catalogue, docs generated from
-the README.
+🚧 A landing page (what it is, the main features, install) lives in `site/`
+and is published to lenstica.com on GitHub Pages by
+`.github/workflows/pages.yml`. Still to do: the lens catalogue, docs
+generated from the README.
 
 #### F-20 Signing and notarisation
 📋 Apple Developer ID and notarisation, so the app opens without Gatekeeper

@@ -8,7 +8,8 @@
     "test": "bun test scripts",
     "release": "bun scripts/release.ts",
     "site": "bun scripts/site.ts",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "dev-app": "bun scripts/dev-app.ts"
   },
   "devDependencies": {
     "@tauri-apps/cli": "2.12.6",

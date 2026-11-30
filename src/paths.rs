@@ -26,7 +26,7 @@ pub fn config_root() -> PathBuf {
 pub fn state_dir() -> PathBuf {
     env_dir("XDG_STATE_HOME")
         .unwrap_or_else(|| home().join(".local").join("state"))
-        .join("lenstica")
+        .join(crate::flavor::DIR)
 }
 
 pub fn appdata() -> PathBuf {

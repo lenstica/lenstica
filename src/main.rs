@@ -12,6 +12,7 @@ mod config;
 mod duration;
 mod exec;
 mod files;
+mod flavor;
 mod http;
 mod i18n;
 mod lenses;

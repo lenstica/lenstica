@@ -67,7 +67,7 @@ fn run_checked(cmd: &mut Command) -> Result<()> {
 // ---- macOS ------------------------------------------------------------------
 
 #[cfg(target_os = "macos")]
-const LABEL: &str = "com.lenstica.agent";
+const LABEL: &str = crate::flavor::AGENT;
 
 #[cfg(target_os = "macos")]
 fn plist_path() -> PathBuf {
@@ -184,9 +184,10 @@ fn bundle_of(exe: &Path) -> Option<PathBuf> {
 /// elsewhere (`~/.cargo/bin`) to hand the login item to.
 #[cfg(target_os = "macos")]
 fn installed_app() -> Option<PathBuf> {
+    let app = format!("{}.app", crate::flavor::NAME);
     [
-        PathBuf::from("/Applications/Lenstica.app"),
-        paths::home().join("Applications").join("Lenstica.app"),
+        PathBuf::from("/Applications").join(&app),
+        paths::home().join("Applications").join(&app),
     ]
     .into_iter()
     .find(|app| app.join("Contents/MacOS/lenstica").is_file())
@@ -546,7 +547,15 @@ pub fn install(kind: Kind, start_now: bool) -> Result<PathBuf> {
     let exe = executable()?;
     let command = format!("\"{}\" {}", exe.display(), kind.subcommand());
     run_checked(Command::new("reg").args([
-        "add", RUN_KEY, "/v", "Lenstica", "/t", "REG_SZ", "/d", &command, "/f",
+        "add",
+        RUN_KEY,
+        "/v",
+        crate::flavor::NAME,
+        "/t",
+        "REG_SZ",
+        "/d",
+        &command,
+        "/f",
     ]))?;
     if start_now {
         Command::new(&exe)
@@ -564,14 +573,14 @@ pub fn uninstall(_stop: bool) -> Result<Vec<PathBuf>> {
     if installed().is_none() {
         return Ok(Vec::new());
     }
-    run_checked(Command::new("reg").args(["delete", RUN_KEY, "/v", "Lenstica", "/f"]))?;
+    run_checked(Command::new("reg").args(["delete", RUN_KEY, "/v", crate::flavor::NAME, "/f"]))?;
     Ok(vec![PathBuf::from(format!(r"{RUN_KEY}\Lenstica"))])
 }
 
 #[cfg(windows)]
 pub fn installed() -> Option<PathBuf> {
     let ok = Command::new("reg")
-        .args(["query", RUN_KEY, "/v", "Lenstica"])
+        .args(["query", RUN_KEY, "/v", crate::flavor::NAME])
         .output()
         .is_ok_and(|o| o.status.success());
     ok.then(|| PathBuf::from(format!(r"{RUN_KEY}\Lenstica")))

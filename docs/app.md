@@ -33,10 +33,10 @@ there are), then one page per category, and at the bottom the project picker,
 Settings, **GitHub** with the version (Lenstica is in alpha), and **Report an
 issue**, which opens GitHub's issue forms (something is wrong, or an idea)
 with the version filled in, or a private report for a security problem.
-Above the page, the top bar has Back and Forward (⌘[ and ⌘]) and where you
-are. On macOS the window has no separate title bar: the window buttons sit in
-the top bar, and dragging the bar moves the window
-(double-click zooms it). Windows and Linux keep their usual title bar.
+⌘[ and ⌘] go back and forward between the pages you have opened. On macOS
+the window has no separate title bar: the window buttons sit at the top of
+the sidebar, and dragging the top of the window moves it (double-click zooms
+it). Windows and Linux keep their usual title bar.
 
 - **Overview**: how many findings need attention, by severity; a card per
   category with its state and topics; and the findings that need attention

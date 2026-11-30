@@ -14,7 +14,6 @@
   import Overview from "./lib/pages/Overview.svelte";
   import Settings from "./lib/pages/Settings.svelte";
   import Sidebar from "./lib/pages/Sidebar.svelte";
-  import TopBar from "./lib/pages/TopBar.svelte";
 
   const category = $derived(model.state?.categories.find((c) => c.id === model.route.page));
   const kind = $derived(model.route.page === "assets" ? (isKind(model.route.sub) ? model.route.sub : "identities") : null);
@@ -53,9 +52,12 @@
 {:else}
   <div class="flex h-full">
     <Sidebar />
-    <div class="flex min-w-0 flex-1 flex-col">
-      <TopBar />
-      <main bind:this={main} class="min-h-0 min-w-0 flex-1 overflow-y-scroll">
+    <div class="relative flex min-w-0 flex-1 flex-col">
+      {#if model.state.platform === "macos"}
+        <!-- macOS has no title bar here: the top of the page moves the window (double-click zooms it). -->
+        <div data-tauri-drag-region class="absolute inset-x-0 top-0 z-10 h-7"></div>
+      {/if}
+      <main bind:this={main} class="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-scroll">
         {#if model.state.configError}
           <div class="mx-auto mt-5 max-w-page px-8">
             <Callout tone="attention" class="flex items-center justify-between gap-3">

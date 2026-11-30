@@ -22,7 +22,7 @@
     return `${repo}/issues/new/choose?version=${encodeURIComponent(running)}`;
   }
   const total = $derived(model.scoped.filter(model.isAlert).length);
-  // macOS draws the window buttons at the top left, over this bar.
+  // macOS draws the window buttons at the top left, over the sidebar's top strip.
   const buttons = $derived(model.state?.platform === "macos");
 </script>
 
@@ -40,9 +40,10 @@
 {/snippet}
 
 <nav class="flex h-full w-[236px] shrink-0 flex-col border-r border-line bg-sidebar" aria-label={t("nav.label")}>
-  <!-- The top bar's sidebar end: room for the window buttons, lined up with the page's top bar. Drag it to move the window. -->
-  <div data-tauri-drag-region="deep" class="flex h-[40px] shrink-0 select-none items-center gap-2 px-3 {buttons ? 'pl-[84px]' : ''}">
-  </div>
+  {#if buttons}
+    <!-- Room for the window buttons, which macOS draws here. Drag it to move the window. -->
+    <div data-tauri-drag-region class="h-[40px] shrink-0"></div>
+  {/if}
 
   <div class="flex min-h-0 flex-1 flex-col gap-[4px] overflow-y-auto px-3 pb-3 pt-2">
     {#snippet overviewEnd()}{@render status(total, null)}{/snippet}

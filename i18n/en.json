@@ -27,9 +27,7 @@
       "other": "{count} findings need attention"
     },
     "back": "Back",
-    "forward": "Forward",
-    "backKeys": "Back (⌘[)",
-    "forwardKeys": "Forward (⌘])"
+    "forward": "Forward"
   },
   "project": {
     "label": "Project: {name}",

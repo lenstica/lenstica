@@ -349,7 +349,7 @@ impl Default for Scan {
     }
 }
 
-const TEMPLATE: &str = r#"# Lenstica — the single place that decides how old a package version must be
+const TEMPLATE: &str = r#"# Lenstica - the single place that decides how old a package version must be
 # before any package manager on this machine may install it.
 #
 # `lenstica apply` writes this into every detected package manager's own

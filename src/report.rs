@@ -69,12 +69,12 @@ pub fn describe(m: &ManagerStatus) -> String {
     };
     match m.state {
         State::Ok => current(),
-        State::Stronger => format!("{} — stronger than required", current()),
+        State::Stronger => format!("{} - stronger than required", current()),
         State::Missing if m.current.is_some() => {
             format!("{} (disabled)", m.current.as_deref().unwrap_or(""))
         }
         State::Missing => "not set".to_string(),
-        State::Weaker => format!("{} — weaker than required", current()),
+        State::Weaker => format!("{} - weaker than required", current()),
         State::Outdated | State::Error => m.detail.clone().unwrap_or_default(),
     }
 }

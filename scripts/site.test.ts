@@ -171,13 +171,13 @@ describe("pages", () => {
       "",
     ].join("\n");
 
-    test("is a board: Complete, Working on, Planned (Next then Later), a card per item", () => {
+    test("is a board: Planned (Next then Later), Working on, Complete, a card per item", () => {
       const html = roadmapHtml(roadmap);
       const columns = [...html.matchAll(/<h2 id="(\w+)">.*?<span class="count">(\d+)<\/span><\/h2>/g)].map((m) => [m[1], Number(m[2])]);
       expect(columns).toEqual([
-        ["complete", 1],
-        ["working", 1],
         ["planned", 2],
+        ["working", 1],
+        ["complete", 1],
       ]);
       expect(html.indexOf("Startup items")).toBeLessThan(html.indexOf("A registry"));
       expect(html).toContain('<li class="card"><h3>Lenses</h3><p>Packages &amp; &lt;secrets&gt;.</p></li>');

@@ -143,7 +143,7 @@ lenstica (one binary: CLI + menu bar app + MCP server)
 |------|-------|
 | Settings | `~/.config/lenstica/lenstica.toml` (`$XDG_CONFIG_HOME`, `LENSTICA_CONFIG`) |
 | Results and caches | `~/.local/state/lenstica/` (`$XDG_STATE_HOME`) |
-| macOS app | `Lenstica.app`, bundle id `com.lenstica.app` |
+| macOS app | `Lenstica.app`, bundle id `com.lenstica.Lenstica` |
 | macOS login item | Lenstica.app under Open at Login (`SMAppService.mainApp`); headless or without the app, `~/Library/LaunchAgents/com.lenstica.agent.plist`, log `~/Library/Logs/lenstica.log` |
 | Linux login item | `~/.config/autostart/lenstica.desktop` or `systemd --user lenstica.service` |
 | Windows login item | `HKCU\…\Run\Lenstica` |
@@ -613,6 +613,7 @@ Newest last. Dates are when the work landed in the local build.
 | 2026-11-30 | Lighter window: pages sit in a rounded panel framed by the sidebar colour; darker dark theme; pill buttons, fields, menus and sidebar rows; severities as coloured dots; one-line finding rows from a finding's new optional `name` and `aside`; lenses behind one button on every page (an asset page's lookup is its built-in lens) with reload icons; details with the recommended fix first, a vulnerability's advisories most severe first with their GHSA and CVE links, icon actions and shortened paths; Git authors set in a repository's own config listed under Identities; menu bar: sharp 2x icon, category icons and right-aligned counts like the sidebar |
 | 2026-11-30 | Releases and CI: conventional commit titles, a release pull request keeping the next version and `CHANGELOG.md`, releases built on each platform with the Linux CLI and a signed update manifest (as in Lines), starting at 0.1.0; the app updating itself once a release has been out for the cooldown; downloads, changelog and roadmap on lenstica.com; `ROADMAP.md`; checks on macOS, Windows and Linux with unit, property and integration tests, a weekly deep property run, Dependabot with a 7-day cooldown |
 | 2026-11-30 | Repository moved back to the `lenstica` organisation ([D-19](#10-decisions)), the copyright staying with the author; a sharing card for the website and the repository, structured data, a sitemap and a 404 page |
+| 2026-11-30 | Bundle id `com.lenstica.Lenstica` ([D-20](#10-decisions)) |
 
 ## 10. Decisions
 
@@ -626,7 +627,7 @@ Newest last. Dates are when the work landed in the local build.
 | D-6 | 2026-11-02 | Lens installation designed in this spec, not built yet | Running third-party code needs the trust, pinning and sandboxing design first |
 | D-7 | 2026-11-02 | Licence: Apache 2.0 (was AGPL v3) | Companies often ban AGPL, which keeps developers at work from using it |
 | D-9 | 2026-11-02 | Contributions under the DCO, not a CLA (proposed) | Apache 2.0 inbound = outbound is enough; lower friction for contributors |
-| D-10 | 2026-11-02 | Bundle id `com.lenstica.app`, login item `com.lenstica.agent` | Reverse-DNS of the owned domain |
+| D-10 | 2026-11-02 | Bundle id `com.lenstica.app`, login item `com.lenstica.agent` | Reverse-DNS of the owned domain. Bundle id superseded by [D-20](#10-decisions) |
 | D-11 | 2026-11-03 | The window and menu are organised by category, not by lens; lenses register with categories, findings carry a category and a free-form topic | Users think in risks (my agents, my packages, my secrets), not in checks; one lens can cover several (OSV: vulnerabilities and malware) |
 | D-12 | 2026-11-03 | Third-party lenses are opt-in, OSV.dev included | Nothing about the user's packages leaves the machine for a third party, and no third-party tool is recommended, without their say |
 | D-13 | 2026-11-03 | Window on Svelte 5 + Vite + Tailwind CSS v4 + Bits UI; the build output in `assets/ui/` is committed | Components and one design system (#33); committed output keeps `cargo install` and `cargo tauri build` free of Node; npm dependencies held to the 7-day cooldown by `ui/bunfig.toml` |
@@ -636,6 +637,7 @@ Newest last. Dates are when the work landed in the local build.
 | D-17 | 2026-11-29 | The window's dependencies are installed and built with Bun instead of pnpm; `ui/bunfig.toml` sets the 7-day `minimumReleaseAge` and the isolated linker | One JavaScript toolchain; the cooldown is set in the repository rather than in each contributor's global config; the build output is unchanged |
 | D-18 | 2026-11-29 | The repository lives under the author's personal account, `olekslitus/lenstica`; the `lenstica` organisation is kept, empty | The project is not run under an organisation for now; keeping the organisation reserves the name, so no one else can claim it and pose as the project, and keeps old links redirecting. Superseded by [D-19](#10-decisions) |
 | D-19 | 2026-11-30 | The repository is back in the `lenstica` organisation, `lenstica/lenstica`, before the first release; the copyright and the licence stay with the author (`NOTICE`), as the organisation is not a legal entity | GitHub shows the organisation's avatar, the logo, beside the project wherever it's listed or shared; and the address that installed apps look for updates at, and every link, stays the project's own whoever maintains it |
+| D-20 | 2026-11-30 | Bundle id `com.lenstica.Lenstica` (was `com.lenstica.app`), before the first release signed with a Developer ID | The usual domain-then-product form (`dev.zed.Zed`, `com.docker.docker`); an id ending in `.app` names folders such as `~/Library/Caches/com.lenstica.app`, which Finder shows as apps. Changed while macOS permissions have to be granted again anyway, as 0.1.0 was signed ad hoc |
 
 ## 11. Open questions
 

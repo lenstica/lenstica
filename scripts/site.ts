@@ -13,7 +13,7 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { escape, render } from "./markdown";
+import { escape, inline, render } from "./markdown";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const API = "https://api.github.com/repos/lenstica/lenstica/releases/latest";
@@ -116,10 +116,58 @@ export function sitemap(paths: string[]): string {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`;
 }
 
+/** Each ROADMAP.md section, as the roadmap page shows it, in the page's order. */
+const STAGES = [
+  { status: "complete", title: "Complete", sections: ["Done"] },
+  { status: "working", title: "Working on", sections: ["Now"] },
+  { status: "planned", title: "Planned", sections: ["Next", "Later"] },
+] as const;
+
+/**
+ * The roadmap page's body from ROADMAP.md: its introduction, then a board of three columns,
+ * Complete, Working on and Planned, with a card for every item. Items are one line each, `- **Title.** What it is.`; anything
+ * else, or a section the page doesn't know, fails the build rather than drop off the page.
+ */
+export function roadmapHtml(markdown: string): string {
+  const text = markdown.replace(/\r\n?/g, "\n").replace(/<!--[\s\S]*?-->\n?/g, "").replace(/^# .*\n/, "");
+  const first = text.search(/^## /m);
+  const intro = first < 0 ? text : text.slice(0, first);
+  const items = new Map<string, { title: string; about: string }[]>();
+  for (const part of first < 0 ? [] : text.slice(first).split(/^(?=## )/m)) {
+    const [heading, ...lines] = part.split("\n");
+    const section = heading.slice(3).trim();
+    if (!STAGES.some((s) => (s.sections as readonly string[]).includes(section))) {
+      throw new Error(`ROADMAP.md: the roadmap page has no place for "## ${section}"`);
+    }
+    const list = lines
+      .filter((l) => l.trim())
+      .map((line) => {
+        const item = /^- \*\*(.+?)[.:]?\*\*\s*(.*)$/.exec(line);
+        if (!item) throw new Error(`ROADMAP.md: under "## ${section}", "${line}" isn't "- **Title.** What it is."`);
+        return { title: item[1], about: item[2] };
+      });
+    items.set(section, list);
+  }
+  const columns = STAGES.map(({ status, title, sections }) => {
+    const cards = sections
+      .flatMap((s) => items.get(s) ?? [])
+      .map((c) => `<li class="card"><h3>${inline(c.title)}</h3>${c.about ? `<p>${inline(c.about)}</p>` : ""}</li>`);
+    return `<div class="column ${status}">\n<h2 id="${status}"><span class="stage-dot"></span>${escape(title)} <span class="count">${cards.length}</span></h2>\n<ul class="roadmap" aria-labelledby="${status}">\n${cards.join("\n")}\n</ul>\n</div>`;
+  });
+  return `<div class="prose">\n${render(repositoryLinks(intro))}\n</div>\n<div class="board">\n${columns.join("\n")}\n</div>`;
+}
+
 /** A page written in Markdown, with the home page's head, header and footer around it. */
 export function page(
   index: string,
-  { path, title, description, markdown, indexed = true }: { path: string; title: string; description: string; markdown: string; indexed?: boolean },
+  {
+    path,
+    title,
+    description,
+    markdown,
+    html,
+    indexed = true,
+  }: { path: string; title: string; description: string; markdown: string; html?: (markdown: string) => string; indexed?: boolean },
 ): string {
   const part = (pattern: RegExp, what: string) => {
     const found = pattern.exec(index)?.[0];
@@ -130,7 +178,8 @@ export function page(
   const footer = part(/<footer>[\s\S]*?<\/footer>/, "<footer>");
   // Markdown pages' own first heading is the page's title; the rest follows. Links to files in
   // the repository (`docs/releasing.md`) go to them on GitHub.
-  const body = render(repositoryLinks(markdown.replace(/^# .*\n/, "")));
+  // A page with its own layout (the roadmap) makes its body from the Markdown itself.
+  const body = html ? html(markdown) : `<div class="prose">\n${render(repositoryLinks(markdown.replace(/^# .*\n/, "")))}\n</div>`;
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -152,9 +201,7 @@ ${header}
 <main class="page">
   <div class="wrap">
     <h1>${escape(title)}</h1>
-    <div class="prose">
 ${body}
-    </div>
   </div>
 </main>
 
@@ -225,12 +272,12 @@ async function build(out: string) {
 
   const markdownPages = [
     { file: "CHANGELOG.md", path: "/changelog/", title: "Changelog", description: "What changed in each release of Lenstica." },
-    { file: "ROADMAP.md", path: "/roadmap/", title: "Roadmap", description: "What Lenstica is working on now, what comes next, and what's been done." },
+    { file: "ROADMAP.md", path: "/roadmap/", title: "Roadmap", description: "What's complete in Lenstica, what's being built and what's planned.", html: roadmapHtml },
   ];
-  for (const { file, path, title, description } of markdownPages) {
+  for (const { file, path, title, description, html } of markdownPages) {
     const markdown = existsSync(join(root, file)) ? readFileSync(join(root, file), "utf8") : `# ${title}\n\nNothing here yet.\n`;
     mkdirSync(join(out, path), { recursive: true });
-    writeFileSync(join(out, path, "index.html"), page(index, { path, title, description, markdown }));
+    writeFileSync(join(out, path, "index.html"), page(index, { path, title, description, markdown, html }));
   }
   // GitHub Pages serves 404.html for an address with no page; its links are from the root.
   const missing = "# Page not found\n\nThere's no page at this address. The [home page](/) has what Lenstica does and its [downloads](/#download); the [changelog](/changelog/) has every release.\n";

@@ -53,7 +53,7 @@ use crate::paths::tilde;
 #[command(
     name = "lenstica",
     version,
-    about = "Keep package managers from installing versions newer than N days, and watch installed packages and secrets",
+    about = "Security monitoring for your development machine: malicious packages, exposed secrets, poisoned AI-agent instructions and open ports",
     after_help = "Settings live in ~/.config/lenstica/lenstica.toml (created on first run).\nWith no command, `lenstica` prints `status`."
 )]
 struct Cli {

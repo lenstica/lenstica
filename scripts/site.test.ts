@@ -5,7 +5,7 @@ import fc from "fast-check";
 import { escape, inline, render, slug } from "./markdown";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { brokenLinks, downloadsHtml, headTags, page, repositoryLinks, sitemap, withDownloads, type GitHubRelease } from "./site";
+import { brokenLinks, downloadsHtml, headTags, page, repositoryLinks, roadmapHtml, sitemap, withDownloads, type GitHubRelease } from "./site";
 
 const OUR_TAGS = /<\/?(?:p|h[1-4]|ul|ol|li|a|strong|em|code|pre|blockquote|hr)(?:\s[^<>]*)?>/g;
 
@@ -143,6 +143,62 @@ describe("pages", () => {
     expect(html).toContain(`content="What's next &amp; why"`);
     expect(html.match(/<h1>/g)).toHaveLength(1);
     expect(html).toContain('<h2 id="now">Now</h2>');
+  });
+
+  describe("the roadmap", () => {
+    const roadmap = [
+      "# Roadmap",
+      "",
+      "Ideas are welcome.",
+      "",
+      "<!-- a note for whoever edits it -->",
+      "",
+      "## Now",
+      "",
+      "- **Signing.** A signed app.",
+      "",
+      "## Next",
+      "",
+      "- **Startup items.** What starts at login.",
+      "",
+      "## Later",
+      "",
+      "- **A registry:** to share lenses, `lenstica lens`.",
+      "",
+      "## Done",
+      "",
+      "- **Lenses.** Packages & <secrets>.",
+      "",
+    ].join("\n");
+
+    test("is a board: Complete, Working on, Planned (Next then Later), a card per item", () => {
+      const html = roadmapHtml(roadmap);
+      const columns = [...html.matchAll(/<h2 id="(\w+)">.*?<span class="count">(\d+)<\/span><\/h2>/g)].map((m) => [m[1], Number(m[2])]);
+      expect(columns).toEqual([
+        ["complete", 1],
+        ["working", 1],
+        ["planned", 2],
+      ]);
+      expect(html.indexOf("Startup items")).toBeLessThan(html.indexOf("A registry"));
+      expect(html).toContain('<li class="card"><h3>Lenses</h3><p>Packages &amp; &lt;secrets&gt;.</p></li>');
+      expect(html).toContain("<h3>A registry</h3><p>to share lenses, <code>lenstica lens</code>.</p>");
+      expect(html).toContain("<p>Ideas are welcome.</p>");
+      expect(html).not.toContain("note for whoever");
+    });
+
+    test("a column with nothing in it still shows, empty", () => {
+      expect(roadmapHtml("# Roadmap\n\n## Done\n\n- **A.** B.\n")).toContain('<h2 id="working"><span class="stage-dot"></span>Working on <span class="count">0</span></h2>');
+    });
+
+    test("an item or a section the page can't show fails the build", () => {
+      expect(() => roadmapHtml("# Roadmap\n\n## Now\n\n- Signing, with no title\n")).toThrow(/isn't/);
+      expect(() => roadmapHtml("# Roadmap\n\n## Someday\n\n- **A.** B.\n")).toThrow(/no place/);
+    });
+
+    test("ROADMAP.md itself makes a board", () => {
+      const html = roadmapHtml(readFileSync(join(import.meta.dir, "..", "ROADMAP.md"), "utf8"));
+      expect(html.match(/<li class="card">/g)!.length).toBeGreaterThan(5);
+    });
   });
 
   test("links to files in the repository go to GitHub", () => {

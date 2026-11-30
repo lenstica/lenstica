@@ -3,6 +3,8 @@
 //   check-title "<title>"   whether a pull request's title (or a commit's subject) follows the
 //                           commit convention (CONTRIBUTING.md); exits 1, saying why, if not
 //   version                 the version Cargo.toml has
+//   msi-version <version>   the Windows installer's version for an alpha (0.1.0-alpha.3 → 0.1.0.3), or
+//                           nothing for a release
 //   next                    the next version and its notes, worked out from the commits since the
 //                           last release
 //   prepare                 writes that version into the files that carry it and adds its notes to
@@ -38,7 +40,7 @@ export const TYPES = ["feat", "fix", "perf", "refactor", "docs", "test", "build"
 const CONVENTIONAL = /^(?<type>[a-z]+)(?:\((?<scope>[a-z0-9][a-z0-9 ,/-]*)\))?(?<breaking>!)?: (?<subject>\S.*)$/;
 export const MAX_TITLE = 100;
 /** A release's own commit, which the release workflow tags (` (#45)` is GitHub's, on a squash merge). */
-export const RELEASE_TITLE = /^chore\(release\): v(?<version>\d+\.\d+\.\d+)(?: \(#\d+\))?$/;
+export const RELEASE_TITLE = /^chore\(release\): v(?<version>\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)(?: \(#\d+\))?$/;
 /** What GitHub adds to a squash-merged pull request's title. */
 const PR_NUMBER = /\s*\(#(\d+)\)$/;
 
@@ -122,26 +124,61 @@ export function withoutReverted(commits: Commit[]): Commit[] {
   return commits.filter((c) => !gone.has(c));
 }
 
-export const parse = (version: string) => version.split(".").map(Number) as [number, number, number];
+/** A version's release numbers, `0.1.0-alpha.2` → [0, 1, 0]. */
+export const parse = (version: string) => version.split("-")[0].split(".").map(Number) as [number, number, number];
 
-/** -1, 0 or 1 as `a` is older than, the same as or newer than `b`. */
+/** A version's pre-release identifiers, `0.1.0-alpha.2` → ["alpha", 2]; none for a release. */
+const preRelease = (version: string): (string | number)[] => {
+  const at = version.indexOf("-");
+  return at < 0 ? [] : version.slice(at + 1).split(".").map((id) => (/^\d+$/.test(id) ? Number(id) : id));
+};
+
+/**
+ * -1, 0 or 1 as `a` is older than, the same as or newer than `b`, as semver orders them: a
+ * pre-release before its release (0.1.0-alpha.9 < 0.1.0), and alpha.2 before alpha.10.
+ */
 export function compare(a: string, b: string): number {
   const [x, y] = [parse(a), parse(b)];
   for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1;
-  return 0;
+  const [p, q] = [preRelease(a), preRelease(b)];
+  if (!p.length || !q.length) return p.length === q.length ? 0 : p.length ? -1 : 1;
+  for (let i = 0; i < Math.min(p.length, q.length); i++) {
+    if (p[i] === q[i]) continue;
+    if (typeof p[i] !== typeof q[i]) return typeof p[i] === "number" ? -1 : 1;
+    return p[i] < q[i] ? -1 : 1;
+  }
+  return Math.sign(p.length - q.length);
 }
 
+/** An alpha's version without its number and its number: `0.1.0-alpha.2` → ["0.1.0-alpha.", 2]. */
+const ALPHA = /^(\d+\.\d+\.\d+-[0-9A-Za-z.]*\.)(\d+)$/;
+
 /**
- * The version after `current` that `commits` call for, or null for none. Before 1.0, a breaking
- * change or a feature makes a minor release (0.2.0 → 0.3.0) and a fix a patch; from 1.0 on, a
- * breaking change makes a major one.
+ * The version after `current` that `commits` call for, or null for none. After an alpha, any of
+ * them makes the next alpha (0.1.0-alpha.2 → 0.1.0-alpha.3). Before 1.0, a breaking change or a
+ * feature makes a minor release (0.2.0 → 0.3.0) and a fix a patch; from 1.0 on, a breaking change
+ * makes a major one.
  */
 export function bump(current: string, commits: Commit[]): string | null {
+  const alpha = ALPHA.exec(current);
+  if (alpha) {
+    const calls = commits.some((c) => c.breaking || c.type === "feat" || c.type === "fix" || c.type === "perf");
+    return calls ? `${alpha[1]}${Number(alpha[2]) + 1}` : null;
+  }
   const [major, minor, patch] = parse(current);
   if (commits.some((c) => c.breaking)) return major === 0 ? `0.${minor + 1}.0` : `${major + 1}.0.0`;
   if (commits.some((c) => c.type === "feat")) return `${major}.${minor + 1}.0`;
   if (commits.some((c) => c.type === "fix" || c.type === "perf")) return `${major}.${minor}.${patch + 1}`;
   return null;
+}
+
+/**
+ * The Windows installer's version for `version`, or null when it's a release: an .msi's version is
+ * numbers only, so an alpha's number goes in the fourth place (0.1.0-alpha.3 → 0.1.0.3).
+ */
+export function msiVersion(version: string): string | null {
+  const alpha = ALPHA.exec(version);
+  return alpha ? `${parse(version).join(".")}.${alpha[2]}` : null;
 }
 
 /** A commit as a line of release notes, its pull request linked. */
@@ -180,11 +217,14 @@ export function cargoVersion(cargoToml: string): string {
   return match[1];
 }
 
-/** The next release from the last tag and the commits since: its version and notes, or null. */
+/**
+ * The next release from the last tag and the commits since: its version and notes, or null. The
+ * first release is the version Cargo.toml has, and so is one set there by hand, newer than the last
+ * release: how the alphas end (0.1.0-alpha.7, then 0.1.0).
+ */
 export function nextRelease(tag: string | null, current: string, commits: Commit[]): Release | null {
   const kept = withoutReverted(commits);
-  // The first release is the version Cargo.toml has.
-  const version = tag ? bump(tag.slice(1), kept) : current;
+  const version = !tag || compare(current, tag.slice(1)) > 0 ? current : bump(tag.slice(1), kept);
   if (!version) return null;
   return { version, previous: tag, notes: notes(kept) };
 }
@@ -415,6 +455,8 @@ if (import.meta.main) {
     console.log(`"${arg}" follows the convention.`);
   } else if (command === "version") {
     console.log(cargoVersion(read("Cargo.toml")));
+  } else if (command === "msi-version") {
+    console.log(msiVersion(arg) ?? "");
   } else if (command === "next" || !command) {
     const release = next();
     console.log(release ? `${release.version}\n\n${release.notes || "(no notes from commits)"}` : "Nothing since the last release calls for a new one.");

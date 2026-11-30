@@ -135,7 +135,17 @@ jobs:
           for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_API_ISSUER APPLE_API_KEY APPLE_API_KEY_PATH; do
             [ -n "${!name}" ] || unset "$name"
           done
-          bun run tauri build ${{ matrix.args }} --config '{"bundle":{"createUpdaterArtifacts":true}}' ${MAC_CONFIG:+--config "$MAC_CONFIG"}
+          more=()
+          # An alpha's .msi takes its number in the fourth place (0.1.0-alpha.3 → 0.1.0.3), as an
+          # .msi's version is numbers only; and there's no .rpm of one, as an RPM's version can't hold "-".
+          msi=$(bun scripts/release.ts msi-version "$VERSION")
+          if [ "$RUNNER_OS" = Windows ] && [ -n "$msi" ]; then
+            more+=(--config "{\"bundle\":{\"windows\":{\"wix\":{\"version\":\"$msi\"}}}}")
+          fi
+          if [ "$RUNNER_OS" = Linux ] && [[ "$VERSION" == *-* ]]; then
+            more+=(--bundles deb,appimage)
+          fi
+          bun run tauri build ${{ matrix.args }} --config '{"bundle":{"createUpdaterArtifacts":true}}' ${MAC_CONFIG:+--config "$MAC_CONFIG"} "${more[@]}"
         env:
           # The key whose public half is in tauri.conf.json; the apps install only what it signed.
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}

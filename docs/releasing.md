@@ -6,6 +6,8 @@ Lenstica is released from GitHub. A bot keeps the next release's pull request re
 
 Versions are [semantic](https://semver.org) (`0.2.0`), tagged `v0.2.0`. While Lenstica is 0.x, a new feature or a breaking change makes a minor release (0.2.0 → 0.3.0), and fixes and speed-ups a patch (0.2.0 → 0.2.1); from 1.0 on, a breaking change makes a major one. Only `feat`, `fix` and `perf` changes (and breaking ones) call for a release: documentation, refactoring, tests, CI and dependency updates alone don't.
 
+**Alphas.** Lenstica is in alpha: releases are `0.1.0-alpha.1`, `0.1.0-alpha.2`…, and after an alpha any of those changes makes the next one. Semver orders them before `0.1.0`, as the app does when it looks for updates. To end the alphas, set the version in `Cargo.toml` and `Cargo.lock` by hand (`0.1.0`) in a pull request: a version there newer than the last release is the next release. An alpha's `.msi` has its number in the fourth place (`0.1.0.3`), as an `.msi`'s version is numbers only, and there's no `.rpm` of an alpha, as an RPM's version can't hold `-`; the `.deb` and the AppImage are there.
+
 The version is in `Cargo.toml` and `Cargo.lock`; `tauri.conf.json` has none, so the app takes Cargo's. `scripts/release.ts` changes both together. The `lenstica-lens` crate is versioned on its own ([F-12](../SPEC.md#f-12-stable-lens-api)).
 
 ## How a release happens

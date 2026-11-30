@@ -45,8 +45,6 @@
     --info: #8e8e96;
     --shadow: 0 1px 2px rgb(0 0 0 / 0.35), 0 8px 24px -12px rgb(0 0 0 / 0.5), inset 0 1px 0 rgb(255 255 255 / 0.05);
   }
-  /* The logo's graphite tile is the page colour here: give it a thin rim of light. */
-  .brand img { filter: drop-shadow(0 0 0.5px rgb(255 255 255 / 0.6)); }
 }
 
 * { box-sizing: border-box; }
@@ -66,8 +64,9 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--focus); outline
 /* Header */
 header { padding: 20px 0; }
 header .wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.brand { display: flex; align-items: center; gap: 10px; font-weight: 600; text-decoration: none; letter-spacing: -0.01em; }
-.brand img { width: 32px; height: 32px; }
+.brand { display: flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 600; text-decoration: none; letter-spacing: -0.01em; }
+/* The icon has a tenth of margin round its tile. */
+.brand img { width: 44px; height: 44px; margin-left: -4px; }
 nav { display: flex; gap: 20px; font-size: 15px; }
 nav a { color: var(--muted); text-decoration: none; }
 nav a:hover { color: var(--fg); }

@@ -12,6 +12,8 @@
 
 mod commands;
 mod menu;
+#[cfg(target_os = "macos")]
+mod menu_images;
 mod schedule;
 mod seen;
 
@@ -149,6 +151,8 @@ pub fn run(open_window: Option<String>) -> Result<()> {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             apply_appearance(app.handle());
+            #[cfg(target_os = "macos")]
+            menu_images::show();
             menu::create(app.handle())?;
             match system::acquire_lock()? {
                 Some(lock) => {

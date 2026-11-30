@@ -1495,6 +1495,60 @@ fn fingerprint(hits: &[Hit]) -> String {
     format!("{:08x}", h as u32)
 }
 
+/// A file as a person would name it, for titles (the full path stays in the
+/// locations): "Skill superset-10x (scripts/audit.sh)", "CLAUDE.md in
+/// lenstica", "settings.json (Claude Code)".
+fn friendly_name(t: &Target) -> String {
+    let parts: Vec<String> = t
+        .path
+        .components()
+        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+        .collect();
+    // A skill: its name, and the file inside it unless it is the SKILL.md itself.
+    if let Some(i) = parts.iter().rposition(|p| p == "skills")
+        && let Some(skill) = parts.get(i + 1)
+        && i + 2 < parts.len()
+    {
+        let inside = parts[i + 2..].join("/");
+        return if inside.eq_ignore_ascii_case("SKILL.md") {
+            format!("Skill {skill}")
+        } else {
+            format!("Skill {skill} ({inside})")
+        };
+    }
+    // In a repository: the file (after its folder when not at the top) and the repository.
+    if let Some(repo) = t.path.ancestors().skip(1).find(|d| d.join(".git").exists())
+        && let Ok(inside) = t.path.strip_prefix(repo)
+    {
+        let name = repo
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        return format!("{} in {name}", near(inside, true));
+    }
+    // A tool's own file.
+    let tool = t.origin.trim_end_matches(" (you)");
+    format!("{} ({tool})", near(&t.path, false))
+}
+
+/// The last folder and the file name: `rules/style.mdc`, or just the name.
+/// A hidden folder (`.cursor`) is left out unless `dot_folders`: in a
+/// repository it says which tool the file is for.
+fn near(path: &Path, dot_folders: bool) -> String {
+    let parts: Vec<String> = path
+        .components()
+        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+        .collect();
+    match parts.as_slice() {
+        [] => String::new(),
+        [name] => name.clone(),
+        [.., folder, name] if (!dot_folders && folder.starts_with('.')) || folder == "~" => {
+            name.clone()
+        }
+        [.., folder, name] => format!("{folder}/{name}"),
+    }
+}
+
 /// Findings for one file and every identical copy of it (worktrees, a skill
 /// installed for two agents), most of which differ only in where they are.
 fn findings_for(t: &Target, hits: Vec<Hit>, copies: &[PathBuf]) -> Vec<Finding> {
@@ -1503,6 +1557,7 @@ fn findings_for(t: &Target, hits: Vec<Hit>, copies: &[PathBuf]) -> Vec<Finding> 
         by_rule.entry(h.rule).or_default().push(h);
     }
     let shown = paths::tilde(&t.path);
+    let named = friendly_name(t);
     by_rule
         .into_iter()
         .map(|(rule, hits)| {
@@ -1532,9 +1587,9 @@ fn findings_for(t: &Target, hits: Vec<Hit>, copies: &[PathBuf]) -> Vec<Finding> 
                 severity,
                 Category::Agents,
                 match copies.len() {
-                    0 => format!("{shown} {}", rule.title_for(t.kind)),
-                    1 => format!("{shown} {} (and 1 copy)", rule.title_for(t.kind)),
-                    n => format!("{shown} {} (and {n} copies)", rule.title_for(t.kind)),
+                    0 => format!("{named} {}", rule.title_for(t.kind)),
+                    1 => format!("{named} {} (and 1 copy)", rule.title_for(t.kind)),
+                    n => format!("{named} {} (and {n} copies)", rule.title_for(t.kind)),
                 },
             )
             .topic(rule.topic())

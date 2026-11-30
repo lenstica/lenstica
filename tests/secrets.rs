@@ -106,9 +106,10 @@ fn secret_values_never_leave_the_lens() {
     assert_eq!(check.code, Some(1), "exposed secrets need attention");
     let results: Value = serde_json::from_str(&check.stdout).expect("JSON results");
     let findings = results["secrets"]["findings"].as_array().expect("findings");
-    let titles: Vec<&str> = findings
+    // Paths in titles are written the system's way (~\.npmrc on Windows).
+    let titles: Vec<String> = findings
         .iter()
-        .map(|f| f["title"].as_str().unwrap())
+        .map(|f| f["title"].as_str().unwrap().replace('\\', "/"))
         .collect();
     // The lens did see every planted credential, by file and name.
     for expected in [

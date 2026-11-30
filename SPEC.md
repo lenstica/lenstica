@@ -117,8 +117,8 @@ lenstica (one binary: CLI + menu bar app + MCP server)
 ├── i18n/                     the app's text, one JSON file per language (window, menu, notifications)
 ├── ui/                       the window: Svelte 5 + Vite + Tailwind CSS + Bits UI, design tokens in ui/src/app.css
 ├── assets/ui/                the window as built by `bun run build` (committed; rendered by the system web view)
-├── site/                     the website, lenstica.com: plain HTML; scripts/site.ts adds the downloads, changelog and roadmap
-├── scripts/                  release and website tooling (Bun, TypeScript): release.ts, site.ts, with their tests
+├── site/                     the website, lenstica.com: plain HTML; scripts/site.ts adds the downloads, changelog, roadmap, 404 page and sitemap
+├── scripts/                  release and website tooling (Bun, TypeScript): release.ts, site.ts, social-card.ts (the shared-link picture, from assets/social/), with their tests
 ├── tests/                    integration tests that run the binary in a throwaway home
 └── .github/workflows/        checks, release pull request, release, website, weekly deep tests
 ```
@@ -323,7 +323,7 @@ Kinds:
 
 ### 7.2 Rules
 
-- **Commit and push only when asked.** No AI tool credits in commits or PRs.
+- **Commit and push only when asked.**
 - **Titles by the convention**: `type(scope): what changed` (`feat`, `fix`,
   `perf`, `docs`, …); release notes and versions are made from them
   ([CONTRIBUTING.md](CONTRIBUTING.md#commits-and-pull-requests)).
@@ -396,7 +396,9 @@ forwarding; all three domains are registered at Porkbun, and lenstica.com is
 verified for GitHub Pages on the `olekslitus` account. Still to do: the lens catalogue, docs
 generated from the README. Done: downloads from the latest release, and
 `/changelog/` and `/roadmap/` from `CHANGELOG.md` and `ROADMAP.md`, built by
-`scripts/site.ts` and published by `.github/workflows/website.yml`.
+`scripts/site.ts` and published by `.github/workflows/website.yml`; for search and sharing,
+a 1280×640 card (Open Graph, X and GitHub's social preview), structured data, `robots.txt`,
+`sitemap.xml` and a 404 page, all checked by `scripts/site.test.ts`.
 
 #### F-20 Signing and notarisation
 📋 Apple Developer ID and notarisation, so the app opens without Gatekeeper

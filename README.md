@@ -5,10 +5,13 @@
 <h1 align="center">Lenstica</h1>
 
 <p align="center">
-  Security monitoring for developers.
+  Security monitoring for developers.<br>
+  <a href="https://lenstica.com"><strong>lenstica.com</strong></a> · <a href="https://lenstica.com/#download">Download</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="ROADMAP.md">Roadmap</a>
 </p>
 
 <p align="center">
+  <a href="https://github.com/olekslitus/lenstica/releases/latest"><img src="https://img.shields.io/github/v/release/olekslitus/lenstica?label=release" alt="Latest release"></a>
+  <a href="https://github.com/olekslitus/lenstica/actions/workflows/checks.yml"><img src="https://github.com/olekslitus/lenstica/actions/workflows/checks.yml/badge.svg?branch=main" alt="Checks"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="License: Apache-2.0"></a>
   <img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey.svg" alt="Platforms: macOS, Linux, Windows">
 </p>

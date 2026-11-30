@@ -54,6 +54,8 @@ Set once in the repository on GitHub:
 
 - **Actions → General → Workflow permissions**: "Allow GitHub Actions to create and approve pull requests", for the release pull request.
 - **Pages**: Source set to GitHub Actions, for the website.
+- **General → Social preview**: `site/social-card.png`, the picture a shared link to the repository shows (GitHub has no API for it). The website shares the same card; after changing `assets/social/card.html`, render it again with `bun scripts/social-card.ts` and upload it here too.
+- **About**: the description, `https://lenstica.com` as the website, and topics people search for (`supply-chain-security`, `dependency-cooldown`, `secret-scanning`, `npm`, `pypi`, `cargo`…).
 - **Secrets**: `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` ([The signing key](#the-signing-key)); a release fails to build without them. The Mac app's certificate and notarization key are optional ([The Mac app's signature](#the-mac-apps-signature)).
 - **Branch protection on main** (recommended once more people contribute): pull requests only, squash merging, the pull request's title becoming the commit, and the checks required (`conventions`, `rust` on each system, `headless`, `window`, `tools`).
 

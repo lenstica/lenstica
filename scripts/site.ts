@@ -3,7 +3,8 @@
 // - site/ as it is, with the home page's Download section filled in from the latest release on
 //   GitHub (its installers, by system), or left saying none is out yet;
 // - /changelog/ from CHANGELOG.md and /roadmap/ from ROADMAP.md, with the home page's header,
-//   footer and styles;
+//   footer and styles, and a 404 page;
+// - sitemap.xml listing the pages for search engines (robots.txt, in site/, points to it);
 // - and checks that every link within the site leads to a page, and an anchor to a heading on it.
 //
 // GH_TOKEN, if set, is sent with the request for the latest release (GitHub limits requests
@@ -86,8 +87,40 @@ export function repositoryLinks(markdown: string): string {
   return markdown.replace(/\]\((?!https?:|mailto:|\/|#)(?:\.\/)?([^)\s]+)\)/g, (_, path: string) => `](${BLOB}${path.replace(/^(\.\.\/)+/, "")})`);
 }
 
+/** The picture shown when a page is shared, from assets/social/card.html (scripts/social-card.ts). */
+const CARD = { url: `${SITE}/social-card.png`, width: 1280, height: 640, alt: "Lenstica: security monitoring for your development machine" };
+
+/** What a page needs in its head to be found and shared: its address, and its card in Open Graph's
+    terms (which X reads too). A page that shouldn't be found, such as the 404 page, says so. */
+export function headTags({ path, title, description, index = true }: { path: string; title: string; description: string; index?: boolean }): string {
+  const url = `${SITE}${path}`;
+  return [
+    `<meta name="description" content="${escape(description)}">`,
+    index ? `<link rel="canonical" href="${url}">` : `<meta name="robots" content="noindex">`,
+    `<meta property="og:type" content="website">`,
+    `<meta property="og:site_name" content="Lenstica">`,
+    `<meta property="og:url" content="${url}">`,
+    `<meta property="og:title" content="${escape(title)}">`,
+    `<meta property="og:description" content="${escape(description)}">`,
+    `<meta property="og:image" content="${CARD.url}">`,
+    `<meta property="og:image:width" content="${CARD.width}">`,
+    `<meta property="og:image:height" content="${CARD.height}">`,
+    `<meta property="og:image:alt" content="${escape(CARD.alt)}">`,
+    `<meta name="twitter:card" content="summary_large_image">`,
+  ].join("\n");
+}
+
+/** The sitemap for search engines: each page's address, in order. */
+export function sitemap(paths: string[]): string {
+  const urls = paths.map((path) => `  <url><loc>${escape(`${SITE}${path}`)}</loc></url>`).join("\n");
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`;
+}
+
 /** A page written in Markdown, with the home page's head, header and footer around it. */
-export function page(index: string, { path, title, description, markdown }: { path: string; title: string; description: string; markdown: string }): string {
+export function page(
+  index: string,
+  { path, title, description, markdown, indexed = true }: { path: string; title: string; description: string; markdown: string; indexed?: boolean },
+): string {
   const part = (pattern: RegExp, what: string) => {
     const found = pattern.exec(index)?.[0];
     if (!found) throw new Error(`site/index.html has no ${what}`);
@@ -104,10 +137,11 @@ export function page(index: string, { path, title, description, markdown }: { pa
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escape(title)} · Lenstica</title>
-<meta name="description" content="${escape(description)}">
-<link rel="canonical" href="${SITE}${path}">
+${headTags({ path, title: `${title} · Lenstica`, description, index: indexed })}
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-256.png">
+<meta name="theme-color" content="#f3f3f5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1c1c1e" media="(prefers-color-scheme: dark)">
 <meta name="color-scheme" content="light dark">
 <link rel="stylesheet" href="/style.css">
 </head>
@@ -198,6 +232,10 @@ async function build(out: string) {
     mkdirSync(join(out, path), { recursive: true });
     writeFileSync(join(out, path, "index.html"), page(index, { path, title, description, markdown }));
   }
+  // GitHub Pages serves 404.html for an address with no page; its links are from the root.
+  const missing = "# Page not found\n\nThere's no page at this address. The [home page](/) has what Lenstica does and its [downloads](/#download); the [changelog](/changelog/) has every release.\n";
+  writeFileSync(join(out, "404.html"), page(index, { path: "/404.html", title: "Page not found", description: "There's no page at this address.", markdown: missing, indexed: false }));
+  writeFileSync(join(out, "sitemap.xml"), sitemap(["/", ...markdownPages.map((p) => p.path)]));
 
   const all = pages(out);
   const files = new Set<string>();

@@ -3,7 +3,9 @@
 import { describe, expect, test } from "bun:test";
 import fc from "fast-check";
 import { escape, inline, render, slug } from "./markdown";
-import { brokenLinks, downloadsHtml, page, repositoryLinks, withDownloads, type GitHubRelease } from "./site";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { brokenLinks, downloadsHtml, headTags, page, repositoryLinks, sitemap, withDownloads, type GitHubRelease } from "./site";
 
 const OUR_TAGS = /<\/?(?:p|h[1-4]|ul|ol|li|a|strong|em|code|pre|blockquote|hr)(?:\s[^<>]*)?>/g;
 
@@ -155,5 +157,91 @@ describe("pages", () => {
       ["/changelog/", '<h2 id="0.2.0"></h2> <a href="/roadmap/">r</a> <a href="/#nope">x</a> <a href="https://github.com">g</a>'],
     ]);
     expect(brokenLinks(pages, new Set(["/icon.svg"]))).toEqual(["/changelog/: /roadmap/ (no /roadmap/)", "/changelog/: /#nope (no #nope there)"]);
+  });
+});
+
+/** The value of `<meta name|property="key" content="…">` in a page's head. */
+const meta = (html: string, key: string) => new RegExp(`<meta (?:name|property)="${key}" content="([^"]*)"`).exec(html)?.[1];
+
+describe("search and sharing", () => {
+  const site = join(import.meta.dir, "..", "site");
+  const home = readFileSync(join(site, "index.html"), "utf8");
+
+  test("the home page can be found and shared: title, description, address, card", () => {
+    const title = /<title>([^<]+)<\/title>/.exec(home)?.[1] ?? "";
+    expect(title.length).toBeGreaterThan(10);
+    // Search results cut a title at about 60 characters and a description at about 160.
+    expect(title.length).toBeLessThanOrEqual(60);
+    const description = meta(home, "description") ?? "";
+    expect(description.length).toBeGreaterThan(50);
+    expect(description.length).toBeLessThanOrEqual(160);
+    expect(home).toContain('<link rel="canonical" href="https://lenstica.com/">');
+    expect(meta(home, "og:url")).toBe("https://lenstica.com/");
+    expect(meta(home, "twitter:card")).toBe("summary_large_image");
+    for (const key of ["og:title", "og:description", "og:image:alt", "og:site_name"]) expect(meta(home, key)).toBeTruthy();
+  });
+
+  test("the card it shares is in the site, at the size it says", () => {
+    const image = meta(home, "og:image") ?? "";
+    expect(image).toStartWith("https://lenstica.com/");
+    const file = join(site, image.replace("https://lenstica.com/", ""));
+    expect(existsSync(file)).toBe(true);
+    // A PNG's width and height are in its header, at bytes 16 and 20.
+    const png = readFileSync(file);
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([Number(meta(home, "og:image:width")), Number(meta(home, "og:image:height"))]);
+    // GitHub's social preview takes up to 1 MB.
+    expect(png.length).toBeLessThan(1_000_000);
+  });
+
+  test("its structured data is valid JSON describing the app", () => {
+    const json = /<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(home)?.[1];
+    expect(json).toBeDefined();
+    const data = JSON.parse(json!);
+    expect(data["@type"]).toBe("SoftwareApplication");
+    expect(data.name).toBe("Lenstica");
+    for (const key of ["description", "url", "applicationCategory", "operatingSystem", "downloadUrl"]) expect(data[key]).toBeTruthy();
+  });
+
+  test("robots.txt lets everything be read and names the sitemap", () => {
+    const robots = readFileSync(join(site, "robots.txt"), "utf8");
+    expect(robots).toContain("User-agent: *");
+    expect(robots).not.toMatch(/^Disallow: \/\s*$/m);
+    expect(robots).toContain("Sitemap: https://lenstica.com/sitemap.xml");
+  });
+
+  test("a Markdown page has its own address and the same card", () => {
+    const html = page("<header></header><footer></footer>", { path: "/changelog/", title: "Changelog", description: "Every release", markdown: "# Changelog" });
+    expect(meta(html, "og:url")).toBe("https://lenstica.com/changelog/");
+    expect(meta(html, "og:title")).toBe("Changelog · Lenstica");
+    expect(meta(html, "og:image")).toBe(meta(home, "og:image"));
+    expect(html).not.toContain("noindex");
+  });
+
+  test("a page kept out of search says so, and has no canonical address", () => {
+    const tags = headTags({ path: "/404.html", title: "Page not found", description: "x", index: false });
+    expect(tags).toContain('<meta name="robots" content="noindex">');
+    expect(tags).not.toContain("canonical");
+  });
+
+  test("tags are escaped, whatever the title and description", () => {
+    fc.assert(
+      fc.property(fc.string(), fc.string(), (title, description) => {
+        const tags = headTags({ path: "/", title, description });
+        // Every tag is still a single, whole meta or link tag.
+        for (const line of tags.split("\n")) expect(line).toMatch(/^<(meta|link) [^<>]*>$/);
+        expect(meta(tags, "og:title")).toBe(escape(title));
+        expect(meta(tags, "description")).toBe(escape(description));
+      }),
+    );
+  });
+
+  test("the sitemap lists each page's full address, in order", () => {
+    const xml = sitemap(["/", "/changelog/", "/roadmap/"]);
+    expect(xml).toStartWith('<?xml version="1.0" encoding="UTF-8"?>');
+    expect([...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1])).toEqual([
+      "https://lenstica.com/",
+      "https://lenstica.com/changelog/",
+      "https://lenstica.com/roadmap/",
+    ]);
   });
 });

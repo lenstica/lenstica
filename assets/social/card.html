@@ -1,0 +1,43 @@
+<!doctype html>
+<!-- The picture shown when lenstica.com or the GitHub repository is shared (1280×640, Open Graph
+     and GitHub's social preview). `bun scripts/social-card.ts` renders it to site/social-card.png
+     with Chrome; upload that file in the repository's Settings → General → Social preview too. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; width: 1280px; height: 640px; overflow: hidden; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+    color: #f2f2f4;
+    background:
+      radial-gradient(900px 520px at 18% 50%, rgb(255 255 255 / 0.07), transparent 70%),
+      linear-gradient(135deg, #232326, #161618);
+    display: flex; align-items: center; gap: 72px; padding: 0 96px; box-sizing: border-box;
+    -webkit-font-smoothing: antialiased;
+  }
+  img { width: 300px; height: 300px; flex: none; filter: drop-shadow(0 0 1px rgb(255 255 255 / 0.45)) drop-shadow(0 24px 48px rgb(0 0 0 / 0.6)); }
+  h1 { font-size: 104px; font-weight: 700; letter-spacing: -0.035em; margin: 0 0 8px; }
+  .tagline { font-size: 40px; line-height: 1.25; color: #d8d8de; margin: 0 0 36px; font-weight: 500; letter-spacing: -0.01em; }
+  .chips { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 40px; }
+  .chip { font-size: 24px; padding: 10px 20px; border-radius: 999px; background: rgb(255 255 255 / 0.07); border: 1px solid rgb(255 255 255 / 0.14); color: #e4e4e9; }
+  .meta { font-size: 24px; color: #939399; }
+  .meta b { color: #f2f2f4; font-weight: 600; }
+</style>
+</head>
+<body>
+  <img src="../../site/icon.svg" alt="">
+  <div>
+    <h1>Lenstica</h1>
+    <p class="tagline">Security monitoring for<br>your development machine</p>
+    <div class="chips">
+      <span class="chip">7-day package cooldown</span>
+      <span class="chip">Malware</span>
+      <span class="chip">Exposed secrets</span>
+      <span class="chip">AI-agent instructions</span>
+      <span class="chip">Open ports</span>
+    </div>
+    <div class="meta"><b>lenstica.com</b> · Free and open source · macOS, Linux, Windows</div>
+  </div>
+</body>
+</html>

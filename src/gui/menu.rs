@@ -11,7 +11,7 @@ use tauri::image::Image;
 use tauri::menu::{
     IconMenuItem, IsMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu,
 };
-use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager, Wry};
 
 use super::{AppState, Request, seen};
@@ -23,6 +23,8 @@ use crate::lenses::{self, store::RunResult};
 const TRAY_ID: &str = "lenstica";
 /// Findings listed per category submenu; the window shows them all.
 const MENU_LIMIT: usize = 25;
+/// New findings listed at the top of the menu.
+const NEW_LIMIT: usize = 8;
 
 #[derive(Clone)]
 pub enum Click {
@@ -64,17 +66,6 @@ pub fn create(app: &AppHandle) -> Result<()> {
         .menu(&menu)
         .show_menu_on_left_click(true)
         .on_menu_event(on_click)
-        // Opening the menu is looking at what it shows.
-        .on_tray_icon_event(|tray, event| {
-            if let TrayIconEvent::Click {
-                button: MouseButton::Left,
-                button_state: MouseButtonState::Down,
-                ..
-            } = event
-            {
-                looked(tray.app_handle());
-            }
-        })
         .build(app)?;
     refresh(app);
     Ok(())
@@ -95,6 +86,7 @@ fn on_click(app: &AppHandle, event: MenuEvent) {
             key,
         }) => {
             super::show_finding(app, category, &lens, &key);
+            opened(app, &lens, &key);
             Ok(())
         }
         Some(Click::ShowCategory(category)) => {
@@ -153,39 +145,18 @@ fn category_name(c: Category) -> String {
     i18n::message_or(&format!("categories.{}.title", c.id()), c.title(), &[])
 }
 
-/// A severity's row: its name, and how many at the right as the categories'
-/// counts are.
+/// A severity's row: its name, and how many in brackets, as the categories'.
 fn severity_row(severity: Severity, count: usize) -> String {
-    if cfg!(target_os = "macos") {
-        format!("{}\t{count}", severity_name(severity))
-    } else {
-        t!(
-            "menu.severityCount",
-            severity = severity_name(severity),
-            count = count
-        )
-    }
+    counted(&severity_name(severity), count)
 }
 
-/// A row's title with its counts at the right: "Packages\t● 27  278", the
-/// critical part in red (`menu_images.rs` lays it out). Elsewhere, where a
-/// title is shown as it is, the counts follow in brackets.
-fn counted(name: &str, total: usize, critical: usize) -> String {
-    if total == 0 {
-        return name.to_string();
-    }
-    #[cfg(target_os = "macos")]
-    {
-        use super::menu_images::{END, RED};
-        match critical {
-            0 => format!("{name}\t{total}"),
-            c => format!("{name}\t{RED}\u{25CF} {c}{END}   {total}"),
-        }
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = critical;
-        format!("{name} ({total})")
+/// A row's title with its count in brackets: "Packages (278)". (A count at the
+/// right, as the sidebar has, would need AppKit's tab stops, which a menu
+/// lays out unreliably.)
+fn counted(name: &str, total: usize) -> String {
+    match total {
+        0 => name.to_string(),
+        n => t!("menu.counted", name = name, count = n),
     }
 }
 
@@ -365,8 +336,7 @@ impl Builder<'_> {
         }
     }
 
-    /// A category's row as the sidebar shows it: its name, and at the right
-    /// how many need attention, after a red dot and the number of critical ones.
+    /// A category's row: its name, and how many need attention in brackets.
     fn title(&self, cfg: &Config, category: Category, members: &[&lenses::Registered]) -> String {
         let alerts: Vec<&Finding> = members
             .iter()
@@ -375,11 +345,7 @@ impl Builder<'_> {
             .flat_map(|res| res.findings.iter())
             .filter(|f| f.category == category && lenses::is_alert(cfg, f))
             .collect();
-        let critical = alerts
-            .iter()
-            .filter(|f| f.severity == Severity::Critical)
-            .count();
-        counted(&category_name(category), alerts.len(), critical)
+        counted(&category_name(category), alerts.len())
     }
 
     /// One category: its lenses' state, then its findings that need attention.
@@ -470,6 +436,51 @@ impl Builder<'_> {
         Ok(sub)
     }
 
+    /// The alerts not opened yet (those a notification told of), most severe
+    /// first, each as in its category; then a separator. Nothing when none are.
+    fn new_findings(
+        &mut self,
+        cfg: &Config,
+        items: &mut Vec<Box<dyn IsMenuItem<Wry>>>,
+    ) -> Result<()> {
+        let unseen = seen::unseen(cfg, self.results);
+        let mut new: Vec<(&Finding, &str)> = self
+            .results
+            .iter()
+            .filter_map(|(id, res)| Some((unseen.get(id)?, res)))
+            .flat_map(|(keys, res)| {
+                res.findings
+                    .iter()
+                    .filter(|f| keys.contains(&f.key))
+                    .map(move |f| (f, res.title.as_str()))
+            })
+            .collect();
+        if new.is_empty() {
+            return Ok(());
+        }
+        new.sort_by(|a, b| lenses::by_severity(a.0, b.0));
+        self.trace(0, &t!("menu.new"), None);
+        items.push(Box::new(self.item(
+            "new".to_string(),
+            &t!("menu.new"),
+            false,
+            None,
+        )?));
+        for (i, (f, title)) in new.iter().take(NEW_LIMIT).enumerate() {
+            items.push(Box::new(self.finding(&format!("new:f{i}"), f, title)?));
+        }
+        if new.len() > NEW_LIMIT {
+            items.push(Box::new(self.item(
+                "new:more".to_string(),
+                &t!("menu.newMore", count = new.len() - NEW_LIMIT),
+                true,
+                Some(Click::OpenWindow),
+            )?));
+        }
+        items.push(Box::new(PredefinedMenuItem::separator(self.app)?));
+        Ok(())
+    }
+
     fn menu(
         &mut self,
         cfg: &Config,
@@ -479,22 +490,6 @@ impl Builder<'_> {
         let app = self.app;
         let mut items: Vec<Box<dyn IsMenuItem<Wry>>> = Vec::new();
         let registry = lenses::registry(cfg);
-        // One column for the counts of the severities and the categories, as
-        // wide as they need.
-        #[cfg(target_os = "macos")]
-        super::menu_images::fit(
-            &counts
-                .iter()
-                .map(|&(s, n)| severity_row(s, n))
-                .chain(
-                    Category::ALL
-                        .into_iter()
-                        .map(|c| (c, lenses::in_category(&registry, c)))
-                        .filter(|(_, m)| !m.is_empty())
-                        .map(|(c, m)| self.title(cfg, c, &m)),
-                )
-                .collect::<Vec<_>>(),
-        );
         if self.results.is_empty() {
             items.push(Box::new(self.icon_item(
                 "headline".into(),
@@ -512,6 +507,7 @@ impl Builder<'_> {
                 None,
             )?));
         } else {
+            self.new_findings(cfg, &mut items)?;
             // How many findings of each severity, with its coloured dot; each opens the window.
             for &(severity, count) in counts {
                 items.push(Box::new(self.icon_item(
@@ -612,13 +608,6 @@ fn try_refresh(app: &AppHandle) -> Result<()> {
     })
     .filter(|&(_, n)| n > 0)
     .collect();
-    // New results while the window is in front are seen as they arrive.
-    if app
-        .get_webview_window("main")
-        .is_some_and(|w| w.is_focused().unwrap_or(false))
-    {
-        seen::mark(&cfg, &results);
-    }
     let mut builder = Builder {
         app,
         results: &results,
@@ -635,27 +624,22 @@ fn try_refresh(app: &AppHandle) -> Result<()> {
     set_icon(app, &cfg, &results, &alerts)
 }
 
-/// The user opened the menu or the window: what it shows is now seen, so the
-/// icon goes back to its usual colour.
-pub fn looked(app: &AppHandle) {
+/// The user opened one finding, from the menu or in the window: it's no longer
+/// new, so it leaves the menu's New and, with the last, the icon's orange.
+pub fn opened(app: &AppHandle, lens: &str, key: &str) {
     let cfg = Config::load().unwrap_or_default();
     let results = app.state::<AppState>().lock().results.clone();
-    seen::mark(&cfg, &results);
-    let enabled = lenses::enabled_ids(&cfg);
-    let alerts: Vec<Severity> = results
-        .iter()
-        .filter(|(id, _)| enabled.contains(*id))
-        .flat_map(|(_, r)| &r.findings)
-        .filter(|f| lenses::is_alert(&cfg, f))
-        .map(|f| f.severity)
-        .collect();
-    if let Err(e) = set_icon(app, &cfg, &results, &alerts) {
-        eprintln!("lenstica: cannot update the menu bar icon: {e:#}");
+    let was_new = seen::unseen(&cfg, &results)
+        .get(lens)
+        .is_some_and(|keys| keys.contains(key));
+    if was_new {
+        seen::open(&cfg, &results, lens, key);
+        refresh(app);
     }
 }
 
-/// The menu bar icon and tooltip: orange only while an alert is new (not yet
-/// seen in the menu or the window); the tooltip always counts every alert.
+/// The menu bar icon and tooltip: orange while an alert is new (not yet
+/// opened); the tooltip always counts every alert.
 fn set_icon(
     app: &AppHandle,
     cfg: &Config,
@@ -668,7 +652,7 @@ fn set_icon(
     let empty = results.is_empty();
     let glyph = if empty && alerts.is_empty() {
         Glyph::Checking
-    } else if seen::unseen(cfg, results) > 0 {
+    } else if !seen::unseen(cfg, results).is_empty() {
         Glyph::Problem
     } else {
         Glyph::Protected

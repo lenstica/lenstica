@@ -262,6 +262,10 @@ fn handle(app: &AppHandle, msg: &Value) -> Result<()> {
             };
             system::open_settings_pane(pane)?;
         }
+        // A finding opened in the window: no longer new.
+        "openedFinding" => {
+            super::menu::opened(app, str_field(msg, "lens")?, str_field(msg, "key")?);
+        }
         "openConfig" => crate::apps::open(crate::apps::Role::Editor, &config::ensure_exists()?)?,
         "ignorePackage" => {
             let entry = str_field(msg, "entry")?;

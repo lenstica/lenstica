@@ -8,21 +8,24 @@
 ## The menu
 
 The logo's three lenses in the menu bar, fading from the solid front lens to
-the faint back one. They are orange only while something that needs attention
-is new: found since you last opened the menu or the window. Opening either
-marks what is there as seen, and the icon goes back to the bar's colour even if
-findings remain (the tooltip always gives the count). A finding that goes away
-and comes back counts as new again. The lenses are outlined while the first
-checks run.
+the faint back one. They are orange while a finding that needs attention is
+new: found (and notified) but not opened yet. A finding is opened by picking it
+in the window or with Show in Lenstica in the menu; opening the menu or the
+window alone doesn't count. Once every new one has been opened, the icon goes
+back to the bar's colour even if findings remain (the tooltip always gives the
+count). A finding that goes away and comes back counts as new again. The lenses
+are outlined while the first checks run.
 
-The menu starts with how many findings there are of each severity, from
-Critical to Low, each with its coloured dot and its count at the right; clicking one opens the window.
+The menu starts with **New**: the findings not opened yet, most severe first
+(up to eight, then how many more), each with the same submenu as in its
+category. Then how many findings there are of each severity, from
+Critical to Low, each with its coloured dot and its count in brackets
+("Critical (27)"); clicking one opens the window.
 When nothing needs attention it says so instead, with the cooldown. Then it
 has one submenu per [category](lenses.md#categories) (AI agents,
 Packages, Software, Secrets, Malware, Network, and Privacy once a lens
-covers it), each with the icon the window's sidebar gives it and, at the
-right as in the sidebar, how many of its findings need attention, after a red
-dot with the number of critical ones. Inside, each of the category's lenses has a line with its own dot and summary
+covers it), each with the icon the window's sidebar gives it and how many of
+its findings need attention in brackets ("Packages (277)"). Inside, each of the category's lenses has a line with its own dot and summary
 (a lens that is off says so, and whether it is third party), then come the
 findings needing attention. Each has a severity icon (filled red octagon
 critical, orange triangle high, amber circle medium, blue `i` low, grey dot

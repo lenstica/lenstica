@@ -116,8 +116,11 @@
           : t("category.headlineNothing"),
   );
 
+  // Picking a finding (not the first one shown by itself) opens it: no longer new.
   function show(id: string) {
     selected = id;
+    const item = items.find((i) => i.id === id);
+    if (item) post({ type: "openedFinding", lens: item.lens, key: item.key });
     tick().then(() => list?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" }));
   }
 

@@ -802,8 +802,10 @@
   },
   "menu": {
     "checking": "Checking…",
+    "new": "New",
+    "newMore": "{count} more new in Lenstica",
     "clear": "Nothing needs attention · {days}-day cooldown",
-    "severityCount": "{severity}  {count}",
+    "counted": "{name} ({count})",
     "off": "Off",
     "offThirdParty": "Off · third party, opt in from Lenstica",
     "notRun": "Not run yet",

@@ -181,10 +181,6 @@ pub fn run(open_window: Option<String>) -> Result<()> {
             Ok(())
         })
         .on_window_event(|window, event| {
-            // Bringing the window to the front is looking at the findings.
-            if let WindowEvent::Focused(true) = event {
-                menu::looked(window.app_handle());
-            }
             if let WindowEvent::Destroyed = event {
                 // Back to a menu bar app: no Dock icon without a window.
                 #[cfg(target_os = "macos")]

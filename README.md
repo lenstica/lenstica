@@ -168,7 +168,7 @@ committed, so building Lenstica needs no Node; after changing `ui/`, rebuild
 it and commit both:
 
 ```sh
-cd ui && pnpm install && pnpm check && pnpm build
+cd ui && bun install && bun run check && bun run build
 ```
 
 Build pages from the components in `ui/src/lib/components/` (every button

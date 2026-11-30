@@ -19,7 +19,7 @@ message a translation leaves out.
    `other`); `other` is required.
 4. `cargo test` checks the file against English: no keys English does not
    have, the same shapes, and only English's placeholders. Then
-   `cd ui && pnpm build` and build the app.
+   `cd ui && bun run build` and build the app.
 
 Nothing else needs listing: the window finds every file in `i18n/`, and the
 app embeds them when it is built. A translation may be partial; what it

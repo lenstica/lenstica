@@ -116,7 +116,7 @@ lenstica (one binary: CLI + menu bar app + MCP server)
 ├── src/migrate.rs            moving over from the pre-rename `cooldown` paths
 ├── i18n/                     the app's text, one JSON file per language (window, menu, notifications)
 ├── ui/                       the window: Svelte 5 + Vite + Tailwind CSS + Bits UI, design tokens in ui/src/app.css
-└── assets/ui/                the window as built by `pnpm build` (committed; rendered by the system web view)
+└── assets/ui/                the window as built by `bun run build` (committed; rendered by the system web view)
 ```
 
 ### 4.2 How a lens runs
@@ -585,10 +585,11 @@ Newest last. Dates are when the work landed in the local build.
 | D-10 | 2026-11-02 | Bundle id `com.lenstica.app`, login item `com.lenstica.agent` | Reverse-DNS of the owned domain |
 | D-11 | 2026-11-03 | The window and menu are organised by category, not by lens; lenses register with categories, findings carry a category and a free-form topic | Users think in risks (my agents, my packages, my secrets), not in checks; one lens can cover several (OSV: vulnerabilities and malware) |
 | D-12 | 2026-11-03 | Third-party lenses are opt-in, OSV.dev included | Nothing about the user's packages leaves the machine for a third party, and no third-party tool is recommended, without their say |
-| D-13 | 2026-11-03 | Window on Svelte 5 + Vite + Tailwind CSS v4 + Bits UI; the build output in `assets/ui/` is committed | Components and one design system (#33); committed output keeps `cargo install` and `cargo tauri build` free of Node; npm dependencies held to the 7-day cooldown by pnpm |
+| D-13 | 2026-11-03 | Window on Svelte 5 + Vite + Tailwind CSS v4 + Bits UI; the build output in `assets/ui/` is committed | Components and one design system (#33); committed output keeps `cargo install` and `cargo tauri build` free of Node; npm dependencies held to the 7-day cooldown by `ui/bunfig.toml` |
 | D-14 | 2026-11-03 | The project picker only filters what the window shows; findings are attributed to projects by their locations' paths | No change to how lenses run; a finding in several repositories shows in each, with that repository's locations |
 | D-15 | 2026-11-03 | Prompt templates use a small Mustache subset (`{{name}}`, `{{#name}}…{{/name}}`, `{{^name}}…{{/name}}`), written in-house | Enough for optional lines; no template-engine dependency; a mistake is refused when saved rather than producing a broken prompt |
 | D-16 | 2026-11-03 | The app's text lives in one JSON file per language (`i18n/`), shared by the window (`t()`, plurals by `Intl.PluralRules`) and Rust (`t!`, CLDR integer rules in `src/i18n.rs`); English is source and fallback; no i18n library | One file to add a language; the window's keys are type-checked against English, and a test checks every translation's keys, shapes and placeholders; no dependency |
+| D-17 | 2026-11-29 | The window's dependencies are installed and built with Bun instead of pnpm; `ui/bunfig.toml` sets the 7-day `minimumReleaseAge` and the isolated linker | One JavaScript toolchain; the cooldown is set in the repository rather than in each contributor's global config; the build output is unchanged |
 
 ## 11. Open questions
 

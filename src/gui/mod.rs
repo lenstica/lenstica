@@ -81,7 +81,7 @@ impl AppState {
     }
 }
 
-// `generate_context!` embeds `assets/ui` (built from `ui/` by `pnpm build`),
+// `generate_context!` embeds `assets/ui` (built from `ui/` by `bun run build`),
 // but the compiler does not see those files as inputs, so a rebuilt page alone
 // would ship the old one. Including them makes any change rebuild the crate.
 const _: &[u8] = include_bytes!("../../assets/ui/index.html");

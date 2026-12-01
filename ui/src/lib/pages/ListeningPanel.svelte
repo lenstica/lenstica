@@ -2,7 +2,6 @@
   // The Network page's live view: every program accepting TCP connections,
   // split into what other devices can reach and what only this machine can,
   // each with the severity of the listening-ports finding that covers it.
-  import { onDestroy } from "svelte";
   import { Network, RefreshCw } from "@lucide/svelte";
   import { listListening, post } from "../api";
   import BoxRow from "../components/BoxRow.svelte";
@@ -41,10 +40,12 @@
         if (mine === asked) loading = false;
       });
   }
-  load();
   // Programs start and stop all the time: keep the list current while the page is open.
-  const timer = setInterval(() => document.hidden || loading || load(), 10_000);
-  onDestroy(() => clearInterval(timer));
+  $effect(() => {
+    load();
+    const timer = setInterval(() => document.hidden || loading || load(), 10_000);
+    return () => clearInterval(timer);
+  });
 
   const lens = $derived(model.state?.lenses.find((l) => l.id === LISTENING_LENS));
   const findings = $derived(new Map((lens?.enabled ? (lens.result?.findings ?? []) : []).map((f) => [f.key, f])));

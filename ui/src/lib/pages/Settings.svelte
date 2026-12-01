@@ -2,6 +2,7 @@
   // Everything otherwise edited by hand, saved straight into the settings
   // file with its comments kept, in sections (`#settings/<section>`). Lenses
   // are turned on and off in their category.
+  import { onMount } from "svelte";
   import { Tabs } from "bits-ui";
   import { Bot, Check, ClipboardCopy, FileText, RefreshCw, Wrench } from "@lucide/svelte";
   import { post, type SettingValue } from "../api";
@@ -20,6 +21,8 @@
   import LinkButton from "../components/LinkButton.svelte";
   import { i18n, LANGUAGES, t, type Key } from "../i18n/index.svelte";
   import { model } from "../model.svelte";
+  import { repos } from "../repos.svelte";
+  import { go, router } from "../router.svelte";
   import { appOptions, type Role } from "../openers";
   import { sectionOf, sections } from "../sections";
   import PromptTemplates from "./PromptTemplates.svelte";
@@ -35,11 +38,14 @@
     why?: Key;
   };
 
+  // Repositories are looked for afresh each time Settings opens.
+  onMount(() => repos.load());
+
   const s = $derived(model.state!);
   const get = (path: string[]) => path.reduce<any>((v, k) => (v == null ? v : v[k]), s.settings);
   const save = (path: string[], value: SettingValue) =>
     post({ type: "setting", path, value }).then(() => {
-      if (path[0] === "scan") model.loadRepos();
+      if (path[0] === "scan") repos.load();
     });
   /** A whole number within the setting's bounds; anything else puts back what was there. */
   function saveNumber(set: Setting, input: HTMLInputElement, previous: unknown) {
@@ -55,7 +61,7 @@
   const severities = ["low", "medium", "high", "critical"];
   const severityOptions = (values: string[]) => values.map((v) => ({ value: v, label: t(`severity.${v}` as Key) }));
 
-  const section = $derived(sectionOf(model.route.sub));
+  const section = $derived(sectionOf(router.route.sub));
 
   // Each group: its heading, an optional note, and its settings.
   const GROUPS: Record<string, [Key, Key | null, Setting[]]> = {
@@ -201,7 +207,7 @@
 
     <Tabs.Root
       value={section.id}
-      onValueChange={(id) => model.go("settings", id)}
+      onValueChange={(id) => go("settings", id)}
       orientation="vertical"
       class="mt-6 grid grid-cols-[210px_minmax(0,1fr)] items-start gap-8"
     >
@@ -344,20 +350,20 @@
               <div>
                 {@render group("look")}
                 {#snippet checkNow()}
-                  <Button onclick={() => model.loadRepos()} disabled={model.reposStatus === "loading"}>
-                    <RefreshCw size={14} class={model.reposStatus === "loading" ? "animate-spin motion-reduce:animate-none" : ""} />{t("settings.fields.checkNow")}
+                  <Button onclick={() => repos.load()} disabled={repos.status === "loading"}>
+                    <RefreshCw size={14} class={repos.status === "loading" ? "animate-spin motion-reduce:animate-none" : ""} />{t("settings.fields.checkNow")}
                   </Button>
                 {/snippet}
                 <SectionHeading level={3} title={t("settings.groups.repositories")} note={t("settings.groups.repositoriesNote")} action={checkNow} class="mt-7" />
                 <Card>
-                  {#if model.reposStatus === "loading" && !model.repos.length}
+                  {#if repos.status === "loading" && !repos.list.length}
                     <div class="px-4 py-3 text-sm text-muted" role="status">{t("settings.fields.looking")}</div>
-                  {:else if model.reposStatus === "error"}
-                    <div class="px-4 py-3 text-sm">{t("settings.fields.couldNotList")}<div class="text-xs text-muted">{model.reposError}</div></div>
-                  {:else if !model.repos.length}
+                  {:else if repos.status === "error"}
+                    <div class="px-4 py-3 text-sm">{t("settings.fields.couldNotList")}<div class="text-xs text-muted">{repos.error}</div></div>
+                  {:else if !repos.list.length}
                     <div class="px-4 py-3 text-sm text-muted">{t("settings.fields.noRepos")}</div>
                   {:else}
-                    {#each model.repos as r (r.path)}
+                    {#each repos.list as r (r.path)}
                       {#snippet inherited()}
                         {#if r.inherited}<Tag title={t("settings.fields.excludedTitle")}>{t("settings.fields.excluded")}</Tag>{/if}
                       {/snippet}
@@ -370,7 +376,7 @@
                         <Switch
                           checked={!r.excluded}
                           label={r.excluded ? t("settings.fields.searchAgain") : t("settings.fields.leaveOut")}
-                          onchange={(on) => post({ type: "toggleExclude", path: r.path, excluded: !on }).then(() => model.loadRepos())}
+                          onchange={(on) => post({ type: "toggleExclude", path: r.path, excluded: !on }).then(() => repos.load())}
                         />
                       </FieldRow>
                     {/each}

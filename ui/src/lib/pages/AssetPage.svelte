@@ -1,8 +1,8 @@
 <script lang="ts">
   // One kind of asset: everything of that kind on this machine, grouped by
   // where it comes from and searchable, with each one's details and the
-  // findings about it. Looked for afresh each time the page opens.
-  import { tick } from "svelte";
+  // findings about it. Looked for afresh each time the page is shown.
+  import { tick, untrack } from "svelte";
   import { Play, RefreshCw, Search, Settings2, Shield, ShieldAlert } from "@lucide/svelte";
   import { post, startEngine } from "../api";
   import {
@@ -36,7 +36,11 @@
   import Tag from "../components/Tag.svelte";
   import TextField from "../components/TextField.svelte";
   import { ago, t, tOr } from "../i18n/index.svelte";
-  import { model, norm, rank, SEVERITIES, type LensState } from "../model.svelte";
+  import { discovery, loadAssets } from "../discovery.svelte";
+  import { model, rank, SEVERITIES, type LensState } from "../model.svelte";
+  import { norm, repos } from "../repos.svelte";
+  import { go, router } from "../router.svelte";
+  import { toast } from "../toasts.svelte";
   import { shortPath } from "../paths";
   import type { Asset, AssetKind, Item, Permission } from "../types";
 
@@ -61,10 +65,17 @@
   let selected = $state<string | null>(null);
   let list: HTMLDivElement | undefined = $state();
 
+  // Each time the page is shown, asked for again included (a new route each
+  // time); a kind looked for in the last 15 seconds is left as it is.
+  $effect(() => {
+    void router.route;
+    untrack(() => loadAssets([kind]));
+  });
+
   const title = $derived(kindTitle(kind));
   const purpose = $derived(tOr(`assets.kinds.${kind}.description`, ""));
-  const found = $derived(model.assets[kind]);
-  const looking = $derived(model.assetsLoading.includes(kind));
+  const found = $derived(discovery.found[kind]);
+  const looking = $derived(discovery.loading.includes(kind));
   const all = $derived(found?.assets ?? []);
   // Rust sorts by source, those without one last.
   const sources = $derived([...new Set(all.map((a) => a.source))]);
@@ -120,16 +131,16 @@
   );
   const running = $derived(all.filter((a) => a.status === "running").length);
   // The lookup as a lens: running while it looks, failed when it could not, else clear.
-  const lensState = $derived<LensState>(looking ? "running" : model.assetsError[kind] && !found ? "failed" : found ? "clear" : "never");
+  const lensState = $derived<LensState>(looking ? "running" : discovery.errors[kind] && !found ? "failed" : found ? "clear" : "never");
   const lookStatus = $derived(
     looking
       ? t("assets.looking")
       : found
-        ? `${t("assets.count", { count: all.length })} · ${t("assets.looked", { ago: ago(new Date(model.assetsAt[kind] ?? model.now).toISOString(), model.now) })}`
+        ? `${t("assets.count", { count: all.length })} · ${t("assets.looked", { ago: ago(new Date(discovery.at[kind] ?? model.now).toISOString(), model.now) })}`
         : "",
   );
   const about = $derived(new Map(all.map((a) => [a.id, model.findingsAbout(kind, a)])));
-  const alertsOf = (a: Asset) => (about.get(a.id) ?? []).filter(model.isAlert);
+  const alertsOf = (a: Asset) => (about.get(a.id) ?? []).filter((i) => model.isAlert(i));
   // Rust sorts by source, and groups keep that order, so the arrow keys (which follow `shown`) move down the list as drawn.
   const worst = (items: Item[]) => SEVERITIES[items.reduce((m, i) => Math.max(m, rank(i.severity)), 0)];
 
@@ -161,9 +172,9 @@
     starting = [...starting, engine];
     try {
       await startEngine(engine);
-      model.loadAssets([kind], true);
+      loadAssets([kind], true);
     } catch (e) {
-      model.toast(t("assets.startFailed", { name: engine, error: String(e) }), false);
+      toast(t("assets.startFailed", { name: engine, error: String(e) }), false);
     } finally {
       starting = starting.filter((n) => n !== engine);
     }
@@ -202,7 +213,7 @@
   });
 
   // A repository the project picker offers (one left out of checks is not).
-  const project = $derived(kind === "repositories" && current?.path ? model.projects.find((p) => p.path === norm(current.path!)) : undefined);
+  const project = $derived(kind === "repositories" && current?.path ? repos.projects.find((p) => p.path === norm(current.path!)) : undefined);
 </script>
 
 <!-- Running, paused or stopped, as a dot named for screen readers. -->
@@ -270,7 +281,7 @@
     label={t("assets.checkNow")}
     disabled={looking}
     class={looking ? "[&_svg]:animate-spin motion-reduce:[&_svg]:animate-none" : ""}
-    onclick={() => model.loadAssets([kind], true)}
+    onclick={() => loadAssets([kind], true)}
   />
 {/snippet}
 
@@ -280,8 +291,8 @@
   <section class="mt-4 flex min-h-0 flex-1 flex-col">
     {#if !found}
       <Card>
-        {#if model.assetsError[kind] && !looking}
-          <Empty title={t("assets.loadError")}>{model.assetsError[kind]}</Empty>
+        {#if discovery.errors[kind] && !looking}
+          <Empty title={t("assets.loadError")}>{discovery.errors[kind]}</Empty>
         {:else}
           <Empty title={t("assets.looking")} />
         {/if}
@@ -368,7 +379,7 @@
         {#if current}
           <Card class="max-h-full self-start overflow-y-auto overflow-x-hidden p-5" aria-live="polite">
             {@const findings = about.get(current.id) ?? []}
-            {@const alerts = findings.filter(model.isAlert)}
+            {@const alerts = findings.filter((i) => model.isAlert(i))}
             <SectionHeading level={3} size="xl" title={current.name} />
 
             {#each current.tags as tag, n (n)}
@@ -437,8 +448,8 @@
               <div class="mt-4">
                 <Button
                   onclick={() => {
-                    model.setScope(project.path);
-                    model.go("overview");
+                    repos.setScope(project.path);
+                    go("overview");
                   }}
                 >
                   {t("assets.showProject")}
@@ -458,7 +469,7 @@
               <Card>
                 {#each findings.slice(0, 25) as i (i.id)}
                   {#snippet icon()}<SeverityIcon severity={i.severity} />{/snippet}
-                  <ListRow title={i.title} subtitle={i.lensTitle} leading={icon} onclick={() => model.go(i.category, i.id)} />
+                  <ListRow title={i.title} subtitle={i.lensTitle} leading={icon} onclick={() => go(i.category, i.id)} />
                 {/each}
               </Card>
             {/if}

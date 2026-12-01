@@ -2,13 +2,13 @@
   // What just happened, briefly. Problems are announced at once; the rest politely.
   // Each slides up and fades in, and fades out; still for those who ask for less motion.
   import { fade, fly } from "svelte/transition";
-  import { model } from "../model.svelte";
+  import { toasts } from "../toasts.svelte";
 
   const still = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 </script>
 
 <div class="pointer-events-none fixed bottom-4 right-4 z-50 flex flex-col items-end gap-2" aria-live="polite">
-  {#each model.toasts as toast (toast.id)}
+  {#each toasts as toast (toast.id)}
     <div
       role={toast.ok ? "status" : "alert"}
       in:fly={{ y: 8, duration: still ? 0 : 180 }}

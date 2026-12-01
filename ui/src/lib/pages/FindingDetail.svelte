@@ -8,7 +8,8 @@
   import SectionHeading from "../components/SectionHeading.svelte";
   import SeverityIcon from "../components/SeverityIcon.svelte";
   import { t } from "../i18n/index.svelte";
-  import { model, topicTitle } from "../model.svelte";
+  import { topicTitle } from "../categories";
+  import { model } from "../model.svelte";
   import { shortPath } from "../paths";
   import { option, popover, popoverOffset } from "../styles";
   import type { Category, Item, Severity } from "../types";

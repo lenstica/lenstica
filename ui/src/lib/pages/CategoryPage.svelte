@@ -20,7 +20,10 @@
   import TextField from "../components/TextField.svelte";
   import { t } from "../i18n/index.svelte";
   import { severityIcon, severityTint } from "../icons";
-  import { ALL, categoryTitle, model, rank, SEVERITIES, topicTitle } from "../model.svelte";
+  import { categoryTitle, topicTitle } from "../categories";
+  import { model, rank, SEVERITIES } from "../model.svelte";
+  import { ALL, repos } from "../repos.svelte";
+  import { router } from "../router.svelte";
   import type { Category, Item, Lens, Severity } from "../types";
   import FindingDetail from "./FindingDetail.svelte";
   import LensCard from "./LensCard.svelte";
@@ -38,7 +41,7 @@
   const lenses = $derived(model.lensesIn(category.id));
   const on = $derived(lenses.filter((l) => l.enabled));
   const items = $derived(model.itemsIn(category.id));
-  const alerts = $derived(items.filter(model.isAlert));
+  const alerts = $derived(items.filter((i) => model.isAlert(i)));
   const bySeverity = $derived(items.filter((i) => rank(i.severity) >= rank(minimum)));
   // The category's topics, and any other a lens used.
   const topics = $derived([
@@ -143,7 +146,7 @@
   // project, once, when it is known. Only the target and whether it is known
   // are tracked: new results, or the user changing the filters or the
   // project afterwards, must not reset them.
-  const target = $derived(model.route.page === category.id ? model.route.sub : null);
+  const target = $derived(router.route.page === category.id ? router.route.sub : null);
   const targetKnown = $derived(!!target && model.items.some((i) => i.id === target));
   $effect(() => {
     if (!target || !targetKnown) return;
@@ -152,7 +155,7 @@
       topic = "";
       query = "";
       minimum = "info";
-      if (!model.scoped.some((i) => i.id === id)) model.setScope(ALL);
+      if (!model.scoped.some((i) => i.id === id)) repos.setScope(ALL);
       tick().then(() => {
         show(id);
         list?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: "center" });

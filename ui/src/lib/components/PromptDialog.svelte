@@ -7,6 +7,7 @@
   import { post, promptText } from "../api";
   import { t } from "../i18n/index.svelte";
   import { model } from "../model.svelte";
+  import { go } from "../router.svelte";
   import Button from "./Button.svelte";
   import Callout from "./Callout.svelte";
   import CodeBlock from "./CodeBlock.svelte";
@@ -44,7 +45,7 @@
 
   function editTemplates() {
     model.prompt = null;
-    model.go("settings", "agents");
+    go("settings", "agents");
   }
 
   function keys(e: KeyboardEvent) {

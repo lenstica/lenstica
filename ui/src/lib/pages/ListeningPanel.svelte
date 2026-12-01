@@ -14,6 +14,7 @@
   import { t } from "../i18n/index.svelte";
   import { severityIcon, severityTint } from "../icons";
   import { model, rank } from "../model.svelte";
+  import { go } from "../router.svelte";
   import type { Listening } from "../types";
 
   const LENS = "listening-ports";
@@ -78,7 +79,7 @@
     tint={f ? severityTint(f.severity) : null}
     iconLabel={f ? t(`severity.${f.severity}`) : undefined}
     hint={f ? t("network.showFinding") : l.path}
-    onclick={f ? () => model.go("network", `${f.lens}|${f.key}`) : undefined}
+    onclick={f ? () => go("network", `${f.lens}|${f.key}`) : undefined}
   />
 {/snippet}
 

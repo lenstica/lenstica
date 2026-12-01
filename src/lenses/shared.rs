@@ -90,7 +90,7 @@ pub fn inventory(
 }
 
 fn to_api(collected: &Collected) -> lenstica_lens::Inventory {
-    use lenstica_lens::{Ecosystem, Package, Source};
+    use lenstica_lens::Source;
     let sources = collected
         .sources
         .iter()
@@ -103,15 +103,7 @@ fn to_api(collected: &Collected) -> lenstica_lens::Inventory {
                 s.entries
                     .iter()
                     .filter(|e| e.public)
-                    .map(|e| Package {
-                        ecosystem: match e.pkg.eco {
-                            audit::lockfiles::Ecosystem::Npm => Ecosystem::Npm,
-                            audit::lockfiles::Ecosystem::Pypi => Ecosystem::Pypi,
-                            audit::lockfiles::Ecosystem::Crates => Ecosystem::Crates,
-                        },
-                        name: e.pkg.name.clone(),
-                        version: e.pkg.version.clone(),
-                    })
+                    .map(|e| e.pkg.clone())
                     .collect(),
             )
         })

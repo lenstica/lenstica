@@ -470,6 +470,19 @@ pub struct Package {
     pub version: String,
 }
 
+/// `npm:react@19.0.0`: one version of one package, as caches key it.
+impl fmt::Display for Package {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "{}:{}@{}",
+            self.ecosystem.label(),
+            self.name,
+            self.version
+        )
+    }
+}
+
 /// A lockfile or a global install.
 #[derive(Clone, Debug)]
 #[non_exhaustive]
@@ -740,6 +753,23 @@ mod tests {
         );
         assert!(report.passing.is_empty() && report.actions.is_empty());
         assert_eq!(report.findings[0].category, Category::Secrets);
+    }
+
+    /// Caches on disk are keyed by this text: it must not change.
+    #[test]
+    fn a_package_reads_as_its_cache_key() {
+        let p = Package {
+            ecosystem: Ecosystem::Pypi,
+            name: "typing_extensions".into(),
+            version: "4.4.0".into(),
+        };
+        assert_eq!(p.to_string(), "pypi:typing_extensions@4.4.0");
+        let scoped = Package {
+            ecosystem: Ecosystem::Npm,
+            name: "@scope/name".into(),
+            version: "1.0.0".into(),
+        };
+        assert_eq!(scoped.to_string(), "npm:@scope/name@1.0.0");
     }
 
     #[test]

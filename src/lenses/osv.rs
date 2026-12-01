@@ -82,10 +82,6 @@ struct Advisory {
     url: String,
 }
 
-fn package_key(p: &Package) -> String {
-    format!("{}:{}@{}", p.ecosystem.label(), p.name, p.version)
-}
-
 impl Cache {
     fn load(dir: &Path) -> Self {
         let mut cache: Self = files::read_state_or_default(&dir.join("osv.json"));
@@ -256,7 +252,7 @@ fn refresh_packages(
         .filter(|p| {
             cache
                 .packages
-                .get(&package_key(p))
+                .get(&p.to_string())
                 .is_none_or(|(t, _)| now - t >= refresh_secs)
         })
         .collect();
@@ -287,7 +283,7 @@ fn refresh_packages(
             pages = next_pages;
         }
         for (p, vulns) in chunk.iter().zip(found) {
-            cache.packages.insert(package_key(p), (now, vulns));
+            cache.packages.insert(p.to_string(), (now, vulns));
         }
         cache.save(&cx.state_dir)?;
     }
@@ -595,7 +591,7 @@ impl Lens for Vulnerabilities {
             }
             let wanted: BTreeMap<String, String> = packages
                 .iter()
-                .filter_map(|p| cache.packages.get(&package_key(p)))
+                .filter_map(|p| cache.packages.get(&p.to_string()))
                 .flat_map(|(_, v)| v.iter().cloned())
                 .collect();
             if let Err(e) = refresh_advisories(&mut cache, &wanted, cx) {
@@ -606,7 +602,7 @@ impl Lens for Vulnerabilities {
         let mut findings = Vec::new();
         let mut checked = 0;
         for pkg in &packages {
-            let Some((_, ids)) = cache.packages.get(&package_key(pkg)) else {
+            let Some((_, ids)) = cache.packages.get(&pkg.to_string()) else {
                 continue;
             };
             checked += 1;

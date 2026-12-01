@@ -34,7 +34,7 @@ use serde_json::Value;
 
 use super::shared::{self, plural};
 use crate::audit;
-use crate::audit::lockfiles::{Ecosystem, Pkg};
+use crate::audit::lockfiles::{Ecosystem, Package};
 use crate::audit::registry::{Cache as RegistryCache, RETRY_AFTER_SECS};
 use crate::config::Config;
 use crate::duration::humanize;
@@ -64,7 +64,7 @@ const GHCR_AUTH: &str = "Authorization: Bearer QQ==";
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Lookup {
     /// The npm registry or PyPI.
-    Registry(Pkg),
+    Registry(Package),
     /// A Homebrew bottle: `ghcr.io/v2/homebrew/core/<repo>/manifests/<tag>`.
     Bottle { repo: String, tag: String },
     /// A Homebrew cask's download.
@@ -435,8 +435,8 @@ fn tools(cfg: &Config, ctx: &Ctx, by_brew: bool, by_rustup: bool) -> Vec<Item> {
                 };
                 out.push(item(
                     kind,
-                    Lookup::Registry(Pkg {
-                        eco,
+                    Lookup::Registry(Package {
+                        ecosystem: eco,
                         name: package.to_string(),
                         version: text.clone(),
                     }),
@@ -496,7 +496,7 @@ fn fill(
     let mut problems = Vec::new();
 
     // npm and PyPI: through the package audit's cache.
-    let packages: BTreeSet<Pkg> = items
+    let packages: BTreeSet<Package> = items
         .iter()
         .filter_map(|i| match &i.lookup {
             Lookup::Registry(p) => Some(p.clone()),

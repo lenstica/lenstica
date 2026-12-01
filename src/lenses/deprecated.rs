@@ -70,7 +70,12 @@ impl Lens for Deprecated {
                 Status::Fine => continue,
             };
             let mut f = Finding::new(
-                format!("{kind}|{}|{}|{}", pkg.eco.label(), pkg.name, pkg.version),
+                format!(
+                    "{kind}|{}|{}|{}",
+                    pkg.ecosystem.label(),
+                    pkg.name,
+                    pkg.version
+                ),
                 severity,
                 Category::Packages,
                 format!("{} {} is {kind}", pkg.name, pkg.version),

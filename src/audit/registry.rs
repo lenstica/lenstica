@@ -16,7 +16,7 @@ use anyhow::{Context, Result};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
-use super::lockfiles::{Ecosystem, Pkg};
+use super::lockfiles::{Ecosystem, Package};
 use crate::config::Audit;
 use crate::duration::{DAY, WEEK};
 use crate::files;
@@ -68,10 +68,6 @@ impl<'a> Status<'a> {
     }
 }
 
-fn version_key(pkg: &Pkg) -> String {
-    format!("{}:{}@{}", pkg.eco.label(), pkg.name, pkg.version)
-}
-
 pub struct Progress<'a> {
     pub report: &'a dyn Fn(usize, usize),
 }
@@ -112,20 +108,20 @@ impl Cache {
             .context("cannot save the publish-time cache")
     }
 
-    pub fn lookup(&self, pkg: &Pkg) -> Option<DateTime<Utc>> {
-        let raw = self.published.get(&version_key(pkg))?;
+    pub fn lookup(&self, pkg: &Package) -> Option<DateTime<Utc>> {
+        let raw = self.published.get(&pkg.to_string())?;
         DateTime::parse_from_rfc3339(raw)
             .ok()
             .map(|t| t.with_timezone(&Utc))
     }
 
     /// `None` when never checked.
-    pub fn status(&self, pkg: &Pkg) -> Option<Status<'_>> {
-        self.status.get(&version_key(pkg)).map(|s| Status::parse(s))
+    pub fn status(&self, pkg: &Package) -> Option<Status<'_>> {
+        self.status.get(&pkg.to_string()).map(|s| Status::parse(s))
     }
 
-    fn needs_fetch(&self, pkg: &Pkg, now: i64, want_status: bool) -> bool {
-        let key = version_key(pkg);
+    fn needs_fetch(&self, pkg: &Package, now: i64, want_status: bool) -> bool {
+        let key = pkg.to_string();
         // A name or version the registry did not know waits a day either way.
         let backing_off = self
             .fetched
@@ -145,7 +141,7 @@ impl Cache {
     /// `want_status` also deprecated/yanked status older than a week.
     pub fn fill(
         &mut self,
-        wanted: &BTreeSet<Pkg>,
+        wanted: &BTreeSet<Package>,
         cfg: &Audit,
         search: &std::ffi::OsStr,
         now: DateTime<Utc>,
@@ -154,15 +150,15 @@ impl Cache {
     ) -> Result<()> {
         let now_ts = now.timestamp();
         // npm and crates.io answer every version of a name in one document.
-        let mut by_name: BTreeMap<(Ecosystem, String), Vec<Pkg>> = BTreeMap::new();
+        let mut by_name: BTreeMap<(Ecosystem, String), Vec<Package>> = BTreeMap::new();
         let mut jobs: Vec<Job> = Vec::new();
         for pkg in wanted
             .iter()
             .filter(|p| self.needs_fetch(p, now_ts, want_status))
         {
-            match pkg.eco {
+            match pkg.ecosystem {
                 Ecosystem::Npm | Ecosystem::Crates => by_name
-                    .entry((pkg.eco, pkg.name.clone()))
+                    .entry((pkg.ecosystem, pkg.name.clone()))
                     .or_default()
                     .push(pkg.clone()),
                 Ecosystem::Pypi => jobs.push(Job {
@@ -174,6 +170,8 @@ impl Cache {
                     ),
                     pkgs: vec![pkg.clone()],
                 }),
+                // A registry Lenstica does not read: nothing to ask.
+                _ => {}
             }
         }
         // Every wanted version of a name rides on the one document fetched for it.
@@ -181,7 +179,7 @@ impl Cache {
             pkgs.extend(
                 wanted
                     .iter()
-                    .filter(|p| p.eco == *eco && &p.name == name)
+                    .filter(|p| p.ecosystem == *eco && &p.name == name)
                     .cloned(),
             );
             pkgs.sort();
@@ -219,7 +217,7 @@ impl Cache {
                 self.absorb(job, &file, now_ts);
                 let _ = fs::remove_file(&file);
                 for p in &job.pkgs {
-                    let key = version_key(p);
+                    let key = p.to_string();
                     if self.lookup(p).is_none() {
                         self.fetched.insert(key, now_ts);
                     } else {
@@ -241,7 +239,7 @@ impl Cache {
         let Ok(body) = fs::read_to_string(file) else {
             return;
         };
-        match job.pkgs[0].eco {
+        match job.pkgs[0].ecosystem {
             Ecosystem::Crates => {
                 // One JSON object per line, one line per published version.
                 let mut versions: HashMap<String, IndexLine> = HashMap::new();
@@ -254,7 +252,7 @@ impl Cache {
                     let Some(entry) = versions.get(&p.version) else {
                         continue;
                     };
-                    let key = version_key(p);
+                    let key = p.to_string();
                     if let Some(t) = &entry.pubtime {
                         self.published.insert(key.clone(), t.clone());
                     }
@@ -272,7 +270,7 @@ impl Cache {
                     return;
                 };
                 for p in &job.pkgs {
-                    let key = version_key(p);
+                    let key = p.to_string();
                     if let Some(t) = doc.time.get(&p.version) {
                         self.published.insert(key.clone(), t.clone());
                     }
@@ -292,7 +290,7 @@ impl Cache {
                 let Ok(doc) = serde_json::from_str::<PypiRelease>(&body) else {
                     return;
                 };
-                let key = version_key(&job.pkgs[0]);
+                let key = job.pkgs[0].to_string();
                 let earliest = doc
                     .urls
                     .iter()
@@ -318,13 +316,14 @@ impl Cache {
                 self.status.insert(key.clone(), status);
                 self.status_checked.insert(key, now);
             }
+            _ => {}
         }
     }
 }
 
 struct Job {
     url: String,
-    pkgs: Vec<Pkg>,
+    pkgs: Vec<Package>,
 }
 
 /// Where the sparse index keeps a crate: `se/rd/serde`, `3/s/syn`, `2/cc`, `1/a`.

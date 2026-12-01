@@ -3,35 +3,13 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
+use lenstica_lens::walk::{self, DirEntry};
 use lenstica_lens::{Category, Exclude, Finding, Severity, capitalise, tilde, topic};
 use serde_json::Value;
-use walkdir::WalkDir;
 
 use crate::Out;
 use crate::rules::{env_name, is_secret, token_kind};
 use crate::util::{at, cut, list, read, short};
-
-pub(crate) const SKIP_DIRS: &[&str] = &[
-    "node_modules",
-    "target",
-    "dist",
-    "build",
-    "out",
-    "coverage",
-    "vendor",
-    "venv",
-    "env",
-    "__pycache__",
-    "site-packages",
-    "bower_components",
-    "Pods",
-    "DerivedData",
-    "Library",
-];
-
-pub(crate) fn skip_dir(name: &str) -> bool {
-    name.starts_with('.') || SKIP_DIRS.contains(&name)
-}
 
 pub(crate) fn env_file(name: &str) -> bool {
     (name == ".env" || name.starts_with(".env."))
@@ -260,44 +238,34 @@ pub(crate) fn project_files(roots: &[PathBuf], exclude: &Exclude, max_depth: usi
     // (path in the main checkout, what is exposed) -> every copy, across worktrees.
     let mut groups: BTreeMap<(String, Found), Vec<PathBuf>> = BTreeMap::new();
     let mut scanned = 0usize;
-    for root in roots.iter().filter(|r| r.is_dir() && !exclude.skips(r)) {
-        let walker = WalkDir::new(root)
-            .max_depth(max_depth)
-            .follow_links(false)
-            .into_iter()
-            .filter_entry(|e| {
-                e.depth() == 0
-                    || !(e.file_type().is_dir()
-                        && (skip_dir(&e.file_name().to_string_lossy()) || exclude.skips(e.path())))
-            });
-        for entry in walker.flatten().filter(|e| e.file_type().is_file()) {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            if !interesting(&name) || !seen_files.insert(entry.path().to_path_buf()) {
-                continue;
-            }
-            if !entry.metadata().is_ok_and(|m| m.len() <= MAX_FILE_BYTES) {
-                continue;
-            }
-            scanned += 1;
-            let Some(src) = read(entry.path()) else {
-                continue;
-            };
-            let Some(found) = file_secrets(&name, &src) else {
-                continue;
-            };
-            let path = entry.path().to_path_buf();
-            // Copies in worktrees of one repository group under its main checkout;
-            // the same file name in an unrelated repository is a separate finding.
-            let rel = path
-                .parent()
-                .and_then(|d| repo_root(d, &mut repos))
-                .and_then(|r| {
-                    let inside = path.strip_prefix(&r).ok()?;
-                    Some(tilde(&main_checkout(&r).join(inside)))
-                })
-                .unwrap_or_else(|| tilde(&path));
-            groups.entry((rel, found)).or_default().push(path);
+    let enter = |_: &Path, dir: &DirEntry| !walk::is_skipped(&dir.file_name().to_string_lossy());
+    for (_, entry) in walk::files(roots, exclude, max_depth, enter) {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !interesting(&name) || !seen_files.insert(entry.path().to_path_buf()) {
+            continue;
         }
+        if !entry.metadata().is_ok_and(|m| m.len() <= MAX_FILE_BYTES) {
+            continue;
+        }
+        scanned += 1;
+        let Some(src) = read(entry.path()) else {
+            continue;
+        };
+        let Some(found) = file_secrets(&name, &src) else {
+            continue;
+        };
+        let path = entry.path().to_path_buf();
+        // Copies in worktrees of one repository group under its main checkout;
+        // the same file name in an unrelated repository is a separate finding.
+        let rel = path
+            .parent()
+            .and_then(|d| repo_root(d, &mut repos))
+            .and_then(|r| {
+                let inside = path.strip_prefix(&r).ok()?;
+                Some(tilde(&main_checkout(&r).join(inside)))
+            })
+            .unwrap_or_else(|| tilde(&path));
+        groups.entry((rel, found)).or_default().push(path);
     }
     for ((rel, found), copies) in collapse_siblings(groups) {
         let whole_file = matches!(found, Found::WholeFile(_));

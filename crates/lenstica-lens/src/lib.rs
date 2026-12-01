@@ -35,6 +35,7 @@ use serde::{Deserialize, Serialize};
 pub use anyhow::{Error, Result};
 
 pub mod locations;
+pub mod walk;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]

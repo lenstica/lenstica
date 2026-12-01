@@ -99,12 +99,39 @@ fn write_with(path: &Path, contents: &str, permissions: Option<fs::Permissions>)
     let mut tmp_name = path.file_name().unwrap_or_default().to_os_string();
     tmp_name.push(format!(".{}.lenstica-tmp", unique_suffix()));
     let tmp = path.with_file_name(tmp_name);
-    fs::write(&tmp, contents).with_context(|| format!("cannot write {}", tmp.display()))?;
+    let written = write_temp(&tmp, contents, permissions).and_then(|()| {
+        fs::rename(&tmp, path).with_context(|| format!("cannot replace {}", path.display()))
+    });
+    // A temp file left behind could hold a token (an .npmrc's): never leave one.
+    if written.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    written
+}
+
+/// The new contents in `tmp`: readable only by you from the start (the file
+/// may hold a token, and the original's permissions are set only once it's
+/// written), then flushed to disk, so a crash can't leave an empty file.
+fn write_temp(tmp: &Path, contents: &str, permissions: Option<fs::Permissions>) -> Result<()> {
+    use std::io::Write;
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options
+        .open(tmp)
+        .with_context(|| format!("cannot write {}", tmp.display()))?;
+    file.write_all(contents.as_bytes())
+        .and_then(|()| file.sync_all())
+        .with_context(|| format!("cannot write {}", tmp.display()))?;
     if let Some(p) = permissions {
-        fs::set_permissions(&tmp, p)
+        fs::set_permissions(tmp, p)
             .with_context(|| format!("cannot set permissions on {}", tmp.display()))?;
     }
-    fs::rename(&tmp, path).with_context(|| format!("cannot replace {}", path.display()))
+    Ok(())
 }
 
 // ---- JSON with comments ------------------------------------------------------

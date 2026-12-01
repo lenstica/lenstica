@@ -152,7 +152,13 @@ pub fn run_timeout(
     dirs.extend(std::env::split_paths(search));
     let path = std::env::join_paths(dirs).unwrap_or_else(|_| search.to_os_string());
 
-    let mut child = Command::new(program)
+    let mut command = Command::new(program);
+    // In a group of its own, so a timeout can stop what it started too (npm's
+    // node, docker's helpers), not only the program: those keep the pipes open
+    // and their reader threads alive for good.
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    let mut child = command
         .args(args)
         .current_dir(home())
         .env("PATH", path)
@@ -181,7 +187,13 @@ pub fn run_timeout(
     let stdout = child.stdout.take().map(drain);
     let stderr = child.stderr.take().map(drain);
     let Some(status) = child.wait_timeout(timeout)? else {
-        // Kill and leave the reader threads behind: a grandchild may still hold the pipes.
+        // The whole group: what it started holds the pipes too.
+        #[cfg(unix)]
+        if let Ok(pid) = i32::try_from(child.id()) {
+            // SAFETY: kill(2) on our child's own process group (its id, as
+            // process_group(0) made it); no memory is involved.
+            unsafe { libc::kill(-pid, libc::SIGKILL) };
+        }
         let _ = child.kill();
         let _ = child.wait();
         bail!(

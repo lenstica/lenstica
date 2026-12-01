@@ -18,6 +18,8 @@ The window is a Svelte app in `ui/`. Its build in `assets/ui/` is committed, so 
 cd ui && bun install && bun run check && bun run build
 ```
 
+`bun run check` type-checks with TypeScript 7, the Go compiler (`svelte-check --tsgo`, with TypeScript 7 installed as `@typescript/native`); TypeScript 6 stays installed as `typescript` because svelte-check's Svelte support still uses its API. Vite only strips the types, so the build needs neither.
+
 Build pages from the components in `ui/src/lib/components/`, and put any text the app shows in `i18n/en.json` rather than in the code: `t("key")` in the window, `t!("key")` in Rust ([docs/translating.md](docs/translating.md)).
 
 ## Tests

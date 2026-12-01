@@ -1,15 +1,23 @@
 //! Locked and installed packages younger than the cooldown.
 
-use super::shared::plural;
+use std::sync::Arc;
+
 use anyhow::Result;
 use lenstica_lens::{Category, Context, Finding, Lens, Report, Severity, topic};
 
-use super::shared;
+use super::shared::{self, plural};
 use crate::audit::{self, Kind, registry::Cache};
 use crate::config::Config;
-use crate::managers::Ctx;
 
-pub struct PackageAge;
+pub struct PackageAge {
+    cfg: Arc<Config>,
+}
+
+impl PackageAge {
+    pub fn new(cfg: Arc<Config>) -> Self {
+        Self { cfg }
+    }
+}
 
 impl Lens for PackageAge {
     fn id(&self) -> &str {
@@ -26,19 +34,19 @@ impl Lens for PackageAge {
     }
 
     fn run(&self, cx: &Context) -> Result<Report> {
-        let cfg = Config::load()?;
-        let ctx = Ctx::new(&cfg);
-        let inventory = shared::inventory(&cfg, &ctx, cx.roots, cfg.audit.global)?;
+        let cfg = &*self.cfg;
+        let ctx = shared::ctx(cx);
+        let inventory = shared::inventory(cfg, &ctx, cx.roots, cfg.audit.global)?;
         let sources = &inventory.collected.sources;
         let mut cache = Cache::load();
         let mut errors = inventory.collected.errors.clone();
         if !cx.offline {
-            let wanted = audit::undated(sources, &cfg);
+            let wanted = audit::undated(sources, cfg);
             if let Err(e) = cache.fill(&wanted, &cfg.audit, &ctx.search, ctx.now, None, false) {
                 errors.push(format!("{e:#}"));
             }
         }
-        let classified = audit::classify(sources, &cache, &cfg, &ctx);
+        let classified = audit::classify(sources, &cache, cfg, &ctx);
         let findings: Vec<Finding> = classified
             .findings
             .iter()

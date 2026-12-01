@@ -17,6 +17,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use anyhow::{Context as _, Result};
+use chrono::{DateTime, Utc};
 use lenstica_lens::{Category, Context, Finding, Lens, Package, Report, Severity, Source, topic};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -24,7 +25,7 @@ use serde_json::Value;
 use super::cvss;
 use super::shared::{MALWARE_REMEDY, RefreshHours, normalise_name};
 use crate::audit;
-use crate::config::Config;
+use crate::config::Audit;
 use crate::files;
 use crate::http;
 use crate::version::PackageVersion;
@@ -37,7 +38,18 @@ const MAX_PAGES: usize = 10;
 /// Bumped when [`parse_advisory`] changes, so cached advisories are re-read.
 const CACHE_VERSION: u32 = 2;
 
-pub struct Vulnerabilities;
+pub struct Vulnerabilities {
+    /// `audit.ignore`: packages the user has accepted.
+    ignore: Vec<String>,
+}
+
+impl Vulnerabilities {
+    pub fn new(audit: &Audit) -> Self {
+        Self {
+            ignore: audit.ignore.clone(),
+        }
+    }
+}
 
 /// `[lenses.vulnerabilities]`.
 #[derive(Default, Deserialize)]
@@ -560,13 +572,12 @@ impl Lens for Vulnerabilities {
     }
 
     fn run(&self, cx: &Context) -> Result<Report> {
-        let cfg = Config::load()?;
         let inventory = cx.inventory()?;
         let by_package = inventory.by_package();
         let packages: Vec<&Package> = by_package
             .keys()
             .copied()
-            .filter(|p| !audit::ignore_matches(&cfg.audit.ignore, &p.name, &p.version))
+            .filter(|p| !audit::ignore_matches(&self.ignore, &p.name, &p.version))
             .collect();
         let Settings {
             refresh_hours,
@@ -575,7 +586,7 @@ impl Lens for Vulnerabilities {
         let refresh_hours = refresh_hours.hours();
 
         let mut cache = Cache::load(&cx.state_dir);
-        let now = chrono::Utc::now().timestamp();
+        let now = DateTime::<Utc>::from(cx.now).timestamp();
         let mut problems = Vec::new();
         if !cx.offline {
             let refresh_secs = i64::try_from(refresh_hours * 3600).unwrap_or(i64::MAX);

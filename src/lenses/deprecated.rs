@@ -2,6 +2,9 @@
 //! yanked (PyPI, crates.io). Read from the same registry documents as publish
 //! times; re-checked weekly.
 
+use std::collections::BTreeSet;
+use std::sync::Arc;
+
 use anyhow::Result;
 use lenstica_lens::{Category, Context, Finding, Lens, Report, Severity, topic};
 
@@ -11,9 +14,16 @@ use crate::audit::{
     registry::{Cache, Status},
 };
 use crate::config::Config;
-use crate::managers::Ctx;
 
-pub struct Deprecated;
+pub struct Deprecated {
+    cfg: Arc<Config>,
+}
+
+impl Deprecated {
+    pub fn new(cfg: Arc<Config>) -> Self {
+        Self { cfg }
+    }
+}
 
 impl Lens for Deprecated {
     fn id(&self) -> &str {
@@ -30,12 +40,12 @@ impl Lens for Deprecated {
     }
 
     fn run(&self, cx: &Context) -> Result<Report> {
-        let cfg = Config::load()?;
-        let ctx = Ctx::new(&cfg);
-        let inventory = shared::inventory(&cfg, &ctx, cx.roots, cfg.audit.global)?;
+        let cfg = &*self.cfg;
+        let ctx = shared::ctx(cx);
+        let inventory = shared::inventory(cfg, &ctx, cx.roots, cfg.audit.global)?;
         let sources = &inventory.collected.sources;
         let mut cache = Cache::load();
-        let wanted: std::collections::BTreeSet<_> = sources
+        let wanted: BTreeSet<_> = sources
             .iter()
             .flat_map(|s| s.entries.iter())
             .filter(|e| e.public && !audit::ignored(&cfg.audit.ignore, &e.pkg))

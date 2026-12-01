@@ -9,7 +9,7 @@
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use anyhow::{Context as _, Result};
 use lenstica_lens::{
@@ -19,9 +19,21 @@ use serde::Deserialize;
 
 use super::shared::{MALWARE_REMEDY, RefreshHours, normalise_name};
 use crate::audit;
+use crate::config::Audit;
 use crate::http::{self, Fetched};
 
-pub struct AikidoMalware;
+pub struct AikidoMalware {
+    /// `audit.ignore`: packages the user has accepted.
+    ignore: Vec<String>,
+}
+
+impl AikidoMalware {
+    pub fn new(audit: &Audit) -> Self {
+        Self {
+            ignore: audit.ignore.clone(),
+        }
+    }
+}
 
 const BASE: &str = "https://malware-list.aikido.dev";
 
@@ -61,7 +73,7 @@ fn refresh(dir: &Path, file: &str, max_age: Duration, cx: &Context) -> Result<()
     let fresh = fs::metadata(&path)
         .and_then(|m| m.modified())
         .ok()
-        .and_then(|t| SystemTime::now().duration_since(t).ok())
+        .and_then(|t| cx.now.duration_since(t).ok())
         .is_some_and(|age| age < max_age);
     if fresh {
         return Ok(());
@@ -81,7 +93,7 @@ fn refresh(dir: &Path, file: &str, max_age: Duration, cx: &Context) -> Result<()
             fs::File::options()
                 .append(true)
                 .open(&path)
-                .and_then(|f| f.set_modified(SystemTime::now()))
+                .and_then(|f| f.set_modified(cx.now))
                 .with_context(|| format!("cannot touch {}", path.display()))
         }
         Fetched::Modified => {
@@ -220,7 +232,6 @@ impl Lens for AikidoMalware {
     }
 
     fn run(&self, cx: &Context) -> Result<Report> {
-        let cfg = crate::config::Config::load()?;
         let settings: Settings = cx.settings()?;
         let hours = settings.refresh_hours.hours();
         let mut passing = Vec::new();
@@ -254,7 +265,7 @@ impl Lens for AikidoMalware {
             let Some(list) = lists.get(&pkg.ecosystem) else {
                 continue;
             };
-            if audit::ignore_matches(&cfg.audit.ignore, &pkg.name, &pkg.version) {
+            if audit::ignore_matches(&self.ignore, &pkg.name, &pkg.version) {
                 continue;
             }
             checked += 1;

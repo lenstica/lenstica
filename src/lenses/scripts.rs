@@ -14,7 +14,18 @@ use crate::files;
 use crate::paths;
 use crate::version::Version;
 
-pub struct InstallScripts;
+pub struct InstallScripts {
+    /// `install_scripts.block`: set the blocking settings, not only report them.
+    block: bool,
+}
+
+impl InstallScripts {
+    pub fn new(cfg: &Config) -> Self {
+        Self {
+            block: cfg.install_scripts.block,
+        }
+    }
+}
 
 fn yarnrc() -> PathBuf {
     paths::home().join(".yarnrc.yml")
@@ -87,7 +98,6 @@ impl Lens for InstallScripts {
     }
 
     fn run(&self, cx: &Context) -> Result<Report> {
-        let cfg = Config::load()?;
         let search = cx.search_path;
         let mut open = Vec::new();
         let mut passing = Vec::new();
@@ -134,7 +144,7 @@ impl Lens for InstallScripts {
         }
 
         let mut actions = Vec::new();
-        if cfg.install_scripts.block {
+        if self.block {
             open.retain_mut(|o| match block(o.id, search) {
                 Ok(done) => {
                     actions.push(format!("Blocked install scripts. {done}."));

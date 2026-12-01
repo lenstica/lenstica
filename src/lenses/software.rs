@@ -23,6 +23,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
 
 use anyhow::{Context as _, Result};
 use chrono::{DateTime, NaiveDate, Utc};
@@ -30,7 +32,7 @@ use lenstica_lens::{Category, Context, Finding, Lens, Location, Report, Severity
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::shared::plural;
+use super::shared::{self, plural};
 use crate::audit;
 use crate::audit::lockfiles::{Ecosystem, Pkg};
 use crate::audit::registry::{Cache as RegistryCache, RETRY_AFTER_SECS};
@@ -43,7 +45,15 @@ use crate::managers::{self, Ctx};
 use crate::paths::{self, tilde};
 use crate::version::Version;
 
-pub struct SoftwareAge;
+pub struct SoftwareAge {
+    cfg: Arc<Config>,
+}
+
+impl SoftwareAge {
+    pub fn new(cfg: Arc<Config>) -> Self {
+        Self { cfg }
+    }
+}
 
 /// Don't re-ask about something that could not be dated for this long.
 const GHCR_ACCEPT: &str = "Accept: application/vnd.oci.image.index.v1+json";
@@ -777,13 +787,13 @@ impl Lens for SoftwareAge {
     fn categories(&self) -> &[Category] {
         &[Category::Software]
     }
-    fn default_interval(&self) -> std::time::Duration {
-        std::time::Duration::from_secs(60 * 60)
+    fn default_interval(&self) -> Duration {
+        Duration::from_secs(60 * 60)
     }
 
     fn run(&self, cx: &Context) -> Result<Report> {
-        let cfg = Config::load()?;
-        let ctx = Ctx::new(&cfg);
+        let cfg = &*self.cfg;
+        let ctx = shared::ctx(cx);
         let sw = &cfg.software;
         let mut items: Vec<Item> = Vec::new();
         let mut watch = Vec::new();
@@ -804,7 +814,7 @@ impl Lens for SoftwareAge {
             watch.push(rustup_home().join("toolchains"));
         }
         items.extend(tools(
-            &cfg,
+            cfg,
             &ctx,
             sw.homebrew && !prefixes.is_empty(),
             sw.rust_toolchains,
@@ -816,7 +826,7 @@ impl Lens for SoftwareAge {
         let mut problems = Vec::new();
         if !cx.offline {
             problems = fill(
-                &cfg,
+                cfg,
                 &ctx,
                 &items,
                 (&mut cache, &mut registry),
@@ -840,7 +850,7 @@ impl Lens for SoftwareAge {
             };
             entry.1 += 1;
             let age = (ctx.now - published).num_seconds().max(0);
-            if age >= target || ignored(&cfg, item) {
+            if age >= target || ignored(cfg, item) {
                 continue;
             }
             findings.push(

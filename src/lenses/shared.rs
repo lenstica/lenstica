@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
+use lenstica_lens::Context;
 use serde::Deserialize;
 
 use crate::audit::{self, Collected};
@@ -119,6 +120,15 @@ fn to_api(collected: &Collected) -> lenstica_lens::Inventory {
 }
 
 // ---- helpers for the package lenses -------------------------------------------
+
+/// The package managers' view of a lens run: its cooldown, PATH and clock.
+pub fn ctx(cx: &Context) -> Ctx {
+    Ctx {
+        days: cx.min_days,
+        search: cx.search_path.to_owned(),
+        now: cx.now.into(),
+    }
+}
 
 /// What to do about a malicious package, whichever lens found it.
 pub const MALWARE_REMEDY: &str = "Remove it, then treat this machine as compromised: from another machine, revoke and rotate \

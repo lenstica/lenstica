@@ -1,13 +1,25 @@
 //! Project files that override the cooldown with a weaker one.
 
+use std::sync::Arc;
+
 use anyhow::Result;
+use chrono::{DateTime, Utc};
 use lenstica_lens::{Category, Context, Finding, Lens, Location, Report, Severity, topic};
 
 use super::shared;
 use crate::config::Config;
+use crate::duration::DAY;
 use crate::scan;
 
-pub struct ProjectSettings;
+pub struct ProjectSettings {
+    cfg: Arc<Config>,
+}
+
+impl ProjectSettings {
+    pub fn new(cfg: Arc<Config>) -> Self {
+        Self { cfg }
+    }
+}
 
 impl Lens for ProjectSettings {
     fn id(&self) -> &str {
@@ -24,11 +36,11 @@ impl Lens for ProjectSettings {
     }
 
     fn run(&self, cx: &Context) -> Result<Report> {
-        let cfg = Config::load()?;
-        let target = i64::from(cfg.min_days) * crate::duration::DAY;
-        let now = chrono::DateTime::<chrono::Utc>::from(cx.now);
+        let cfg = &*self.cfg;
+        let target = i64::from(cx.min_days) * DAY;
+        let now = DateTime::<Utc>::from(cx.now);
         let found = scan::scan(cx.roots, cx.exclude, cfg.scan.max_depth, target, now);
-        let scope = shared::roots(&cfg, cx.search_path).label.clone();
+        let scope = shared::roots(cfg, cx.search_path).label.clone();
         let findings = found
             .iter()
             .map(|f| {
@@ -38,7 +50,7 @@ impl Lens for ProjectSettings {
                     Category::Packages,
                     format!("{} lowers the {} cooldown to {}", f.path, f.manager, f.age),
                 ).topic(topic::COOLDOWN)
-                .detail(format!("{} = {} overrides your {}-day setting for this repository.", f.setting, f.value, cfg.min_days))
+                .detail(format!("{} = {} overrides your {}-day setting for this repository.", f.setting, f.value, cx.min_days))
                 .remedy("Raise or remove the setting in that file (Lenstica never edits project files).")
                 .at(Location::file(f.path.clone(), f.full_path.clone()))
             })

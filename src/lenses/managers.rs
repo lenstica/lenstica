@@ -2,16 +2,26 @@
 //! `monitor.auto_apply` is on.
 
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 use anyhow::{Context as _, Result, bail};
 use lenstica_lens::{Category, Context, Finding, Lens, Location, Report, Severity, topic};
 
+use super::shared;
 use crate::config::Config;
 use crate::files;
-use crate::managers::{self, Action, Ctx, ManagerStatus, Mode, State};
+use crate::managers::{self, Action, ManagerStatus, Mode, State};
 use crate::report::{self, describe};
 
-pub struct Managers;
+pub struct Managers {
+    cfg: Arc<Config>,
+}
+
+impl Managers {
+    pub fn new(cfg: Arc<Config>) -> Self {
+        Self { cfg }
+    }
+}
 
 fn title(m: &ManagerStatus, days: u32) -> String {
     match m.state {
@@ -111,12 +121,12 @@ impl Lens for Managers {
     }
 
     fn run(&self, cx: &Context) -> Result<Report> {
-        let cfg = Config::load()?;
-        let ctx = Ctx::new(&cfg);
-        let (mut found, not_installed) = report::inspect_managers(&cfg, &ctx);
+        let cfg = &*self.cfg;
+        let ctx = shared::ctx(cx);
+        let (mut found, not_installed) = report::inspect_managers(cfg, &ctx);
         let mut actions = Vec::new();
         if cfg.monitor.auto_apply && found.iter().any(|m| m.state.is_fixable()) {
-            let applied = managers::apply_all(&cfg, &ctx, &[], Mode::ProblemsOnly, false);
+            let applied = managers::apply_all(cfg, &ctx, &[], Mode::ProblemsOnly, false);
             for o in &applied {
                 if let Action::Changed { from, to } = &o.action {
                     actions.push(describe_fix(
@@ -129,7 +139,7 @@ impl Lens for Managers {
                 }
             }
             if !actions.is_empty() {
-                found = report::inspect_managers(&cfg, &ctx).0;
+                found = report::inspect_managers(cfg, &ctx).0;
             }
         }
         let unsupported = report::detect_unsupported(&ctx);
@@ -220,20 +230,24 @@ impl Lens for Managers {
             .watch(watch))
     }
 
-    fn fix(&self, _cx: &Context, finding: &Finding) -> Result<String> {
+    fn fix(&self, cx: &Context, finding: &Finding) -> Result<String> {
         let id = finding
             .key
             .split('|')
             .next()
             .unwrap_or_default()
             .to_string();
-        let cfg = Config::load()?;
-        let ctx = Ctx::new(&cfg);
-        let outcome =
-            managers::apply_all(&cfg, &ctx, std::slice::from_ref(&id), Mode::Exact, false)
-                .into_iter()
-                .next()
-                .with_context(|| format!("{id} is not installed"))?;
+        let ctx = shared::ctx(cx);
+        let outcome = managers::apply_all(
+            &self.cfg,
+            &ctx,
+            std::slice::from_ref(&id),
+            Mode::Exact,
+            false,
+        )
+        .into_iter()
+        .next()
+        .with_context(|| format!("{id} is not installed"))?;
         match outcome.action {
             Action::Changed { to, .. } => Ok(format!("Set {} to {to}", outcome.name)),
             Action::Unchanged => Ok(format!("{} was already set", outcome.name)),

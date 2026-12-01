@@ -22,7 +22,18 @@ use crate::exec;
 use crate::files;
 use crate::paths;
 
-pub struct HomebrewUpdates;
+pub struct HomebrewUpdates {
+    /// `homebrew.no_auto_update`: keep the variable set, not only report it.
+    no_auto_update: bool,
+}
+
+impl HomebrewUpdates {
+    pub fn new(cfg: &Config) -> Self {
+        Self {
+            no_auto_update: cfg.homebrew.no_auto_update,
+        }
+    }
+}
 
 const VAR: &str = "HOMEBREW_NO_AUTO_UPDATE";
 const KEY: &str = "homebrew|auto-update";
@@ -123,7 +134,6 @@ impl Lens for HomebrewUpdates {
     }
 
     fn run(&self, cx: &Context) -> Result<Report> {
-        let cfg = Config::load()?;
         let brew = exec::find("brew", cx.search_path);
         let mut watch: Vec<PathBuf> = env_files(brew.as_deref());
         if brew.is_none() {
@@ -140,7 +150,7 @@ impl Lens for HomebrewUpdates {
         let in_env_file = watch.iter().find(|f| reads(f, env_file_sets_var)).cloned();
         let mut actions = Vec::new();
         let in_env_file = match in_env_file {
-            None if cfg.homebrew.no_auto_update => match write_env_file() {
+            None if self.no_auto_update => match write_env_file() {
                 Ok(done) => {
                     actions.push(done);
                     Some(user_env_file())

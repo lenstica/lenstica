@@ -4,14 +4,13 @@
   import { post } from "../api";
   import IconButton from "../components/IconButton.svelte";
   import LinkButton from "../components/LinkButton.svelte";
-  import PathActions from "../components/PathActions.svelte";
+  import PathLine from "../components/PathLine.svelte";
   import SectionHeading from "../components/SectionHeading.svelte";
   import SeverityIcon from "../components/SeverityIcon.svelte";
   import { t } from "../i18n/index.svelte";
   import { topicTitle } from "../categories";
   import { advisoriesIn, advisoriesOf, advisoryUrl, listenerOf, packageOf } from "../findings";
   import { model } from "../model.svelte";
-  import { shortPath } from "../paths";
   import { option, popover, popoverOffset } from "../styles";
   import type { Category, Item } from "../types";
 
@@ -107,18 +106,7 @@
   <h4 class="m-0 mb-1 mt-6 text-sm font-semibold">{t("finding.where", { count: item.locations.length })}</h4>
   <ul class="m-0 list-none p-0">
     {#each item.locations as l, i (i)}
-      {@const line = l.line ? `:${l.line}` : ""}
-      {@const short = shortPath(l.label, labels)}
-      <!-- A long path shortened; the whole of it, and what can be done with it, on hover. -->
-      <li class="group flex items-center gap-1.5 py-0.5 font-mono text-xs">
-        <span class="min-w-0 truncate {short === l.label ? '' : 'group-hover:hidden'}" title={l.label}>{short}{line}</span>
-        {#if short !== l.label}<span class="hidden min-w-0 break-all group-hover:inline">{l.label}{line}</span>{/if}
-        {#if l.path}
-          <span class="flex shrink-0 font-sans opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
-            <PathActions path={l.path} />
-          </span>
-        {/if}
-      </li>
+      <PathLine as="li" text={l.label} others={labels} suffix={l.line ? `:${l.line}` : ""} path={l.path} class="py-0.5" />
     {/each}
   </ul>
 {/if}

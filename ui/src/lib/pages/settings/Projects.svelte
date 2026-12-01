@@ -17,8 +17,8 @@
 <div>
   <SettingsGroup id="look" />
   {#snippet checkNow()}
-    <Button onclick={() => repos.load()} disabled={repos.status === "loading"}>
-      <RefreshCw size={14} class={repos.status === "loading" ? "animate-spin motion-reduce:animate-none" : ""} />{t("settings.fields.checkNow")}
+    <Button onclick={() => repos.load()} disabled={repos.status === "loading"} busy={repos.status === "loading"}>
+      <RefreshCw size={14} />{t("settings.fields.checkNow")}
     </Button>
   {/snippet}
   <SectionHeading level={3} title={t("settings.groups.repositories")} note={t("settings.groups.repositoriesNote")} action={checkNow} class="mt-7" />

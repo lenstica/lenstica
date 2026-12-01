@@ -3,14 +3,14 @@
   // muted to sit with the text, not glow beside it) with
   // an optional badge on its corner, a title over a subtitle, and what follows.
   import type { Snippet } from "svelte";
-  import type { Settings } from "@lucide/svelte";
+  import type { LucideIcon } from "@lucide/svelte";
   import type { HTMLButtonAttributes } from "svelte/elements";
 
   type Props = HTMLButtonAttributes & {
     title: string;
     subtitle?: string;
     selected?: boolean;
-    icon: typeof Settings;
+    icon: LucideIcon;
     /** A colour for the tile; none is neutral glass. */
     tint?: string | null;
     /** A tooltip for the whole row (where it is, what a click does). */

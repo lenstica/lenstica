@@ -3,7 +3,7 @@
   // projects, This Mac (findings in no repository), or one repository with
   // its worktrees. It only changes what is shown; checks cover everything.
   import { Command, Popover } from "bits-ui";
-  import { Check, ChevronsUpDown, FolderGit2, Laptop, Layers } from "@lucide/svelte";
+  import { Check, ChevronsUpDown, FolderGit2, Laptop, Layers, type LucideIcon } from "@lucide/svelte";
   import { t } from "../i18n/index.svelte";
   import { model } from "../model.svelte";
   import { ALL, MAC, repos } from "../repos.svelte";
@@ -27,7 +27,7 @@
   }
 </script>
 
-{#snippet row(scope: string, Icon: typeof Laptop, name: string, note: string | null)}
+{#snippet row(scope: string, Icon: LucideIcon, name: string, note: string | null)}
   {@const count = model.alertCounts.get(scope) ?? 0}
   <Command.Item value={scope} keywords={[name, note ?? ""]} onSelect={() => pick(scope)} class="{option} py-1.5">
     <Icon size={14} class="shrink-0 text-muted" />

@@ -92,7 +92,7 @@
       icon={RefreshCw}
       label={t("network.refresh")}
       onclick={refresh}
-      class={loading ? "[&_svg]:animate-spin motion-reduce:[&_svg]:animate-none" : ""}
+      busy={loading}
     />
   </div>
   <p class="mb-2.5 mt-0 text-xs text-muted">{t("network.visibility")}</p>

@@ -21,6 +21,7 @@ import {
   Sparkles,
   Terminal,
 } from "@lucide/svelte";
+import type { LucideIcon } from "@lucide/svelte";
 import { tOr } from "./i18n/index.svelte";
 import type { Asset, AssetKind, Permission } from "./types";
 
@@ -43,7 +44,7 @@ export const kindTitle = (kind: AssetKind) => tOr(`assets.kinds.${kind}.title`, 
  * cloud account, a key for SSH, a package for a registry. Not brand logos;
  * a source not named here gets its kind's icon, untinted.
  */
-const SOURCES: Record<string, [typeof Cloud, string]> = {
+const SOURCES: Record<string, [LucideIcon, string]> = {
   // Identities
   Git: [GitBranch, "#f05033"],
   SSH: [KeyRound, "#30c47e"],
@@ -89,8 +90,8 @@ const SOURCES: Record<string, [typeof Cloud, string]> = {
   Vivaldi: [Globe, "#ef3939"],
   Firefox: [Globe, "#ff7139"],
 };
-const NO_SOURCE = { applications: AppWindow } as Partial<Record<AssetKind, typeof Cloud>>;
-export function sourceIcon(kind: AssetKind, source: string): { icon: typeof Cloud; tint: string | null } {
+const NO_SOURCE: Partial<Record<AssetKind, LucideIcon>> = { applications: AppWindow };
+export function sourceIcon(kind: AssetKind, source: string): { icon: LucideIcon; tint: string | null } {
   const known = SOURCES[source];
   return known ? { icon: known[0], tint: known[1] } : { icon: (!source && NO_SOURCE[kind]) || ICONS[kind], tint: null };
 }

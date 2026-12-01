@@ -1,7 +1,7 @@
 <script lang="ts" module>
-  import type { Settings } from "@lucide/svelte";
+  import type { LucideIcon } from "@lucide/svelte";
 
-  export type FilterOption<T extends string = string> = { value: T; label: string; count?: number; icon?: typeof Settings; tint?: string | null };
+  export type FilterOption<T extends string = string> = { value: T; label: string; count?: number; icon?: LucideIcon; tint?: string | null };
   /** One choice in the menu: where they come from, how severe. */
   export type FilterGroup<T extends string = string> = {
     heading: string;

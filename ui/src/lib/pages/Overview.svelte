@@ -47,8 +47,8 @@
       <div class="text-sm text-muted">{t("overview.policy", { days: s.settings.min_days, severity })}</div>
       <div class="mt-2.5"><SeverityCounts items={model.scoped} /></div>
     </div>
-    <Button disabled={running > 0} onclick={() => post({ type: "run" })}>
-      <RefreshCw size={14} class={running ? "animate-spin motion-reduce:animate-none" : ""} />
+    <Button disabled={running > 0} busy={running > 0} onclick={() => post({ type: "run" })}>
+      <RefreshCw size={14} />
       {running ? t("overview.checking", { count: running }) : t("overview.checkEverything")}
     </Button>
   </Card>

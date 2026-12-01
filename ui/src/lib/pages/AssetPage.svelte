@@ -26,11 +26,11 @@
   import IconButton from "../components/IconButton.svelte";
   import LensesMenu from "../components/LensesMenu.svelte";
   import ListGroup from "../components/ListGroup.svelte";
-  import StateDot from "../components/StateDot.svelte";
   import ListRow from "../components/ListRow.svelte";
   import Page from "../components/Page.svelte";
   import PageHeader from "../components/PageHeader.svelte";
-  import PathActions from "../components/PathActions.svelte";
+  import LensHeader from "../components/LensHeader.svelte";
+  import PathLine from "../components/PathLine.svelte";
   import SectionHeading from "../components/SectionHeading.svelte";
   import SeverityIcon from "../components/SeverityIcon.svelte";
   import Tag from "../components/Tag.svelte";
@@ -42,7 +42,6 @@
   import { norm, repos } from "../repos.svelte";
   import { go, router } from "../router.svelte";
   import { toast } from "../toasts.svelte";
-  import { shortPath } from "../paths";
   import type { Asset, AssetKind, Permission } from "../types";
 
   let { kind }: { kind: AssetKind } = $props();
@@ -261,13 +260,9 @@
   <!-- The built-in lookup is this page's lens: when it last looked, and a reload. -->
   <LensesMenu state={lensState} label={t("category.lensesAll", { count: 1 })}>
     <Card class="flex flex-col gap-2 p-4">
-      <div class="flex items-center gap-2.5">
-        <StateDot state={lensState} />
-        <h3 class="m-0 min-w-0 truncate text-base font-semibold">{title}</h3>
-        <Tag>{t("lens.builtIn")}</Tag>
-        <span class="flex-1"></span>
-        {@render reload()}
-      </div>
+      <LensHeader state={lensState} {title} actions={reload}>
+        {#snippet tags()}<Tag>{t("lens.builtIn")}</Tag>{/snippet}
+      </LensHeader>
       {#if purpose}<p class="m-0 text-sm text-muted">{purpose}</p>{/if}
       <div class="text-xs text-faint">{lookStatus}</div>
     </Card>
@@ -279,7 +274,7 @@
     icon={RefreshCw}
     label={t("assets.checkNow")}
     disabled={looking}
-    class={looking ? "[&_svg]:animate-spin motion-reduce:[&_svg]:animate-none" : ""}
+    busy={looking}
     onclick={() => loadAssets([kind], true)}
   />
 {/snippet}
@@ -433,14 +428,7 @@
             {/if}
 
             {#if current.path}
-              {@const short = shortPath(current.path)}
-              <div class="group mt-4 flex items-center gap-1.5 border-t border-line pt-3 font-mono text-xs">
-                <span class="min-w-0 truncate {short === current.path ? '' : 'group-hover:hidden'}" title={current.path}>{short}</span>
-                {#if short !== current.path}<span class="hidden min-w-0 break-all group-hover:inline">{current.path}</span>{/if}
-                <span class="flex shrink-0 font-sans opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
-                  <PathActions path={current.path} edit={opens} terminal={kind !== "applications"} />
-                </span>
-              </div>
+              <PathLine text={current.path} path={current.path} edit={opens} terminal={kind !== "applications"} class="mt-4 border-t border-line pt-3" />
             {/if}
 
             {#if project}

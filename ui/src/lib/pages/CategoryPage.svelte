@@ -185,7 +185,7 @@
     icon={RefreshCw}
     label={t("category.check", { category: title })}
     disabled={!on.length || on.every((l) => l.running)}
-    class={on.some((l) => l.running) ? "[&_svg]:animate-spin motion-reduce:[&_svg]:animate-none" : ""}
+    busy={on.some((l) => l.running)}
     onclick={() => post({ type: "run", lenses: on.map((l) => l.id) })}
   />
 {/snippet}

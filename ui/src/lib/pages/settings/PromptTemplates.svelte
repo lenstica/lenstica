@@ -82,7 +82,7 @@
 
 <Card class="p-4">
   <div class="flex flex-wrap items-center gap-2">
-    <Select label={t("templates.which")} value={kind} options={KINDS} onchange={(v) => (kind = v as PromptKind)} class="min-w-52" />
+    <Select label={t("templates.which")} value={kind} options={KINDS} onchange={(v) => (kind = v)} class="min-w-52" />
     <Tag>{isDefault ? t("templates.own") : t("templates.custom")}</Tag>
     {#if dirty}<span class="text-xs text-t-medium" role="status">{t("templates.unsaved")}</span>{/if}
     <span class="flex-1"></span>

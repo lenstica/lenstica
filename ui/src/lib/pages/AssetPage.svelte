@@ -61,7 +61,8 @@
 
   let source = $state<string | null>(null);
   /** Only apps with an elevated permission, or with any. */
-  let holding = $state<"elevated" | "any" | null>(null);
+  type Holding = "elevated" | "any";
+  let holding = $state<Holding | null>(null);
   let query = $state("");
   let selected = $state<string | null>(null);
   let list: HTMLDivElement | undefined = $state();
@@ -81,7 +82,7 @@
   // Rust sorts by source, those without one last.
   const sources = $derived([...new Set(all.map((a) => a.source))]);
   const allowed = (a: Asset) => (a.permissions ?? []).filter((p) => p.allowed);
-  const holds = (a: Asset, which: "elevated" | "any") => allowed(a).some((p) => which === "any" || p.elevated);
+  const holds = (a: Asset, which: Holding) => allowed(a).some((p) => which === "any" || p.elevated);
   const elevatedCount = $derived(all.filter((a) => holds(a, "elevated")).length);
   const anyCount = $derived(all.filter((a) => holds(a, "any")).length);
   const shown = $derived.by(() => {
@@ -107,22 +108,20 @@
     if (sources.length > 1)
       out.push({
         heading: t("assets.filterSource"),
-        value: source === null ? "all" : `s:${source}`,
-        onchange: (v) => (source = v === "all" ? null : v.slice(2)),
-        options: [
-          { value: "all", label: t("assets.all"), count: all.length },
-          ...sources.map((s) => ({ value: `s:${s}`, label: sourceTitle(kind, s), count: all.filter((a) => a.source === s).length, ...sourceIcon(kind, s) })),
-        ],
+        value: source,
+        onchange: (v) => (source = v),
+        all: { label: t("assets.all"), count: all.length },
+        options: sources.map((s) => ({ value: s, label: sourceTitle(kind, s), count: all.filter((a) => a.source === s).length, ...sourceIcon(kind, s) })),
       });
     if (anyCount)
       out.push({
         heading: t("assets.filterPermissions"),
-        value: holding ?? "all",
-        onchange: (v) => (holding = v === "all" ? null : (v as "elevated" | "any")),
+        value: holding,
+        onchange: (v: Holding | null) => (holding = v),
+        all: { label: t("assets.all"), count: all.length },
         options: [
-          { value: "all", label: t("assets.all"), count: all.length },
-          ...(elevatedCount ? [{ value: "elevated", label: t("assets.filterElevated"), count: elevatedCount, icon: ShieldAlert, tint: "var(--t-high)" }] : []),
-          { value: "any", label: t("assets.filterAny"), count: anyCount, icon: Shield },
+          ...(elevatedCount ? [{ value: "elevated" as const, label: t("assets.filterElevated"), count: elevatedCount, icon: ShieldAlert, tint: "var(--t-high)" }] : []),
+          { value: "any" as const, label: t("assets.filterAny"), count: anyCount, icon: Shield },
         ],
       });
     return out;

@@ -32,7 +32,7 @@
 
   let { category }: { category: Category } = $props();
 
-  let topic = $state("");
+  let topic = $state<string | null>(null);
   let query = $state("");
   let minimum = $state<Severity>("low");
   let selected = $state<string | null>(null);
@@ -53,7 +53,7 @@
     const q = query.trim().toLowerCase();
     return bySeverity.filter(
       (i) =>
-        (!topic || i.topic === topic) &&
+        (topic === null || i.topic === topic) &&
         (!q || [i.title, i.detail, i.remedy, ...i.locations.map((l) => l.label)].join("\n").toLowerCase().includes(q)),
     );
   });
@@ -77,17 +77,16 @@
     if (topics.length)
       out.push({
         heading: t("category.filterTopic"),
-        value: topic || "all",
-        onchange: (v) => (topic = v === "all" ? "" : v),
-        options: [
-          { value: "all", label: t("category.all"), count: bySeverity.length },
-          ...topics.map((id) => ({ value: id, label: topicTitle(category, id), count: bySeverity.filter((i) => i.topic === id).length })),
-        ],
+        value: topic,
+        onchange: (v) => (topic = v),
+        all: { label: t("category.all"), count: bySeverity.length },
+        options: topics.map((id) => ({ value: id, label: topicTitle(category, id), count: bySeverity.filter((i) => i.topic === id).length })),
       });
     out.push({
       heading: t("category.filterSeverity"),
       value: minimum,
-      onchange: (v) => (minimum = v as Severity),
+      // There is no "all" here: low and above is where a page starts.
+      onchange: (v: Severity | null) => (minimum = v ?? "low"),
       options: [...SEVERITIES].reverse().map((s) => ({
         value: s,
         label: t("severity.andAbove", { severity: t(`severity.${s}`) }),
@@ -100,7 +99,7 @@
   });
   /** Low and above is where a page starts, so it is not called a filter. */
   const active = $derived(
-    [topic ? topicTitle(category, topic) : "", minimum === "low" ? "" : t("severity.andAbove", { severity: t(`severity.${minimum}`) })].filter(Boolean),
+    [topic === null ? "" : topicTitle(category, topic), minimum === "low" ? "" : t("severity.andAbove", { severity: t(`severity.${minimum}`) })].filter(Boolean),
   );
   const status = $derived(model.categoryState(category.id));
   /** Its lenses ran (and may be running again) and found nothing at all. */
@@ -153,7 +152,7 @@
     if (!target || !targetKnown) return;
     const id = target;
     untrack(() => {
-      topic = "";
+      topic = null;
       query = "";
       minimum = "info";
       if (!model.scoped.some((i) => i.id === id)) repos.setScope(ALL);
@@ -216,7 +215,7 @@
         <div class="flex min-h-0 flex-col">
           <div class="mb-3 flex gap-2">
             <TextField icon={Search} bind:value={query} type="search" aria-label={t("category.searchLabel")} placeholder={t("category.search")} class="min-w-0 flex-1" />
-            <FilterMenu groups={filters} {active} onclear={() => ((topic = ""), (minimum = "low"))} />
+            <FilterMenu groups={filters} {active} onclear={() => ((topic = null), (minimum = "low"))} />
           </div>
           {#if !shown.length}
             <Card><Empty title={t("category.noMatchTitle")}>{t("category.noMatchBody")}</Empty></Card>

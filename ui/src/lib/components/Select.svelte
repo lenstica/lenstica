@@ -1,18 +1,17 @@
-<script lang="ts">
+<script lang="ts" generics="T extends string">
   // A choice from a short list, one height (h-control).
   import { Select } from "bits-ui";
   import { Check, ChevronDown } from "@lucide/svelte";
   import { chevron, option, popover, popoverOffset, trigger } from "../styles";
 
-  type Option = { value: string; label: string };
-  type Props = { value: string; options: Option[]; onchange: (value: string) => void; label: string; disabled?: boolean; class?: string };
+  type Props = { value: T; options: { value: T; label: string }[]; onchange: (value: T) => void; label: string; disabled?: boolean; class?: string };
   let { value, options, onchange, label, disabled = false, class: cls = "" }: Props = $props();
 
   const shown = $derived(options.find((o) => o.value === value)?.label ?? value);
 </script>
 
 <!-- Controlled: it shows `value` as given, so a choice the app refuses goes back. -->
-<Select.Root type="single" bind:value={() => value, (v) => v !== value && onchange(v)} items={options} {disabled}>
+<Select.Root type="single" bind:value={() => value, (v) => v !== value && onchange(v as T)} items={options} {disabled}>
   <Select.Trigger aria-label={label} class="{trigger} min-w-28 justify-between {cls}">
     <span class="truncate">{shown}</span>
     <ChevronDown size={14} class={chevron} aria-hidden="true" />

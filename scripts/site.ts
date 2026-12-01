@@ -89,17 +89,17 @@ export function starCount(n: number): string {
   return `${k < 10 ? Math.floor(k * 10) / 10 : Math.floor(k)}k`.replace(".0k", "k");
 }
 
-/** The header's GitHub link with the repository's stars after it; unchanged without a count. */
+/** The header's GitHub link, its logo followed by the repository's stars, as other projects'
+    sites show them ("129k"); unchanged without a count. Its name and tooltip say what the
+    number is. */
 export function withStars(html: string, stars: number | null): string {
   const marker = /<!-- stars -->[\s\S]*?<!-- \/stars -->/g;
   if (!marker.test(html)) throw new Error("site/index.html has no <!-- stars --><!-- /stars --> in its header");
   if (stars === null) return html;
-  const star =
-    '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M11.48 3.5a.56.56 0 0 1 1.04 0l2.13 5.11a.56.56 0 0 0 .48.35l5.52.44a.56.56 0 0 1 .32.99l-4.2 3.6a.56.56 0 0 0-.18.56l1.28 5.39a.56.56 0 0 1-.84.61l-4.72-2.88a.56.56 0 0 0-.59 0l-4.72 2.88a.56.56 0 0 1-.84-.61l1.28-5.39a.56.56 0 0 0-.18-.56l-4.2-3.6a.56.56 0 0 1 .32-.99l5.52-.44a.56.56 0 0 0 .48-.35Z"/></svg>';
-  return html.replace(
-    marker,
-    () => `<!-- stars --><span class="stars" title="${stars} stars on GitHub">${star}${starCount(stars)}<span class="sr-only"> stars</span></span><!-- /stars -->`,
-  );
+  const named = `Lenstica on GitHub, ${stars} ${stars === 1 ? "star" : "stars"}`;
+  return html
+    .replace(/(<a class="github"[^>]*?) aria-label="[^"]*" title="[^"]*">/, `$1 aria-label="${named}" title="${named}">`)
+    .replace(marker, () => `<!-- stars --><span class="stars" aria-hidden="true">${starCount(stars)}</span><!-- /stars -->`);
 }
 
 const BLOB = "https://github.com/lenstica/lenstica/blob/main/";

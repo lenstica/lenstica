@@ -26,7 +26,7 @@ menu bar menu a submenu per category; a category no lens covers is not shown.
 | Category (id) | Topics | Lenses |
 |---------------|--------|--------|
 | AI agents (`agents`) | Prompt injection, Hidden text, Elevated permissions, Rules violations, MCP servers | `agent-instructions` |
-| Packages (`packages`) | Cooldown, Install scripts, Vulnerabilities, Deprecated | `package-managers`, `project-settings`, `package-age`, `install-scripts`, `deprecated`, `vulnerabilities` |
+| Packages (`packages`) | Cooldown (the package managers' settings), Too new (packages published within it), Install scripts, Vulnerabilities, Deprecated | `package-managers`, `project-settings`, `package-age`, `install-scripts`, `deprecated`, `vulnerabilities` |
 | Software (`software`) | Too new, Outdated, Auto updates | `software`, `homebrew-updates` |
 | Secrets (`secrets`) | Exposed, Leaked | `secrets`; gitleaks and trufflehog as external tools |
 | Malware (`malware`) | | `vulnerabilities` (malicious releases), `aikido-malware`, `safe-chain` |

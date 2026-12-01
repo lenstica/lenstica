@@ -263,7 +263,7 @@ pub fn samples() -> Vec<(Finding, &'static str)> {
         Category::Packages,
         "left-pad 9.9.9 was published 2 days ago",
     )
-    .topic(topic::COOLDOWN)
+    .topic(topic::TOO_NEW)
     .detail("npm package published 2 days ago. Found in 1 place.")
     .remedy(
         "Pin an older version, or add \"left-pad@9.9.9\" to audit.ignore once you have checked it.",

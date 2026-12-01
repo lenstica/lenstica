@@ -90,7 +90,7 @@ export interface State {
   configPath: string;
   configError: string | null;
   alertSeverity: Severity;
-  settings: Record<string, any>;
+  settings: Settings;
   /** The editors, terminals and file managers installed, for Settings to offer. */
   apps: { editors: string[]; terminals: string[]; files: string[] };
   lenses: Lens[];
@@ -98,6 +98,53 @@ export interface State {
   /** How updating the app from Lenstica's releases stands (src/gui/updates.rs). */
   updates: UpdateStatus;
   now: string;
+}
+
+/** The settings file as Rust reads it, every value filled in (`Config` in src/config.rs). */
+export interface Settings {
+  min_days: number;
+  monitor: {
+    interval_minutes: number;
+    auto_apply: boolean;
+    notify: boolean;
+    alert_severity: string;
+    /** Empty: the same as alerts. */
+    notify_severity: string;
+    notify_fixes: boolean;
+  };
+  managers: { disabled: string[]; extra_path: string[] };
+  scan: { roots: string[]; exclude: string[]; worktrees: boolean; max_depth: number };
+  audit: {
+    enabled: boolean;
+    interval_minutes: number;
+    global: boolean;
+    ignore: string[];
+    npm_registry: string;
+    pypi_url: string;
+    crates_index: string;
+  };
+  install_scripts: { block: boolean };
+  homebrew: { no_auto_update: boolean };
+  software: { package_managers: boolean; homebrew: boolean; casks: boolean; rust_toolchains: boolean; node: boolean; ignore: string[] };
+  window: { appearance: "system" | "light" | "dark"; language: string };
+  updates: { automatic: boolean };
+  /** "system", or an app's name. */
+  apps: { editor: string; terminal: string; files: string };
+  /** Empty: Lenstica's own. */
+  prompts: Record<PromptKind, string>;
+  /** `[lenses.<id>]`, with keys of each lens's own besides these. */
+  lenses: Record<string, { enabled?: boolean; notify?: boolean; interval_minutes?: number }>;
+  external: {
+    id: string;
+    title: string | null;
+    command: string[];
+    format: "lenstica" | "gitleaks" | "osv-scanner" | "trufflehog";
+    categories: string[];
+    per_root: boolean;
+    interval_minutes: number | null;
+    timeout_seconds: number;
+    enabled: boolean;
+  }[];
 }
 
 export type UpdateStatus =

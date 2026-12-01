@@ -1,7 +1,8 @@
 // The bridge to Rust: one `action` command for everything the window asks
 // for, `get_state`, `list_repos`, `list_listening` and `list_assets`, and the
 // `state`, `navigate` and `toast` events.
-import type { AssetKind, Discovery, Listening, PromptKind, Repo, State } from "./types";
+import type { AssetKind, Discovery, Listening, PromptKind, Repo, Settings, State } from "./types";
+import type { KeyPath } from "./typeUtils";
 
 declare global {
   interface Window {
@@ -21,6 +22,8 @@ export function reportErrorsTo(handler: (message: string) => void) {
 
 /** What a setting holds: a switch, a number, a choice, or a list. */
 export type SettingValue = boolean | number | string | string[];
+/** Where a setting is in the settings file: `["monitor", "notify"]`. */
+export type SettingPath = KeyPath<Settings, SettingValue>;
 
 /** What the window can ask the app for: `Action` in `src/gui/commands.rs`. */
 export type Action =
@@ -37,7 +40,7 @@ export type Action =
   | { type: "ignorePackage"; entry: string; lens: string }
   | { type: "ignoreAdvisory"; id: string }
   | { type: "ignoreListener"; entry: string }
-  | { type: "setting"; path: string[]; value: SettingValue }
+  | { type: "setting"; path: SettingPath; value: SettingValue }
   | { type: "toggleLens"; id: string; enabled: boolean }
   | { type: "toggleManager"; id: string; enabled: boolean }
   | { type: "toggleExclude"; path: string; excluded: boolean }

@@ -13,8 +13,10 @@ use std::time::Duration;
 
 use anyhow::{Context as _, Result, bail};
 use lenstica_lens::{Category, Context, Finding, Lens, Location, Report, Severity, topic};
+use serde::Deserialize;
 use serde_json::Value;
 
+use super::osv::schema::{self, Vuln};
 use super::{Group, Origin, Registered};
 use crate::config::{Config, External, ExternalFormat};
 use crate::exec;
@@ -189,48 +191,74 @@ fn gitleaks(out: &str, root: Option<&Path>) -> Result<Report> {
     Ok(Report::new(findings))
 }
 
+/// osv-scanner's JSON report: per lockfile, its packages with their advisories.
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct ScannerReport {
+    results: Vec<ScannerResult>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct ScannerResult {
+    source: ScannerSource,
+    packages: Vec<ScannerPackage>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct ScannerSource {
+    path: String,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct ScannerPackage {
+    package: ScannedPackage,
+    vulnerabilities: Vec<Vuln>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct ScannedPackage {
+    name: String,
+    version: String,
+    ecosystem: String,
+}
+
+/// Read with the vulnerabilities lens's rules (malware, severity, keys), so
+/// the same malicious release found both ways is one finding.
 fn osv_scanner(out: &str, root: Option<&Path>) -> Result<Report> {
-    let doc: Value = serde_json::from_str(out).context("osv-scanner report is not JSON")?;
+    let report: ScannerReport =
+        serde_json::from_str(out).context("osv-scanner report is not JSON")?;
     let mut findings = Vec::new();
-    for result in doc
-        .get("results")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-    {
-        let source = result.get("source").map_or("", |x| s(x, "path"));
+    for result in &report.results {
         for p in result
-            .get("packages")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
+            .packages
+            .iter()
+            .filter(|p| !p.vulnerabilities.is_empty())
         {
-            let pkg = p.get("package").unwrap_or(&Value::Null);
-            let vulns = p
-                .get("vulnerabilities")
-                .and_then(Value::as_array)
-                .map_or(&[][..], Vec::as_slice);
-            if vulns.is_empty() {
-                continue;
-            }
-            let malicious = vulns.iter().any(|v| s(v, "id").starts_with("MAL-"));
+            let vulns = &p.vulnerabilities;
+            let malicious = vulns.iter().any(Vuln::is_malicious);
             let worst = vulns
                 .iter()
-                .filter_map(|v| {
-                    v.get("database_specific")
-                        .map(|d| s(d, "severity"))
-                        .and_then(super::parse_severity)
-                })
+                .map(Vuln::severity)
                 .max()
                 .unwrap_or(Severity::Medium);
-            let (name, version, eco) = (s(pkg, "name"), s(pkg, "version"), s(pkg, "ecosystem"));
+            let ScannedPackage {
+                name,
+                version,
+                ecosystem,
+            } = &p.package;
+            // The lens's name for the ecosystem (`pypi`, not `PyPI`), when it has one.
+            let eco = schema::ecosystem(ecosystem).map_or(ecosystem.as_str(), |e| e.label());
             findings.push(
                 Finding::new(
                     format!(
                         "{}|{eco}|{name}|{version}",
                         if malicious { "malware" } else { "vuln" }
                     ),
-                    if malicious { Severity::Critical } else { worst },
+                    worst,
                     if malicious {
                         Category::Malware
                     } else {
@@ -246,11 +274,11 @@ fn osv_scanner(out: &str, root: Option<&Path>) -> Result<Report> {
                 .detail(
                     vulns
                         .iter()
-                        .map(|v| format!("{}: {}", s(v, "id"), s(v, "summary")))
+                        .map(|v| format!("{}: {}", v.id, v.summary))
                         .collect::<Vec<_>>()
                         .join("\n"),
                 )
-                .at(file_location(source, root, None)),
+                .at(file_location(&result.source.path, root, None)),
             );
         }
     }
@@ -329,6 +357,20 @@ mod tests {
         assert_eq!(
             (r.findings[0].category, r.findings[0].severity),
             (Category::Malware, Severity::Critical)
+        );
+        // As the vulnerabilities lens reads them: malware by alias, severity
+        // from CVSS, and the key it gives the same release.
+        let osv = r#"{"results":[{"source":{"path":"/x/uv.lock"},"packages":[
+            {"package":{"name":"evil","version":"1.0.0","ecosystem":"PyPI"},
+             "vulnerabilities":[{"id":"GHSA-m","aliases":["MAL-2025-10"]}]},
+            {"package":{"name":"web","version":"2.0.0","ecosystem":"PyPI"},
+             "vulnerabilities":[{"id":"PYSEC-1","severity":[{"type":"CVSS_V3","score":"CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"}]}]}]}]}"#;
+        let r = parse(ExternalFormat::OsvScanner, osv, None).unwrap();
+        assert_eq!(r.findings[0].key, "malware|pypi|evil|1.0.0");
+        assert_eq!(r.findings[0].category, Category::Malware);
+        assert_eq!(
+            (r.findings[1].key.as_str(), r.findings[1].severity),
+            ("vuln|pypi|web|2.0.0", Severity::Critical)
         );
 
         // An older report names a category from before there were categories.

@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.1.0-alpha.2](https://github.com/lenstica/lenstica/compare/v0.1.0-alpha.1...v0.1.0-alpha.2) (2026-12-01)
+
+### Features
+
+- **app:** Lenstica Dev, a build that runs beside the released app ([#129](https://github.com/lenstica/lenstica/pull/129))
+- **site:** alpha label, a section on privacy, GitHub's stars, buttons as pills ([#140](https://github.com/lenstica/lenstica/pull/140))
+
+### Fixes
+
+- **site:** link an alpha's notes on the changelog by its version ([#131](https://github.com/lenstica/lenstica/pull/131))
+
 ## [0.1.0-alpha.1](https://github.com/lenstica/lenstica/releases/tag/v0.1.0-alpha.1) (2026-11-30)
 
 The first alpha of Lenstica, a security monitor for your development machine: a menu bar app, a window and a CLI for macOS, Windows and Linux.

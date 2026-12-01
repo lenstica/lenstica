@@ -190,6 +190,7 @@ It never sends:
 Issues and pull requests are welcome; please open an issue before a large
 change. [CONTRIBUTING.md](CONTRIBUTING.md) covers building, the tests, the
 commit convention release notes are written from, and the checks.
+Contributors sign the [CLA](CLA.md) once, on their first pull request.
 
 ```sh
 cargo test --workspace

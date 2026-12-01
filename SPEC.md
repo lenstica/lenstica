@@ -381,7 +381,7 @@ item's status changes.
 ### 8.1 Next up
 
 #### F-1 Publish the repository
-🚧 Pushed to `github.com/lenstica/lenstica` (public, `main`, 2026-11-02; under the author's account, `olekslitus/lenstica`, on 2026-11-29, and back in the `lenstica` organisation on 2026-11-30, [D-19](#10-decisions); old links redirect). CI (`checks.yml`: formatting, Clippy and every test on macOS, Windows and Linux, the CLI alone, the window's build, the tooling), issue templates, a pull request template, Dependabot with a 7-day cooldown and `CONTRIBUTING.md` are in. Still to do: CodeRabbit review on every PR, branch protection, the DCO ([D-9](#10-decisions)), `SECURITY.md` with a disclosure address
+🚧 Pushed to `github.com/lenstica/lenstica` (public, `main`, 2026-11-02; under the author's account, `olekslitus/lenstica`, on 2026-11-29, and back in the `lenstica` organisation on 2026-11-30, [D-19](#10-decisions); old links redirect). CI (`checks.yml`: formatting, Clippy and every test on macOS, Windows and Linux, the CLI alone, the window's build, the tooling), issue templates, a pull request template, Dependabot with a 7-day cooldown and `CONTRIBUTING.md` are in. The CLA ([D-22](#10-decisions)) is asked for on a contributor's first pull request. Still to do: CodeRabbit review on every PR, branch protection, `SECURITY.md` with a disclosure address
 at lenstica.com.
 
 #### F-21 Releases and updates
@@ -616,6 +616,7 @@ Newest last. Dates are when the work landed in the local build.
 | 2026-11-30 | Repository moved back to the `lenstica` organisation ([D-19](#10-decisions)), the copyright staying with the author; a sharing card for the website and the repository, structured data, a sitemap and a 404 page |
 | 2026-11-30 | Bundle id `com.lenstica.Lenstica` ([D-20](#10-decisions)) |
 | 2026-11-30 | Alpha versions, `0.1.0-alpha.N` ([D-21](#10-decisions)): the release script, the app's updates, the Windows installer's version; 0.1.0 withdrawn |
+| 2026-11-30 | Contributor License Agreement ([D-22](#10-decisions)), asked for on a contributor's first pull request |
 
 ## 10. Decisions
 
@@ -628,7 +629,7 @@ Newest last. Dates are when the work landed in the local build.
 | D-5 | 2026-11-02 | Rename `cooldown` → **Lenstica**; checks are **lenses**; "cooldown" stays the name of the minimum-age feature | A platform of many lenses, not one feature; lenstica.com and the GitHub org are owned |
 | D-6 | 2026-11-02 | Lens installation designed in this spec, not built yet | Running third-party code needs the trust, pinning and sandboxing design first |
 | D-7 | 2026-11-02 | Licence: Apache 2.0 (was AGPL v3) | Companies often ban AGPL, which keeps developers at work from using it |
-| D-9 | 2026-11-02 | Contributions under the DCO, not a CLA (proposed) | Apache 2.0 inbound = outbound is enough; lower friction for contributors |
+| D-9 | 2026-11-02 | Contributions under the DCO, not a CLA (proposed) | Apache 2.0 inbound = outbound is enough; lower friction for contributors. Superseded by [D-22](#10-decisions) |
 | D-10 | 2026-11-02 | Bundle id `com.lenstica.app`, login item `com.lenstica.agent` | Reverse-DNS of the owned domain. Bundle id superseded by [D-20](#10-decisions) |
 | D-11 | 2026-11-03 | The window and menu are organised by category, not by lens; lenses register with categories, findings carry a category and a free-form topic | Users think in risks (my agents, my packages, my secrets), not in checks; one lens can cover several (OSV: vulnerabilities and malware) |
 | D-12 | 2026-11-03 | Third-party lenses are opt-in, OSV.dev included | Nothing about the user's packages leaves the machine for a third party, and no third-party tool is recommended, without their say |
@@ -641,6 +642,7 @@ Newest last. Dates are when the work landed in the local build.
 | D-19 | 2026-11-30 | The repository is back in the `lenstica` organisation, `lenstica/lenstica`, before the first release; the copyright and the licence stay with the author (`NOTICE`), as the organisation is not a legal entity | GitHub shows the organisation's avatar, the logo, beside the project wherever it's listed or shared; and the address that installed apps look for updates at, and every link, stays the project's own whoever maintains it |
 | D-20 | 2026-11-30 | Bundle id `com.lenstica.Lenstica` (was `com.lenstica.app`), before the first release signed with a Developer ID | The usual domain-then-product form (`dev.zed.Zed`, `com.docker.docker`); an id ending in `.app` names folders such as `~/Library/Caches/com.lenstica.app`, which Finder shows as apps. Changed while macOS permissions have to be granted again anyway, as 0.1.0 was signed ad hoc |
 | D-21 | 2026-11-30 | Releases are alphas, `0.1.0-alpha.N`, each change calling for a release making the next; the 0.1.0 release was withdrawn, as no one used it | Lenstica is still taking shape; an alpha's version says so wherever it shows. The alphas end with a version set by hand in `Cargo.toml` |
+| D-22 | 2026-11-30 | Contributors sign a CLA (`CLA.md`, adapted from the Apache ICLA v2.2), not the DCO: they keep their copyright and license their contributions to Oleksandr Litus, with the right to license them under other terms and to transfer the agreement; signed once by a pull request comment, checked by CLA Assistant Lite (`cla.yml`), signatures on the `cla-signatures` branch | Each contributor states the work is theirs to give, with their employer's permission where needed, and the project can license every contribution as it chooses, beyond Apache 2.0's conditions. A licence rather than an assignment: contributors keep their copyright, and some countries don't allow assigning it |
 
 ## 11. Open questions
 

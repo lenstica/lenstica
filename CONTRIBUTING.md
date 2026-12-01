@@ -2,6 +2,16 @@
 
 Issues and pull requests are welcome. Please open an issue before a large change, and report vulnerabilities through [private vulnerability reporting](https://github.com/lenstica/lenstica/security/advisories/new), not in public issues.
 
+## Licence of contributions
+
+Lenstica is under [Apache 2.0](LICENSE). Before your first pull request is merged, you sign the [Contributor License Agreement](CLA.md) once: you keep the copyright in your work and give the maintainer a licence to use it, including under other licence terms. The CLA check asks on your first pull request; sign by commenting:
+
+```
+I have read the CLA Document and I hereby sign the CLA
+```
+
+It covers your later pull requests too. If you contribute as part of your job, make sure your employer allows it first.
+
 ## Building
 
 ```sh

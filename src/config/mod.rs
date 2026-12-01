@@ -21,7 +21,7 @@ use crate::{files, paths};
 
 pub use edit::set_min_days;
 #[cfg(feature = "tray")]
-pub use edit::{ListSetting, add_to_list, remove_from_list, set_value};
+pub use edit::{ListSetting, add_to_list, edits, remove_from_list, set_value};
 pub use path::{path, set_path_override};
 pub use template::{ensure_exists, prepare_file};
 

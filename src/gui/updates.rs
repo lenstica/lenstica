@@ -22,6 +22,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, Url};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
+use super::settings;
 use crate::config::Config;
 
 /// Lenstica's releases, newest first (drafts are left out for a caller without access).
@@ -203,7 +204,7 @@ pub fn start(app: &AppHandle) {
     std::thread::spawn(move || {
         std::thread::sleep(FIRST_LOOK);
         loop {
-            if Config::load().is_ok_and(|cfg| cfg.updates.automatic) {
+            if settings::get().is_ok_and(|cfg| cfg.updates.automatic) {
                 check(&app, Look::Regular);
             }
             // By the wall clock, in short naps: `sleep` stops counting while the
@@ -219,7 +220,7 @@ pub fn start(app: &AppHandle) {
 /// Looks for a newer release and, as `look` and the settings say, downloads
 /// it. Blocks while it works: call it off the main thread.
 pub fn check(app: &AppHandle, look: Look) {
-    let cfg = Config::load().unwrap_or_default();
+    let cfg = settings::get().unwrap_or_default();
     let download = look == Look::Now || cfg.updates.automatic;
     {
         let updates = app.state::<Updates>();

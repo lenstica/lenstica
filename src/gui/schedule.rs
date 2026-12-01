@@ -6,6 +6,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::panic::{self, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
@@ -14,7 +15,7 @@ use anyhow::{Result, anyhow};
 use chrono::{DateTime, Utc};
 use tauri::{AppHandle, Manager};
 
-use super::{AppState, Request};
+use super::{AppState, Request, settings};
 use crate::config::{self, Config};
 use crate::lenses::{self, store::RunResult};
 use crate::managers::{self, Action, Ctx, Mode};
@@ -46,10 +47,6 @@ struct Scheduler {
     /// Lenses asked for explicitly, with whether to stay offline.
     forced: BTreeMap<String, bool>,
     force_all: bool,
-    /// The last settings that loaded, used while the file is broken.
-    last_good: Option<Config>,
-    /// The settings error last reported, so it is reported once.
-    config_error: Option<String>,
 }
 
 pub fn start(app: AppHandle, inbox: Receiver<Request>) {
@@ -62,8 +59,6 @@ pub fn start(app: AppHandle, inbox: Receiver<Request>) {
             known: HashMap::new(),
             forced: BTreeMap::new(),
             force_all: false,
-            last_good: None,
-            config_error: None,
         };
         // Results already on disk count as runs, so a restart does not redo
         // everything at once; those saved by an older version run again now.
@@ -100,8 +95,7 @@ impl Scheduler {
     fn run(&mut self, inbox: &Receiver<Request>, done_rx: &Receiver<RunResult>) {
         let store_path = paths::state_dir().join("findings.json");
         let mut store_mtime = mtime(&store_path);
-        let mut config_mtime = mtime(&config::path());
-        let mut inputs = self.settings().map(|cfg| lens_inputs(&cfg));
+        let mut inputs = settings::get().ok().map(|cfg| lens_inputs(&cfg));
         loop {
             match inbox.recv_timeout(Duration::from_secs(3)) {
                 Ok(request) => self.handle(request),
@@ -120,35 +114,12 @@ impl Scheduler {
                 store_mtime = mtime(&store_path);
                 self.pick_up_foreign_results();
             }
-            let Some(cfg) = self.settings() else { continue };
-            let mut settings_changed = false;
-            if mtime(&config::path()) != config_mtime {
-                config_mtime = mtime(&config::path());
-                let now = Some(lens_inputs(&cfg));
-                settings_changed = now != inputs;
-                inputs = now;
-            }
+            // While the settings file is broken, the last good settings.
+            let Ok(cfg) = settings::get() else { continue };
+            let now = Some(lens_inputs(&cfg));
+            let settings_changed = now != inputs;
+            inputs = now;
             self.launch_due(&cfg, settings_changed);
-        }
-    }
-
-    /// The settings, or while the file is broken the last that loaded; the
-    /// error is reported once per distinct problem.
-    fn settings(&mut self) -> Option<Config> {
-        match Config::load() {
-            Ok(cfg) => {
-                self.config_error = None;
-                self.last_good = Some(cfg.clone());
-                Some(cfg)
-            }
-            Err(e) => {
-                let text = format!("{e:#}");
-                if self.config_error.as_ref() != Some(&text) {
-                    super::notify_error(&crate::i18n::t!("notify.badSettings", error = text));
-                    self.config_error = Some(text);
-                }
-                self.last_good.clone()
-            }
         }
     }
 
@@ -175,7 +146,7 @@ impl Scheduler {
         }
     }
 
-    fn launch_due(&mut self, cfg: &Config, settings_changed: bool) {
+    fn launch_due(&mut self, cfg: &Arc<Config>, settings_changed: bool) {
         let running = self.running();
         let now = Utc::now();
         let mut started = Vec::new();
@@ -202,7 +173,7 @@ impl Scheduler {
                 continue;
             }
             let offline = forced.unwrap_or(false);
-            let (cfg, done) = (cfg.clone(), self.done_tx.clone());
+            let (cfg, done) = (Arc::clone(cfg), self.done_tx.clone());
             started.push(id);
             thread::spawn(move || {
                 // Whatever happens, a result goes back: without one the lens
@@ -269,7 +240,7 @@ impl Scheduler {
         let (app, done_tx) = (self.app.clone(), self.done_tx.clone());
         thread::spawn(move || {
             let fixed = panic::catch_unwind(AssertUnwindSafe(|| {
-                Config::load().and_then(|cfg| lenses::fix(&cfg, &lens, &key))
+                settings::get().and_then(|cfg| lenses::fix(&cfg, &lens, &key))
             }))
             .unwrap_or_else(|_| Err(anyhow!("the fix crashed")));
             match fixed {
@@ -293,7 +264,7 @@ impl Scheduler {
 
 /// Set every package manager to the cooldown: what changed, and what failed.
 fn apply_all() -> Result<(String, Vec<String>)> {
-    let cfg = Config::load()?;
+    let cfg = settings::get()?;
     let outcomes = managers::apply_all(&cfg, &Ctx::new(&cfg), &[], Mode::Exact, false);
     let changed = outcomes
         .iter()

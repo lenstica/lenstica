@@ -11,7 +11,7 @@ use std::process::Command;
 use anyhow::Result;
 use serde::Serialize;
 
-use crate::config::Config;
+use crate::config::Apps;
 use crate::system;
 
 /// What a button does with a path.
@@ -181,10 +181,8 @@ fn folder_of(path: &Path) -> PathBuf {
     }
 }
 
-/// Open `path` the way `role` says, with the app picked for it.
-pub fn open(role: Role, path: &Path) -> Result<()> {
-    // A settings file that does not read leaves the system's own.
-    let apps = Config::load().map(|c| c.apps).unwrap_or_default();
+/// Open `path` the way `role` says, with the app `apps` picks for it.
+pub fn open(apps: &Apps, role: Role, path: &Path) -> Result<()> {
     let picked = |s: &str| {
         let s = s.trim();
         (!s.is_empty() && s != "system").then(|| s.to_string())

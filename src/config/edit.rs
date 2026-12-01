@@ -1,6 +1,8 @@
 //! Changing the settings file in place: comments and layout kept, one edit at
 //! a time, and never an edit that would leave the file invalid.
 
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use anyhow::{Context, Result, bail};
 #[cfg(feature = "tray")]
 use toml_edit::Array;
@@ -8,6 +10,16 @@ use toml_edit::{DocumentMut, Item, TableLike, Value};
 
 use super::{Config, MAX_DAYS, path, template};
 use crate::{files, system};
+
+/// Edits made by this process, so a reader can tell the file changed even
+/// within the resolution of its modification time.
+static EDITS: AtomicU64 = AtomicU64::new(0);
+
+/// How many edits this process has made to the settings file.
+#[cfg(feature = "tray")]
+pub fn edits() -> u64 {
+    EDITS.load(Ordering::SeqCst)
+}
 
 /// Edit the settings file in place (comments and layout kept), refusing any
 /// edit that would leave it invalid.
@@ -30,7 +42,9 @@ pub fn update(edit: impl FnOnce(&mut DocumentMut) -> Result<()>) -> Result<()> {
         let cfg: Config =
             toml::from_str(&text).context("the change would make the settings invalid")?;
         cfg.validate()?;
-        files::write_atomic(&path, &text)
+        files::write_atomic(&path, &text)?;
+        EDITS.fetch_add(1, Ordering::SeqCst);
+        Ok(())
     })
 }
 

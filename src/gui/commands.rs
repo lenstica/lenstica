@@ -8,9 +8,9 @@ use serde::Deserialize;
 use serde_json::Value;
 use tauri::{AppHandle, Manager};
 
-use super::{AppState, Request};
+use super::{AppState, Request, settings};
 use crate::autostart::{self, Kind};
-use crate::config::{self, Config, ListSetting};
+use crate::config::{self, ListSetting};
 use crate::i18n::t;
 use crate::prompt::FindingRef;
 use crate::system;
@@ -42,7 +42,7 @@ pub async fn list_repos() -> Result<Value, String> {
 }
 
 fn list_repos_now() -> Result<Value, String> {
-    let cfg = Config::load().map_err(|e| format!("{e:#}"))?;
+    let cfg = settings::get().map_err(|e| format!("{e:#}"))?;
     let search = crate::exec::search_path(&cfg.extra_path());
     let exclude = cfg.exclude();
     let repos = crate::scan::repositories(&cfg.scan_roots(), cfg.scan.max_depth, &search);
@@ -96,7 +96,7 @@ pub fn preview_prompt(
         item: &item,
     };
     t.check().map_err(|e| format!("{e:#}"))?;
-    let cfg = Config::load().unwrap_or_default();
+    let cfg = settings::get().unwrap_or_default();
     let results = app.state::<AppState>().lock().results.clone();
     let alerts = prompt::collect(&cfg, &results, &[]);
     let samples = prompt::samples();
@@ -156,7 +156,7 @@ pub async fn list_assets(kinds: Option<Vec<String>>) -> Result<Value, String> {
 
 fn list_assets_now(kinds: Option<Vec<String>>) -> Result<Value, String> {
     use crate::assets::{self, Kind};
-    let cfg = Config::load().map_err(|e| format!("{e:#}"))?;
+    let cfg = settings::get().map_err(|e| format!("{e:#}"))?;
     let kinds: Vec<Kind> = match kinds {
         Some(ids) => ids
             .iter()
@@ -171,7 +171,7 @@ fn list_assets_now(kinds: Option<Vec<String>>) -> Result<Value, String> {
 /// button), and wait until it answers, so the page can list what it holds.
 #[tauri::command]
 pub async fn start_engine(engine: String) -> Result<(), String> {
-    let cfg = Config::load().map_err(|e| format!("{e:#}"))?;
+    let cfg = settings::get().map_err(|e| format!("{e:#}"))?;
     tauri::async_runtime::spawn_blocking(move || crate::assets::start_engine(&cfg, &engine))
         .await
         .map_err(|e| e.to_string())?
@@ -321,7 +321,7 @@ fn handle(app: &AppHandle, action: Action) -> Result<()> {
                     .with_context(|| format!("cannot open with `{with}`"))?,
                 None => crate::apps::Role::Editor,
             };
-            crate::apps::open(role, &path)?;
+            crate::apps::open(&settings::get().unwrap_or_default().apps, role, &path)?;
         }
         Action::OpenUrl { url } => system::open_url(&url)?,
         Action::CheckUpdates { now } => {
@@ -348,7 +348,10 @@ fn handle(app: &AppHandle, action: Action) -> Result<()> {
         }
         Action::OpenedFinding { lens, key } => super::menu::opened(app, &lens, &key),
         Action::OpenConfig => {
-            crate::apps::open(crate::apps::Role::Editor, &config::ensure_exists()?)?;
+            // With no settings loaded, the system's own editor: the file
+            // must still open for repair.
+            let apps = &settings::get().unwrap_or_default().apps;
+            crate::apps::open(apps, crate::apps::Role::Editor, &config::ensure_exists()?)?;
         }
         Action::IgnorePackage { entry, lens } => {
             config::add_to_list(ListSetting::AuditIgnore, &entry)?;

@@ -6,6 +6,7 @@
 //! - [`schedule`] decides which lenses are due and runs them on threads.
 //! - [`menu`] builds the tray menu and icon from the latest results.
 //! - [`commands`] answers what the window asks for.
+//! - [`settings`] keeps the settings as last read, and the last good ones.
 //! - [`updates`] keeps the app up to date from Lenstica's releases.
 //!
 //! A second launch (`lenstica window`, or opening the app again) hands over to
@@ -19,6 +20,7 @@ mod menu_images;
 mod menu_tracking;
 mod schedule;
 mod seen;
+mod settings;
 mod updates;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -34,7 +36,7 @@ use tauri::{
 use lenstica_lens::Category;
 
 use crate::autostart;
-use crate::config::{self, Appearance, Config};
+use crate::config::{self, Appearance};
 use crate::lenses::{self, store::RunResult};
 use crate::paths;
 use crate::prompt::FindingRef;
@@ -338,7 +340,7 @@ pub fn copy_prompt(app: &AppHandle, items: &[FindingRef]) -> Result<()> {
 /// The prompt for these findings, written with the user's templates, and how
 /// many findings it covers.
 pub fn prompt_text(app: &AppHandle, items: &[FindingRef]) -> Result<(String, usize)> {
-    let cfg = Config::load()?;
+    let cfg = settings::get()?;
     let results = {
         let shared = app.state::<AppState>();
         let shared = shared.lock();
@@ -353,7 +355,7 @@ pub fn prompt_text(app: &AppHandle, items: &[FindingRef]) -> Result<(String, usi
 
 pub fn notify_error(text: &str) {
     eprintln!("lenstica: {text}");
-    if Config::load().map(|c| c.monitor.notify).unwrap_or(true) {
+    if settings::get().map_or(true, |c| c.monitor.notify) {
         let _ = crate::notify::send(&crate::i18n::t!("notify.title"), text);
     }
 }
@@ -364,9 +366,8 @@ pub fn toast(app: &AppHandle, text: impl Into<String>, ok: bool) {
 
 /// Everything the window shows, sent as the `state` event.
 fn state(app: &AppHandle) -> Value {
-    let loaded = Config::load();
-    let config_error = loaded.as_ref().err().map(|e| format!("{e:#}"));
-    let cfg = loaded.unwrap_or_default();
+    let cfg = settings::get().unwrap_or_default();
+    let config_error = settings::problem();
     let (results, running) = {
         let shared = app.state::<AppState>();
         let shared = shared.lock();
@@ -444,7 +445,7 @@ fn state(app: &AppHandle) -> Value {
         "configPath": paths::tilde(&config::path()),
         "configError": config_error,
         "alertSeverity": lenses::threshold(&cfg).label(),
-        "settings": cfg,
+        "settings": *cfg,
         // The editors, terminals and file managers Settings offers.
         "apps": crate::apps::installed(),
         "lenses": lenses,
@@ -454,25 +455,19 @@ fn state(app: &AppHandle) -> Value {
     })
 }
 
-/// Light or dark, as `window.appearance` says; while the settings file is
-/// broken, the last good one. Returns the theme for a new window (`None`
+/// Light or dark, as `window.appearance` says (while the settings file is
+/// broken, the last good one). Returns the theme for a new window (`None`
 /// follows the system). The title bar follows it, and the page's
 /// `prefers-color-scheme` with it.
 fn apply_appearance(app: &AppHandle) -> Option<Theme> {
-    let state = app.state::<AppState>();
-    let appearance = match Config::load() {
-        Ok(cfg) => {
-            // The menu, notifications and messages to the window speak the chosen language.
-            crate::i18n::choose(&cfg.window.language);
-            let wanted = cfg.window.appearance;
-            if state.lock().appearance.replace(wanted) != Some(wanted) {
-                app.set_theme(theme(wanted));
-            }
-            wanted
-        }
-        Err(_) => state.lock().appearance.unwrap_or_default(),
-    };
-    theme(appearance)
+    let cfg = settings::get().unwrap_or_default();
+    // The menu, notifications and messages to the window speak the chosen language.
+    crate::i18n::choose(&cfg.window.language);
+    let wanted = cfg.window.appearance;
+    if app.state::<AppState>().lock().appearance.replace(wanted) != Some(wanted) {
+        app.set_theme(theme(wanted));
+    }
+    theme(wanted)
 }
 
 fn theme(appearance: Appearance) -> Option<Theme> {

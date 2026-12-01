@@ -14,8 +14,8 @@ use tauri::menu::{
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager, Wry};
 
-use super::AppState;
 use super::seen::{self, Seen};
+use super::{AppState, settings};
 use crate::config::Config;
 use crate::i18n::{self, t};
 use crate::icon::{self, Glyph, MenuIcon};
@@ -555,7 +555,7 @@ fn try_refresh(app: &AppHandle) -> Result<()> {
     let Some(tray) = app.tray_by_id(TRAY_ID) else {
         return Ok(());
     };
-    let cfg = Config::load().unwrap_or_default();
+    let cfg = settings::get().unwrap_or_default();
     let state = app.state::<AppState>();
     let (results, running) = {
         let shared = state.lock();
@@ -606,7 +606,7 @@ fn try_refresh(app: &AppHandle) -> Result<()> {
 /// The user opened one finding, from the menu or in the window: it's no longer
 /// new, so it leaves the menu's New and, with the last, the icon's orange.
 pub fn opened(app: &AppHandle, lens: &str, key: &str) {
-    let cfg = Config::load().unwrap_or_default();
+    let cfg = settings::get().unwrap_or_default();
     let results = app.state::<AppState>().lock().results.clone();
     let was_new = seen::unseen(&cfg, &results)
         .get(lens)

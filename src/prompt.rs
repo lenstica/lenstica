@@ -9,26 +9,33 @@ use std::fmt::Write as _;
 
 use anyhow::Result;
 use lenstica_lens::{Category, Finding};
+use serde::Deserialize;
 
 use crate::config::Config;
 use crate::lenses::{self, store::RunResult};
 
-/// The findings a prompt covers, with their lens titles, most severe first.
-/// Each item is a lens (`None`: every lens) and one finding's key (`None`:
-/// that lens's alerts); no items means every alert. Lenses that are turned
-/// off are left out, as in every other view.
+/// One finding of a lens, or with no `key` all of that lens's alerts.
+#[derive(Clone, Debug, Deserialize)]
+pub struct FindingRef {
+    pub lens: String,
+    pub key: Option<String>,
+}
+
+/// The findings a prompt covers, with their lens titles, most severe first;
+/// no items means every alert. Lenses that are turned off are left out, as in
+/// every other view.
 pub fn collect<'a>(
     cfg: &Config,
     results: &'a BTreeMap<String, RunResult>,
-    items: &[(Option<&str>, Option<&str>)],
+    items: &[FindingRef],
 ) -> Vec<(&'a Finding, &'a str)> {
     let wanted = |r: &RunResult, f: &Finding| {
         if items.is_empty() {
             return lenses::is_alert(cfg, f);
         }
-        items.iter().any(|(lens, key)| {
-            lens.is_none_or(|l| l == r.id)
-                && match key {
+        items.iter().any(|item| {
+            item.lens == r.id
+                && match &item.key {
                     Some(k) => f.key == *k,
                     None => lenses::is_alert(cfg, f),
                 }

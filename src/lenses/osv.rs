@@ -111,7 +111,7 @@ fn parse_advisory(doc: &Value) -> Option<Advisory> {
     let labelled = db
         .and_then(|d| d.get("severity"))
         .and_then(Value::as_str)
-        .and_then(super::parse_severity);
+        .and_then(|s| s.parse().ok());
     let scored = array(doc, "severity")
         .filter_map(|s| cvss::base_score(str_at(s, "score")))
         .fold(None, |best: Option<f64>, s| {

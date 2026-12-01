@@ -37,14 +37,18 @@ use crate::autostart;
 use crate::config::{self, Appearance, Config};
 use crate::lenses::{self, store::RunResult};
 use crate::paths;
+use crate::prompt::FindingRef;
 use crate::system::{self, InstanceLock};
 
 /// What the scheduler is asked to do.
 pub enum Request {
     /// Run every enabled lens now.
     CheckAll,
-    /// Run these lenses now; `true` = use caches only (after an ignore).
-    Run(Vec<String>, bool),
+    /// Run these lenses now; `offline` uses caches only (after an ignore).
+    Run {
+        lenses: Vec<String>,
+        offline: bool,
+    },
     ApplyAll,
     Fix {
         lens: String,
@@ -312,9 +316,8 @@ fn url_encode(text: &str) -> String {
         .collect()
 }
 
-/// Put a prompt for an AI agent on the clipboard. Each item is a lens and
-/// either one finding's key or `None` for all of that lens's alerts.
-pub fn copy_prompt(app: &AppHandle, items: &[(String, Option<String>)]) -> Result<()> {
+/// Put a prompt for an AI agent on the clipboard.
+pub fn copy_prompt(app: &AppHandle, items: &[FindingRef]) -> Result<()> {
     use tauri_plugin_clipboard_manager::ClipboardExt;
     let (text, count) = prompt_text(app, items)?;
     app.clipboard()
@@ -333,20 +336,15 @@ pub fn copy_prompt(app: &AppHandle, items: &[(String, Option<String>)]) -> Resul
 }
 
 /// The prompt for these findings, written with the user's templates, and how
-/// many findings it covers. Each item is a lens and one finding's key, or
-/// `None` for all of that lens's alerts.
-pub fn prompt_text(app: &AppHandle, items: &[(String, Option<String>)]) -> Result<(String, usize)> {
+/// many findings it covers.
+pub fn prompt_text(app: &AppHandle, items: &[FindingRef]) -> Result<(String, usize)> {
     let cfg = Config::load()?;
     let results = {
         let shared = app.state::<AppState>();
         let shared = shared.lock();
         shared.results.clone()
     };
-    let items: Vec<(Option<&str>, Option<&str>)> = items
-        .iter()
-        .map(|(lens, key)| (Some(lens.as_str()), key.as_deref()))
-        .collect();
-    let pairs = crate::prompt::collect(&cfg, &results, &items);
+    let pairs = crate::prompt::collect(&cfg, &results, items);
     if pairs.is_empty() {
         anyhow::bail!("those findings are no longer reported");
     }

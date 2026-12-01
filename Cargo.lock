@@ -2386,6 +2386,7 @@ name = "lenstica-lens"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "proptest",
  "serde",
  "serde_json",
 ]

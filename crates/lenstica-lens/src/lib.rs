@@ -21,6 +21,7 @@
 
 use std::collections::BTreeMap;
 use std::ffi::OsStr;
+use std::fmt;
 use std::path::{MAIN_SEPARATOR, Path, PathBuf};
 use std::str::FromStr;
 use std::time::{Duration, SystemTime};
@@ -41,6 +42,15 @@ pub enum Severity {
 }
 
 impl Severity {
+    /// Every severity, lowest first.
+    pub const ALL: [Severity; 5] = [
+        Severity::Info,
+        Severity::Low,
+        Severity::Medium,
+        Severity::High,
+        Severity::Critical,
+    ];
+
     /// Low and above: counted as findings rather than information. Whether a
     /// problem also turns the menu bar icon orange and fails `lenstica check`
     /// is up to the user's `monitor.alert_severity`.
@@ -58,6 +68,39 @@ impl Severity {
         }
     }
 }
+
+/// A severity as people write it: any case, spaces around, and `moderate`
+/// (the word some advisories use) for medium.
+impl FromStr for Severity {
+    type Err = ParseSeverityError;
+
+    fn from_str(s: &str) -> Result<Self, ParseSeverityError> {
+        let word = s.trim().to_ascii_lowercase();
+        if word == "moderate" {
+            return Ok(Severity::Medium);
+        }
+        Severity::ALL
+            .into_iter()
+            .find(|sev| sev.label() == word)
+            .ok_or_else(|| ParseSeverityError(s.to_string()))
+    }
+}
+
+/// A word that is not a severity.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ParseSeverityError(String);
+
+impl fmt::Display for ParseSeverityError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "unknown severity `{}` (info, low, medium, high or critical)",
+            self.0
+        )
+    }
+}
+
+impl std::error::Error for ParseSeverityError {}
 
 /// What a lens looks at. The window's sidebar and the menu bar menu are
 /// organised by category; every lens registers with one or more
@@ -585,6 +628,33 @@ pub fn key_part(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use proptest::prelude::*;
+
+    proptest! {
+        /// Severities in settings and MCP arguments read in any case,
+        /// with spaces around; nothing else is a severity.
+        #[test]
+        fn severities_read_in_any_case(
+            which in 0usize..5,
+            upper in prop::collection::vec(any::<bool>(), 8),
+            pad in "[ \t]{0,2}",
+        ) {
+            let sev = Severity::ALL[which];
+            let written: String = sev
+                .label()
+                .chars()
+                .zip(upper.iter().cycle())
+                .map(|(c, &u)| if u { c.to_ascii_uppercase() } else { c })
+                .collect();
+            prop_assert_eq!(format!("{pad}{written}{pad}").parse::<Severity>(), Ok(sev));
+        }
+
+        #[test]
+        fn other_words_are_not_severities(word in "[a-z]{0,10}") {
+            let known = ["info", "low", "medium", "moderate", "high", "critical"];
+            prop_assert_eq!(word.parse::<Severity>().is_ok(), known.contains(&word.as_str()));
+        }
+    }
 
     #[test]
     fn exclude_matches_paths_and_names() {

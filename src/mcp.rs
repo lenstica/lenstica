@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 
 use crate::config::Config;
 use crate::lenses::{self, store::RunResult};
-use crate::prompt;
+use crate::prompt::{self, FindingRef};
 
 const PROTOCOL_VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
 
@@ -266,12 +266,10 @@ fn call(name: &str, args: &Value) -> Result<String> {
             })))
         }
         "lenstica_findings" => {
-            let min = match str_arg(args, "severity") {
-                Some(s) => {
-                    lenses::parse_severity(s).with_context(|| format!("unknown severity `{s}`"))?
-                }
-                None => Severity::Low,
-            };
+            let min = str_arg(args, "severity")
+                .map(str::parse)
+                .transpose()?
+                .unwrap_or(Severity::Low);
             let lens = str_arg(args, "lens");
             let category = str_arg(args, "category")
                 .map(str::parse::<Category>)
@@ -322,7 +320,14 @@ fn call(name: &str, args: &Value) -> Result<String> {
             Ok(pretty(&value))
         }
         "lenstica_prompt" => {
-            let list = prompt::collect(&cfg, &results, &[(str_arg(args, "lens"), None)]);
+            let items: Vec<FindingRef> = str_arg(args, "lens")
+                .map(|lens| FindingRef {
+                    lens: lens.to_string(),
+                    key: None,
+                })
+                .into_iter()
+                .collect();
+            let list = prompt::collect(&cfg, &results, &items);
             Ok(prompt::for_findings(&cfg, &list))
         }
         "lenstica_run" => {

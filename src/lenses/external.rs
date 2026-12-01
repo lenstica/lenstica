@@ -226,7 +226,7 @@ fn osv_scanner(out: &str, root: Option<&Path>) -> Result<Report> {
                 .filter_map(|v| {
                     v.get("database_specific")
                         .map(|d| s(d, "severity"))
-                        .and_then(super::parse_severity)
+                        .and_then(|s| s.parse().ok())
                 })
                 .max()
                 .unwrap_or(Severity::Medium);

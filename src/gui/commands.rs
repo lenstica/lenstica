@@ -12,6 +12,7 @@ use super::{AppState, Request};
 use crate::autostart::{self, Kind};
 use crate::config::{self, Config};
 use crate::i18n::t;
+use crate::prompt::FindingRef;
 use crate::system;
 
 /// The window's state, returned directly so the first paint never depends on an event.
@@ -111,17 +112,9 @@ pub fn preview_prompt(
     }))
 }
 
-/// A finding to write a prompt for; no `key` means all of the lens's alerts.
-#[derive(serde::Deserialize)]
-pub struct PromptItem {
-    lens: String,
-    key: Option<String>,
-}
-
 /// The prompt Copy Prompt for AI Agent would copy, to show before copying.
 #[tauri::command]
-pub fn prompt_text(app: AppHandle, items: Vec<PromptItem>) -> Result<Value, String> {
-    let items: Vec<(String, Option<String>)> = items.into_iter().map(|i| (i.lens, i.key)).collect();
+pub fn prompt_text(app: AppHandle, items: Vec<FindingRef>) -> Result<Value, String> {
     let (text, count) = super::prompt_text(&app, &items).map_err(|e| format!("{e:#}"))?;
     Ok(serde_json::json!({ "text": text, "count": count }))
 }
@@ -307,7 +300,10 @@ fn handle(app: &AppHandle, action: Action) -> Result<()> {
             if ids.is_empty() {
                 state.send(Request::CheckAll)?;
             } else {
-                state.send(Request::Run(ids, false))?;
+                state.send(Request::Run {
+                    lenses: ids,
+                    offline: false,
+                })?;
             }
         }
         Action::Fix { lens, key } => state.send(Request::Fix { lens, key })?,
@@ -357,20 +353,26 @@ fn handle(app: &AppHandle, action: Action) -> Result<()> {
         Action::IgnorePackage { entry, lens } => {
             config::add_to_list(&["audit", "ignore"], &entry)?;
             super::toast(app, t!("toast.ignoredPackage", entry = entry), true);
-            state.send(Request::Run(vec![lens], true))?;
+            state.send(Request::Run {
+                lenses: vec![lens],
+                offline: true,
+            })?;
         }
         Action::IgnoreAdvisory { id } => {
             config::add_to_list(&["lenses", "vulnerabilities", "ignore_advisories"], &id)?;
             super::toast(app, t!("toast.ignoredAdvisory", id = id), true);
-            state.send(Request::Run(vec!["vulnerabilities".to_string()], true))?;
+            state.send(Request::Run {
+                lenses: vec!["vulnerabilities".to_string()],
+                offline: true,
+            })?;
         }
         Action::IgnoreListener { entry } => {
             config::add_to_list(&["lenses", crate::lenses::ports::ID, "ignore"], &entry)?;
             super::toast(app, t!("toast.ignoredListener", entry = entry), true);
-            state.send(Request::Run(
-                vec![crate::lenses::ports::ID.to_string()],
-                true,
-            ))?;
+            state.send(Request::Run {
+                lenses: vec![crate::lenses::ports::ID.to_string()],
+                offline: true,
+            })?;
         }
         Action::Setting { path, value } => {
             let keys: Vec<&str> = path.iter().map(String::as_str).collect();

@@ -122,7 +122,7 @@ fn a_broken_settings_file_is_reported_and_left_for_repair() {
         ("min_days = \"seven\"\n", "invalid settings in"),
         (
             "[monitor]\nalert_severity = \"urgent\"\n",
-            "monitor.alert_severity must be info, low, medium, high or critical",
+            "unknown severity `urgent` (info, low, medium, high or critical)",
         ),
         (
             "[managers]\ndisabled = [\"nmp\"]\n",

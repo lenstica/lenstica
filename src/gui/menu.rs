@@ -19,6 +19,7 @@ use crate::config::Config;
 use crate::i18n::{self, t};
 use crate::icon::{self, Glyph, MenuIcon};
 use crate::lenses::{self, store::RunResult};
+use crate::prompt::FindingRef;
 
 const TRAY_ID: &str = "lenstica";
 /// Findings listed per category submenu; the window shows them all.
@@ -28,8 +29,8 @@ const NEW_LIMIT: usize = 8;
 
 #[derive(Clone)]
 pub enum Click {
-    /// Copy a prompt for an AI agent covering these (lens, finding key) pairs.
-    CopyPrompt(Vec<(String, Option<String>)>),
+    /// Copy a prompt for an AI agent covering these findings.
+    CopyPrompt(Vec<FindingRef>),
     ShowFinding {
         category: Category,
         lens: String,
@@ -357,7 +358,10 @@ impl Builder<'_> {
         if alerts.len() > 1 {
             let items = alerts
                 .iter()
-                .map(|(f, _)| (f.lens.clone(), Some(f.key.clone())))
+                .map(|(f, _)| FindingRef {
+                    lens: f.lens.clone(),
+                    key: Some(f.key.clone()),
+                })
                 .collect();
             sub.append(&self.icon_item(
                 format!("{id}:prompt"),

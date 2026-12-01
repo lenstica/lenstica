@@ -174,25 +174,16 @@ fn settings_json(cfg: &Config, id: &str) -> serde_json::Value {
         .unwrap_or_else(|| serde_json::Value::Object(Default::default()))
 }
 
-pub fn parse_severity(s: &str) -> Option<Severity> {
-    Some(match s.trim().to_ascii_lowercase().as_str() {
-        "info" => Severity::Info,
-        "low" => Severity::Low,
-        "medium" | "moderate" => Severity::Medium,
-        "high" => Severity::High,
-        "critical" => Severity::Critical,
-        _ => return None,
-    })
-}
-
 /// The lowest severity that counts as a problem.
 pub fn threshold(cfg: &Config) -> Severity {
-    parse_severity(&cfg.monitor.alert_severity).unwrap_or(Severity::Medium)
+    cfg.monitor.alert_severity
 }
 
 /// The lowest severity that is notified (`monitor.notify_severity`, else the alert threshold).
 pub fn notify_threshold(cfg: &Config) -> Severity {
-    parse_severity(&cfg.monitor.notify_severity).unwrap_or_else(|| threshold(cfg))
+    cfg.monitor
+        .notify_severity
+        .unwrap_or(cfg.monitor.alert_severity)
 }
 
 /// Whether this lens's findings are notified (`[lenses.<id>] notify`).
@@ -433,37 +424,6 @@ mod tests {
         for r in registry(&cfg) {
             let starred = table.contains(&format!("`{}`\\*", r.id()));
             assert_eq!(starred, r.lens.third_party().is_some(), "{}", r.id());
-        }
-    }
-
-    mod properties {
-        use super::*;
-        use proptest::prelude::*;
-
-        proptest! {
-            /// Severities in settings and MCP arguments read in any case,
-            /// with spaces around; nothing else is a severity.
-            #[test]
-            fn severities_read_in_any_case(
-                which in 0usize..5,
-                upper in prop::collection::vec(any::<bool>(), 8),
-                pad in "[ \t]{0,2}",
-            ) {
-                let sev = [Severity::Info, Severity::Low, Severity::Medium, Severity::High, Severity::Critical][which];
-                let written: String = sev
-                    .label()
-                    .chars()
-                    .zip(upper.iter().cycle())
-                    .map(|(c, &u)| if u { c.to_ascii_uppercase() } else { c })
-                    .collect();
-                prop_assert_eq!(parse_severity(&format!("{pad}{written}{pad}")), Some(sev));
-            }
-
-            #[test]
-            fn other_words_are_not_severities(word in "[a-z]{0,10}") {
-                let known = ["info", "low", "medium", "moderate", "high", "critical"];
-                prop_assert_eq!(parse_severity(&word).is_some(), known.contains(&word.as_str()));
-            }
         }
     }
 }

@@ -7,7 +7,7 @@ use std::process::ExitCode;
 use std::thread;
 use std::time::Duration;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Result, bail};
 use lenstica_lens::{Category, Finding, Severity};
 
 use super::args::{Command, ConfigAction};
@@ -19,6 +19,7 @@ use crate::config::Config;
 use crate::lenses::store::RunResult;
 use crate::managers::{Action, Ctx, Mode};
 use crate::paths::tilde;
+use crate::prompt::FindingRef;
 use crate::{agent, config, i18n, lenses, managers, mcp, notify, prompt, system};
 
 pub(crate) fn run_lenses(
@@ -142,14 +143,11 @@ fn check(ids: &[String], json: bool, quiet: bool, offline: bool, notify: bool) -
 fn findings(
     lens: Option<String>,
     category: Option<Category>,
-    severity: Option<String>,
+    severity: Option<Severity>,
     json: bool,
 ) -> Result<ExitCode> {
     let cfg = Config::load()?;
-    let min = match &severity {
-        Some(s) => lenses::parse_severity(s).with_context(|| format!("unknown severity `{s}`"))?,
-        None => Severity::Low,
-    };
+    let min = severity.unwrap_or(Severity::Low);
     if let Some(id) = &lens {
         lenses::find(&cfg, id)?;
     }
@@ -256,8 +254,13 @@ fn prompt_cmd(lens: Option<String>, key: Option<String>) -> Result<ExitCode> {
     if let Some(id) = &lens {
         lenses::find(&cfg, id)?;
     }
-    let list = prompt::collect(&cfg, &results, &[(lens.as_deref(), key.as_deref())]);
-    if key.is_some() && list.is_empty() {
+    let key_given = key.is_some();
+    let items: Vec<FindingRef> = lens
+        .map(|lens| FindingRef { lens, key })
+        .into_iter()
+        .collect();
+    let list = prompt::collect(&cfg, &results, &items);
+    if key_given && list.is_empty() {
         bail!("no current finding with that key; `lenstica findings --json` lists them");
     }
     print!("{}", prompt::for_findings(&cfg, &list));

@@ -6,7 +6,8 @@ use std::sync::OnceLock;
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
-use serde::{Deserialize, Serialize};
+use lenstica_lens::Severity;
+use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 use toml_edit::DocumentMut;
 
 use crate::duration::DAY;
@@ -256,11 +257,35 @@ pub struct Monitor {
     pub notify: bool,
     /// Lowest severity that counts as a problem: turns the icon orange, is
     /// notified, and fails `lenstica check`. `low`, `medium`, `high`, `critical`.
-    pub alert_severity: String,
-    /// Lowest severity worth a notification; empty means `alert_severity`.
-    pub notify_severity: String,
+    #[serde(deserialize_with = "read_severity")]
+    pub alert_severity: Severity,
+    /// Lowest severity worth a notification; empty (`None`) means `alert_severity`.
+    #[serde(
+        deserialize_with = "read_optional_severity",
+        serialize_with = "write_optional_severity"
+    )]
+    pub notify_severity: Option<Severity>,
     /// Also notify when Lenstica restores a setting by itself.
     pub notify_fixes: bool,
+}
+
+/// A severity as people write it (`High`, `moderate`), not only as Lenstica writes it.
+fn read_severity<'de, D: Deserializer<'de>>(d: D) -> Result<Severity, D::Error> {
+    String::deserialize(d)?.parse().map_err(de::Error::custom)
+}
+
+/// A severity, or none when empty.
+fn read_optional_severity<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Severity>, D::Error> {
+    let s = String::deserialize(d)?;
+    if s.trim().is_empty() {
+        return Ok(None);
+    }
+    s.parse().map(Some).map_err(de::Error::custom)
+}
+
+/// None as the empty string, the way the template writes it.
+fn write_optional_severity<S: Serializer>(sev: &Option<Severity>, s: S) -> Result<S::Ok, S::Error> {
+    s.serialize_str(sev.map_or("", Severity::label))
 }
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
@@ -307,8 +332,8 @@ impl Default for Monitor {
             interval_minutes: 15,
             auto_apply: true,
             notify: true,
-            alert_severity: "medium".to_string(),
-            notify_severity: String::new(),
+            alert_severity: Severity::Medium,
+            notify_severity: None,
             notify_fixes: true,
         }
     }
@@ -595,20 +620,6 @@ impl Config {
             bail!(
                 "min_days must be between 1 and {MAX_DAYS}, got {}",
                 self.min_days
-            );
-        }
-        if crate::lenses::parse_severity(&self.monitor.alert_severity).is_none() {
-            bail!(
-                "monitor.alert_severity must be info, low, medium, high or critical, got `{}`",
-                self.monitor.alert_severity
-            );
-        }
-        if !self.monitor.notify_severity.trim().is_empty()
-            && crate::lenses::parse_severity(&self.monitor.notify_severity).is_none()
-        {
-            bail!(
-                "monitor.notify_severity must be empty, info, low, medium, high or critical, got `{}`",
-                self.monitor.notify_severity
             );
         }
         crate::prompt::Templates::from_config(self).check()?;
@@ -969,8 +980,8 @@ mod tests {
         assert!(text.contains("# Lowest severity that counts as a problem"));
         let cfg = Config::load().unwrap();
         assert_eq!(
-            (cfg.monitor.alert_severity.as_str(), cfg.min_days),
-            ("high", 7)
+            (cfg.monitor.alert_severity, cfg.min_days),
+            (Severity::High, 7)
         );
         assert_eq!(
             cfg.lenses["vulnerabilities"]["ignore_advisories"]
@@ -1039,11 +1050,8 @@ mod tests {
         use super::*;
         use proptest::prelude::*;
 
-        fn severity() -> impl Strategy<Value = String> {
-            prop::sample::select(vec![
-                "info", "low", "medium", "high", "critical", "Moderate", "bogus",
-            ])
-            .prop_map(str::to_string)
+        fn severity() -> impl Strategy<Value = Severity> {
+            prop::sample::select(Severity::ALL.to_vec())
         }
 
         fn lens_table() -> impl Strategy<Value = toml::Table> {
@@ -1112,7 +1120,7 @@ mod tests {
                     any::<bool>(),
                     any::<bool>(),
                     severity(),
-                    prop_oneof![Just(String::new()), severity()],
+                    prop::option::of(severity()),
                 ),
                 (
                     prop::sample::subsequence(crate::managers::ids(), 0..3),

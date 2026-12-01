@@ -236,8 +236,9 @@ impl Scheduler {
     fn handle(&mut self, request: Request) {
         match request {
             Request::CheckAll => self.force_all = true,
-            Request::Run(ids, offline) => {
-                self.forced.extend(ids.into_iter().map(|id| (id, offline)));
+            Request::Run { lenses, offline } => {
+                self.forced
+                    .extend(lenses.into_iter().map(|id| (id, offline)));
             }
             Request::ApplyAll => {
                 match apply_all() {

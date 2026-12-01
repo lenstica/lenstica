@@ -56,7 +56,7 @@ pub(crate) enum Command {
         category: Option<lenstica_lens::Category>,
         /// Minimum severity: info, low, medium, high, critical (default: low)
         #[arg(long)]
-        severity: Option<String>,
+        severity: Option<lenstica_lens::Severity>,
         #[arg(long)]
         json: bool,
     },

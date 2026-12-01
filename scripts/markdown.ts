@@ -8,8 +8,16 @@
 export const escape = (text: string) =>
   text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 
-/** Only links to web pages, mail or this site; anything else (`javascript:`) is left as text. */
-const SAFE_URL = /^(https?:\/\/|mailto:|\/|#|\.{0,2}\/?[\w-])/i;
+/** Only links to web pages, mail or this site: an absolute http(s) or mailto link, or a
+    path with no scheme (nothing before a first `:` that isn't in a path, a query or a
+    fragment). Anything else (`javascript:`, `data:`, `vbscript:`) is left as text. */
+export function safeUrl(raw: string): boolean {
+  const url = raw.trim();
+  if (/^(https?:\/\/|mailto:)/i.test(url)) return true;
+  const scheme = url.indexOf(":");
+  const pathEnd = url.search(/[/?#]/);
+  return scheme === -1 || (pathEnd !== -1 && pathEnd < scheme);
+}
 
 /** Inline Markdown in one block's text. */
 export function inline(text: string): string {
@@ -24,7 +32,7 @@ function formatted(text: string): string {
   let html = escape(text);
   html = html.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (whole, label: string, url: string) => {
     const raw = url.replaceAll("&amp;", "&");
-    return SAFE_URL.test(raw) && !/^\s*javascript:/i.test(raw) ? `<a href="${url}">${label}</a>` : whole;
+    return safeUrl(raw) ? `<a href="${url}">${label}</a>` : whole;
   });
   html = html.replace(/\*\*(?=\S)(.+?)(?<=\S)\*\*/g, "<strong>$1</strong>");
   html = html.replace(/(^|[^*\w])\*(?=\S)([^*]+?)(?<=\S)\*(?![*\w])/g, "$1<em>$2</em>");

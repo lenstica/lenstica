@@ -44,7 +44,7 @@
 
 <Popover.Root bind:open>
   <Popover.Trigger
-    class="flex h-control w-full items-center gap-[10px] rounded-full border border-line bg-panel px-[12px] text-left shadow-card hover:border-line-strong"
+    class="flex h-control w-full items-center gap-[10px] rounded-full border border-line px-[12px] text-left transition-colors hover:border-line-strong hover:bg-hover data-[state=open]:border-rim data-[state=open]:bg-selected"
     aria-label={t("project.label", { name: model.scopeTitle })}
     title={t("project.title")}
   >

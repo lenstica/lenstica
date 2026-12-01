@@ -51,11 +51,8 @@ impl Lens for ProjectSettings {
                 findings.len()
             )
         };
-        Ok(Report {
-            findings,
-            summary,
-            passing: vec![format!("Searched {scope}")],
-            ..Default::default()
-        })
+        Ok(Report::new(findings)
+            .summary(summary)
+            .passing(vec![format!("Searched {scope}")]))
     }
 }

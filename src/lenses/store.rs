@@ -314,10 +314,12 @@ mod tests {
                 prop::option::of("[a-z/._-]{1,30}"),
                 prop::option::of(any::<u32>()),
             )
-                .prop_map(|(label, path, line)| Location {
-                    label,
-                    path: path.map(PathBuf::from),
-                    line,
+                .prop_map(|(label, path, line)| {
+                    match path {
+                        Some(p) => Location::file(label, p),
+                        None => Location::new(label),
+                    }
+                    .line(line)
                 })
         }
 
@@ -400,7 +402,7 @@ mod tests {
                 summary in any::<String>(),
                 passing in prop::collection::vec(any::<String>(), 0..3),
             ) {
-                let report = Report { findings, summary, passing, ..Default::default() };
+                let report = Report::new(findings).summary(summary).passing(passing);
                 let json = serde_json::to_string(&report).unwrap();
                 let back: Report = serde_json::from_str(&json).unwrap();
                 prop_assert_eq!(serde_json::to_string(&back).unwrap(), json);

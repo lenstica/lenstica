@@ -17,13 +17,20 @@ use lenstica_lens::{
 };
 use serde::Deserialize;
 
-use super::shared::{self, MALWARE_REMEDY, normalise_name};
+use super::shared::{MALWARE_REMEDY, RefreshHours, normalise_name};
 use crate::audit;
 use crate::http::{self, Fetched};
 
 pub struct AikidoMalware;
 
 const BASE: &str = "https://malware-list.aikido.dev";
+
+/// `[lenses.aikido-malware]`.
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Settings {
+    refresh_hours: RefreshHours,
+}
 
 #[derive(Deserialize)]
 struct Entry {
@@ -214,7 +221,8 @@ impl Lens for AikidoMalware {
 
     fn run(&self, cx: &Context) -> Result<Report> {
         let cfg = crate::config::Config::load()?;
-        let hours = shared::refresh_hours(cx.settings);
+        let settings: Settings = cx.settings()?;
+        let hours = settings.refresh_hours.hours();
         let mut passing = Vec::new();
         let mut lists: HashMap<Ecosystem, List> = HashMap::new();
         for eco in [Ecosystem::Npm, Ecosystem::Pypi] {
@@ -239,7 +247,7 @@ impl Lens for AikidoMalware {
             }
         }
 
-        let inventory = (cx.inventory)()?;
+        let inventory = cx.inventory()?;
         let mut findings = Vec::new();
         let mut checked = 0;
         for (pkg, sources) in inventory.by_package() {
@@ -271,15 +279,11 @@ impl Lens for AikidoMalware {
             .iter()
             .filter(|f| f.category == Category::Malware)
             .count();
-        Ok(Report {
-            summary: format!(
-                "{bad} malicious or protestware packages, {} with telemetry, among {checked} checked",
-                findings.len() - bad
-            ),
-            findings,
-            passing,
-            ..Default::default()
-        })
+        let summary = format!(
+            "{bad} malicious or protestware packages, {} with telemetry, among {checked} checked",
+            findings.len() - bad
+        );
+        Ok(Report::new(findings).summary(summary).passing(passing))
     }
 }
 

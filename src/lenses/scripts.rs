@@ -192,13 +192,11 @@ impl Lens for InstallScripts {
                     .join(" and ")
             ),
         };
-        Ok(Report {
-            findings,
-            summary,
-            passing,
-            actions,
-            watch: vec![npmrc(), yarnrc()],
-        })
+        Ok(Report::new(findings)
+            .summary(summary)
+            .passing(passing)
+            .actions(actions)
+            .watch(vec![npmrc(), yarnrc()]))
     }
 
     fn fix(&self, cx: &Context, finding: &Finding) -> Result<String> {

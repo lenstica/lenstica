@@ -167,7 +167,7 @@ impl Lens for Managers {
             )
             .remedy("Nothing Lenstica can set. Review new versions from these by hand.");
             for u in &unsupported {
-                f = f.at(Location::label(format!("{}: {}", u.name, u.binary)));
+                f = f.at(Location::new(format!("{}: {}", u.name, u.binary)));
             }
             findings.push(f);
         }
@@ -206,19 +206,18 @@ impl Lens for Managers {
                 cfg.min_days
             )
         };
-        Ok(Report {
-            findings,
-            summary,
-            passing,
-            actions,
-            // The PATH directories too: installing a package manager adds a file to
-            // one, which re-runs this lens and configures it within seconds.
-            watch: found
-                .iter()
-                .map(|m| m.path.clone())
-                .chain(std::env::split_paths(cx.search_path).filter(|d| d.is_dir()))
-                .collect(),
-        })
+        // The PATH directories too: installing a package manager adds a file to
+        // one, which re-runs this lens and configures it within seconds.
+        let watch = found
+            .iter()
+            .map(|m| m.path.clone())
+            .chain(std::env::split_paths(cx.search_path).filter(|d| d.is_dir()))
+            .collect();
+        Ok(Report::new(findings)
+            .summary(summary)
+            .passing(passing)
+            .actions(actions)
+            .watch(watch))
     }
 
     fn fix(&self, _cx: &Context, finding: &Finding) -> Result<String> {

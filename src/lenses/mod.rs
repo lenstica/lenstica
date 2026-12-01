@@ -27,7 +27,7 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 use std::panic::{self, AssertUnwindSafe};
 use std::sync::Arc;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, Result, anyhow, bail};
 use lenstica_lens::{Context, Finding, Lens, Severity};
@@ -242,19 +242,18 @@ fn with_context<T>(cfg: &Config, id: &str, offline: bool, f: impl FnOnce(&Contex
     let global = cfg.audit.global;
     let inventory =
         || shared::inventory(cfg, &ctx, &roots.paths, global).map(|inv| inv.api.clone());
-    let cx = Context {
-        now: SystemTime::now(),
-        min_days: cfg.min_days,
-        roots: &roots.paths,
-        exclude: &exclude,
-        search_path: &ctx.search,
-        state_dir: paths::state_dir()
+    let mut cx = Context::new(
+        cfg.min_days,
+        &roots.paths,
+        &exclude,
+        &ctx.search,
+        paths::state_dir()
             .join("lenses")
             .join(lenstica_lens::key_part(id)),
-        settings: &settings,
-        offline,
-        inventory: &inventory,
-    };
+        &settings,
+        &inventory,
+    );
+    cx.offline = offline;
     f(&cx)
 }
 

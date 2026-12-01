@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use lenstica_lens::{Category, Context, Finding, Lens, Report, Result, Severity, home_dir};
-use serde_json::Value;
+use serde::Deserialize;
 
 mod projects;
 mod rules;
@@ -27,6 +27,20 @@ use sources::{
 use util::env_path;
 
 pub struct Secrets;
+
+/// `[lenses.secrets]`.
+#[derive(Deserialize)]
+#[serde(default)]
+struct Settings {
+    /// How deep below each search root project files are looked for.
+    max_depth: usize,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self { max_depth: 6 }
+    }
+}
 
 impl Lens for Secrets {
     fn id(&self) -> &str {
@@ -62,12 +76,8 @@ impl Lens for Secrets {
         gcloud(&home, &mut out);
         shell_startup(&home, &mut out);
         shell_history(&home, &mut out);
-        let depth = cx
-            .settings
-            .get("max_depth")
-            .and_then(Value::as_u64)
-            .unwrap_or(6) as usize;
-        project_files(cx.roots, cx.exclude, depth, &mut out);
+        let settings: Settings = cx.settings()?;
+        project_files(cx.roots, cx.exclude, settings.max_depth, &mut out);
 
         let count = |s: Severity| out.findings.iter().filter(|f| f.severity == s).count();
         let problems = out
@@ -99,12 +109,9 @@ impl Lens for Secrets {
                 breakdown.join(", ")
             )
         };
-        Ok(Report {
-            findings: out.findings,
-            summary,
-            passing: out.passing,
-            ..Default::default()
-        })
+        Ok(Report::new(out.findings)
+            .summary(summary)
+            .passing(out.passing))
     }
 }
 

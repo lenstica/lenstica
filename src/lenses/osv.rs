@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::cvss;
-use super::shared::{self, MALWARE_REMEDY, normalise_name};
+use super::shared::{MALWARE_REMEDY, RefreshHours, normalise_name};
 use crate::audit;
 use crate::config::Config;
 use crate::files;
@@ -38,6 +38,15 @@ const MAX_PAGES: usize = 10;
 const CACHE_VERSION: u32 = 2;
 
 pub struct Vulnerabilities;
+
+/// `[lenses.vulnerabilities]`.
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Settings {
+    refresh_hours: RefreshHours,
+    /// Advisories the user has accepted, by id or alias.
+    ignore_advisories: BTreeSet<String>,
+}
 
 #[derive(Default, Serialize, Deserialize)]
 struct Cache {
@@ -552,16 +561,18 @@ impl Lens for Vulnerabilities {
 
     fn run(&self, cx: &Context) -> Result<Report> {
         let cfg = Config::load()?;
-        let inventory = (cx.inventory)()?;
+        let inventory = cx.inventory()?;
         let by_package = inventory.by_package();
         let packages: Vec<&Package> = by_package
             .keys()
             .copied()
             .filter(|p| !audit::ignore_matches(&cfg.audit.ignore, &p.name, &p.version))
             .collect();
-        let refresh_hours = shared::refresh_hours(cx.settings);
-        let ignore_advisories: BTreeSet<String> =
-            str_array(cx.settings.get("ignore_advisories")).collect();
+        let Settings {
+            refresh_hours,
+            ignore_advisories,
+        } = cx.settings()?;
+        let refresh_hours = refresh_hours.hours();
 
         let mut cache = Cache::load(&cx.state_dir);
         let now = chrono::Utc::now().timestamp();
@@ -627,12 +638,7 @@ impl Lens for Vulnerabilities {
             passing.push("No installed or locked package is known to be malicious".to_string());
         }
         passing.extend(problems);
-        Ok(Report {
-            findings,
-            summary,
-            passing,
-            ..Default::default()
-        })
+        Ok(Report::new(findings).summary(summary).passing(passing))
     }
 }
 

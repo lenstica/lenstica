@@ -2397,6 +2397,7 @@ dependencies = [
  "chrono",
  "lenstica-lens",
  "regex",
+ "serde",
  "serde_json",
  "walkdir",
 ]

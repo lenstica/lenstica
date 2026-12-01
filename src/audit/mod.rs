@@ -45,11 +45,9 @@ pub struct Source {
 
 impl Source {
     pub fn location(&self) -> lenstica_lens::Location {
-        lenstica_lens::Location {
-            label: self.label.clone(),
-            path: self.path.clone(),
-            line: None,
-        }
+        let mut location = lenstica_lens::Location::new(self.label.clone());
+        location.path = self.path.clone();
+        location
     }
 }
 

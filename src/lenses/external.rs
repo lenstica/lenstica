@@ -165,11 +165,7 @@ fn file_location(file: &str, root: Option<&Path>, line: Option<u32>) -> Location
         Some(r) if !Path::new(file).is_absolute() => r.join(file),
         _ => PathBuf::from(file),
     };
-    Location {
-        label: tilde(&path),
-        path: Some(path),
-        line,
-    }
+    Location::file(tilde(&path), path).line(line)
 }
 
 fn gitleaks(out: &str, root: Option<&Path>) -> Result<Report> {
@@ -190,10 +186,7 @@ fn gitleaks(out: &str, root: Option<&Path>) -> Result<Report> {
             .at(loc)
         })
         .collect();
-    Ok(Report {
-        findings,
-        ..Default::default()
-    })
+    Ok(Report::new(findings))
 }
 
 fn osv_scanner(out: &str, root: Option<&Path>) -> Result<Report> {
@@ -261,10 +254,7 @@ fn osv_scanner(out: &str, root: Option<&Path>) -> Result<Report> {
             );
         }
     }
-    Ok(Report {
-        findings,
-        ..Default::default()
-    })
+    Ok(Report::new(findings))
 }
 
 fn trufflehog(out: &str, root: Option<&Path>) -> Result<Report> {
@@ -305,10 +295,7 @@ fn trufflehog(out: &str, root: Option<&Path>) -> Result<Report> {
             .at(loc),
         );
     }
-    Ok(Report {
-        findings,
-        ..Default::default()
-    })
+    Ok(Report::new(findings))
 }
 
 #[cfg(test)]

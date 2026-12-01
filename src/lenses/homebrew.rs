@@ -127,11 +127,9 @@ impl Lens for HomebrewUpdates {
         let brew = exec::find("brew", cx.search_path);
         let mut watch: Vec<PathBuf> = env_files(brew.as_deref());
         if brew.is_none() {
-            return Ok(Report {
-                summary: "Homebrew is not installed".to_string(),
-                watch,
-                ..Default::default()
-            });
+            return Ok(Report::default()
+                .summary("Homebrew is not installed")
+                .watch(watch));
         }
         let reads = |f: &Path, test: fn(&str) -> bool| {
             files::read_optional(f)
@@ -158,13 +156,11 @@ impl Lens for HomebrewUpdates {
             other => other,
         };
         if let Some(file) = in_env_file {
-            return Ok(Report {
-                summary: "Homebrew updates only when you run brew update".to_string(),
-                passing: vec![format!("{VAR} set in {}", paths::tilde(&file))],
-                actions,
-                watch,
-                ..Default::default()
-            });
+            return Ok(Report::default()
+                .summary("Homebrew updates only when you run brew update")
+                .passing(vec![format!("{VAR} set in {}", paths::tilde(&file))])
+                .actions(actions)
+                .watch(watch));
         }
         let in_shell: Vec<PathBuf> = shell_files()
             .into_iter()
@@ -206,13 +202,11 @@ impl Lens for HomebrewUpdates {
         ))
         .at(Location::file(paths::tilde(&path), path.clone()))
         .fixable();
-        Ok(Report {
-            summary: finding.title.clone(),
-            findings: vec![finding],
-            actions,
-            watch,
-            ..Default::default()
-        })
+        let summary = finding.title.clone();
+        Ok(Report::new(vec![finding])
+            .summary(summary)
+            .actions(actions)
+            .watch(watch))
     }
 
     fn fix(&self, _cx: &Context, finding: &Finding) -> Result<String> {

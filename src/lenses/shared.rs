@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
+use serde::Deserialize;
 
 use crate::audit::{self, Collected};
 use crate::config::Config;
@@ -92,31 +93,29 @@ fn to_api(collected: &Collected) -> lenstica_lens::Inventory {
     let sources = collected
         .sources
         .iter()
-        .map(|s| Source {
-            label: s.label.clone(),
-            path: s.path.clone(),
-            locked_at: s.locked_at.map(Into::into),
-            // Only public packages reach the lens API: lenses send names to registries.
-            packages: s
-                .entries
-                .iter()
-                .filter(|e| e.public)
-                .map(|e| Package {
-                    ecosystem: match e.pkg.eco {
-                        audit::lockfiles::Ecosystem::Npm => Ecosystem::Npm,
-                        audit::lockfiles::Ecosystem::Pypi => Ecosystem::Pypi,
-                        audit::lockfiles::Ecosystem::Crates => Ecosystem::Crates,
-                    },
-                    name: e.pkg.name.clone(),
-                    version: e.pkg.version.clone(),
-                })
-                .collect(),
+        .map(|s| {
+            Source::new(
+                s.label.clone(),
+                s.path.clone(),
+                s.locked_at.map(Into::into),
+                // Only public packages reach the lens API: lenses send names to registries.
+                s.entries
+                    .iter()
+                    .filter(|e| e.public)
+                    .map(|e| Package {
+                        ecosystem: match e.pkg.eco {
+                            audit::lockfiles::Ecosystem::Npm => Ecosystem::Npm,
+                            audit::lockfiles::Ecosystem::Pypi => Ecosystem::Pypi,
+                            audit::lockfiles::Ecosystem::Crates => Ecosystem::Crates,
+                        },
+                        name: e.pkg.name.clone(),
+                        version: e.pkg.version.clone(),
+                    })
+                    .collect(),
+            )
         })
         .collect();
-    lenstica_lens::Inventory {
-        sources,
-        errors: collected.errors.clone(),
-    }
+    lenstica_lens::Inventory::new(sources, collected.errors.clone())
 }
 
 // ---- helpers for the package lenses -------------------------------------------
@@ -126,12 +125,22 @@ pub const MALWARE_REMEDY: &str = "Remove it, then treat this machine as compromi
      every credential this one can reach (npm and GitHub tokens, cloud sign-ins, SSH keys, .env secrets), and check \
      the advisory for anything it installs to persist.";
 
-/// A lens's `refresh_hours` setting: at least 1, default 6.
-pub fn refresh_hours(settings: &serde_json::Value) -> u64 {
-    settings
-        .get("refresh_hours")
-        .and_then(serde_json::Value::as_i64)
-        .map_or(6, |h| h.max(1).unsigned_abs())
+/// A lens's `refresh_hours` setting: how often it fetches again, at least
+/// an hour, 6 unless set.
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(transparent)]
+pub struct RefreshHours(i64);
+
+impl Default for RefreshHours {
+    fn default() -> Self {
+        Self(6)
+    }
+}
+
+impl RefreshHours {
+    pub fn hours(self) -> u64 {
+        self.0.max(1).unsigned_abs()
+    }
 }
 
 /// A package name as its registry compares it: PyPI ignores case and treats

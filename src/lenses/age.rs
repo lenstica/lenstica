@@ -103,11 +103,6 @@ impl Lens for PackageAge {
             classified.unknown
         )];
         passing.extend(errors.into_iter().take(10).map(|e| format!("skipped: {e}")));
-        Ok(Report {
-            findings,
-            summary,
-            passing,
-            ..Default::default()
-        })
+        Ok(Report::new(findings).summary(summary).passing(passing))
     }
 }

@@ -96,11 +96,6 @@ impl Lens for Deprecated {
                 wanted.len()
             ),
         );
-        Ok(Report {
-            findings,
-            summary,
-            passing,
-            ..Default::default()
-        })
+        Ok(Report::new(findings).summary(summary).passing(passing))
     }
 }

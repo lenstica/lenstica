@@ -922,13 +922,10 @@ impl Lens for SoftwareAge {
             items.len() - self_updating,
             cfg.min_days
         );
-        Ok(Report {
-            findings,
-            summary,
-            passing,
-            watch,
-            ..Default::default()
-        })
+        Ok(Report::new(findings)
+            .summary(summary)
+            .passing(passing)
+            .watch(watch))
     }
 }
 

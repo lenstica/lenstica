@@ -4,7 +4,9 @@
 
 use std::path::Path;
 
-use super::{Asset, Ctx, Found, file_name, ini_sections, ini_value, without_credentials};
+use super::{
+    Asset, Ctx, FactKey, Found, TagKey, file_name, ini_sections, ini_value, without_credentials,
+};
 
 pub(super) fn discover(ctx: &Ctx, found: &mut Found) {
     let cfg = ctx.cfg;
@@ -26,17 +28,17 @@ pub(super) fn discover(ctx: &Ctx, found: &mut Found) {
                 remote.as_deref().map(host_name).unwrap_or_default(),
             )
             .path(&repo.path)
-            .fact_opt("remote", remote)
-            .fact_opt("branch", branch(&head))
+            .fact_opt(FactKey::Remote, remote)
+            .fact_opt(FactKey::Branch, branch(&head))
             .fact(
-                "worktrees",
+                FactKey::Worktrees,
                 if worktrees > 0 {
                     worktrees.to_string()
                 } else {
                     String::new()
                 },
             )
-            .tag_if(exclude.skips(&repo.path), "excluded"),
+            .tag_if(exclude.skips(&repo.path), TagKey::Excluded),
         );
     }
 }

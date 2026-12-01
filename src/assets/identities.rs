@@ -8,7 +8,9 @@ use std::path::{Path, PathBuf};
 use lenstica_lens::locations;
 use serde_json::Value;
 
-use super::{Asset, Ctx, Found, file_name, ini_sections, ini_value, without_credentials};
+use super::{
+    Asset, Ctx, FactKey, Found, TagKey, file_name, ini_sections, ini_value, without_credentials,
+};
 use crate::paths::home;
 
 pub(super) fn discover(ctx: &Ctx, found: &mut Found) {
@@ -63,7 +65,7 @@ fn git(ctx: &Ctx, found: &mut Found) {
     let global = git_identity(&out.stdout, &path);
     let global_email = global
         .as_ref()
-        .and_then(|a| a.fact_value("email").map(str::to_lowercase));
+        .and_then(|a| a.fact_value(FactKey::Email).map(str::to_lowercase));
     if let Some(a) = global {
         found.add(a);
     }
@@ -122,8 +124,8 @@ fn repo_identities(configs: &[(PathBuf, String)], global_email: Option<&str>) ->
             let names: Vec<String> = repos.iter().map(|r| file_name(r)).collect();
             Asset::new(id, shown, "Git")
                 .path(repos[0].join(".git").join("config"))
-                .fact_opt("email", email)
-                .fact("setIn", names.join(", "))
+                .fact_opt(FactKey::Email, email)
+                .fact(FactKey::SetIn, names.join(", "))
         })
         .collect()
 }
@@ -153,8 +155,8 @@ fn git_identity(listing: &str, path: &Path) -> Option<Asset> {
     Some(
         Asset::new("git", shown, "Git")
             .path(path)
-            .fact_opt("email", email)
-            .fact("signing", signing),
+            .fact_opt(FactKey::Email, email)
+            .fact(FactKey::Signing, signing),
     )
 }
 
@@ -187,8 +189,8 @@ fn ssh(dir: &Path, found: &mut Found) {
                     } else {
                         path.clone()
                     })
-                    .fact("keyType", key_type(kind))
-                    .fact("comment", comment.join(" ")),
+                    .fact(FactKey::KeyType, key_type(kind))
+                    .fact(FactKey::Comment, comment.join(" ")),
             );
         } else if !files.iter().any(|p| file_name(p) == format!("{name}.pub"))
             && is_private_key(path)
@@ -300,11 +302,11 @@ fn github(text: &str, path: &Path) -> Vec<Asset> {
                     "GitHub CLI",
                 )
                 .path(path)
-                .fact("host", &host.name)
-                .tag_if(current, "current")
+                .fact(FactKey::Host, &host.name)
+                .tag_if(current, TagKey::Current)
                 .tag_if(
                     own_token || (current && host.token_in_file),
-                    "credentialsInFile",
+                    TagKey::CredentialsInFile,
                 ),
             );
         }
@@ -405,15 +407,15 @@ fn aws_profiles(
             };
             Asset::new(format!("aws:{name}"), name.clone(), "AWS")
                 .path(path)
-                .fact_opt("account", account)
-                .fact("signIn", sign_in)
+                .fact_opt(FactKey::Account, account)
+                .fact(FactKey::SignIn, sign_in)
                 .fact_opt(
-                    "role",
+                    FactKey::Role,
                     get("sso_role_name")
                         .or_else(|| role.and_then(|r| r.rsplit('/').next().map(str::to_string))),
                 )
-                .fact_opt("region", get("region"))
-                .tag_if(key_in_file, "credentialsInFile")
+                .fact_opt(FactKey::Region, get("region"))
+                .tag_if(key_in_file, TagKey::CredentialsInFile)
         })
         .collect()
 }
@@ -450,7 +452,7 @@ fn google_cloud(dir: &Path, found: &mut Found) {
             Asset::new("gcloud:adc", who, "Google Cloud")
                 .path(&adc)
                 .fact(
-                    "signIn",
+                    FactKey::SignIn,
                     match kind {
                         "service_account" => "Service account key",
                         "authorized_user" => "Application Default Credentials",
@@ -460,7 +462,7 @@ fn google_cloud(dir: &Path, found: &mut Found) {
                 )
                 .tag_if(
                     kind == "service_account" || kind == "authorized_user",
-                    "credentialsInFile",
+                    TagKey::CredentialsInFile,
                 ),
         );
     }
@@ -478,10 +480,10 @@ fn gcloud_configuration(name: &str, text: &str, active: bool, path: &Path) -> Op
     Some(
         Asset::new(format!("gcloud:{name}"), account, "Google Cloud")
             .path(path)
-            .fact("profile", name)
-            .fact_opt("project", get("core", "project"))
-            .fact_opt("region", get("compute", "region"))
-            .tag_if(active, "current"),
+            .fact(FactKey::Profile, name)
+            .fact_opt(FactKey::Project, get("core", "project"))
+            .fact_opt(FactKey::Region, get("compute", "region"))
+            .tag_if(active, TagKey::Current),
     )
 }
 
@@ -522,8 +524,8 @@ fn azure(text: &str, path: &Path) -> Vec<Asset> {
         .map(|(user, subs, default)| {
             Asset::new(format!("azure:{user}"), user, "Azure")
                 .path(path)
-                .fact("subscriptions", subs.join(", "))
-                .tag_if(default, "current")
+                .fact(FactKey::Subscriptions, subs.join(", "))
+                .tag_if(default, TagKey::Current)
         })
         .collect()
 }
@@ -550,11 +552,14 @@ fn kubernetes(text: &str, path: &Path) -> Vec<Asset> {
             Some(
                 Asset::new(format!("kube:{name}"), name.clone(), "Kubernetes")
                     .path(path)
-                    .fact_opt("cluster", get("cluster"))
-                    .fact_opt("user", user.clone())
-                    .fact_opt("namespace", get("namespace"))
-                    .tag_if(current.as_deref() == Some(name.as_str()), "current")
-                    .tag_if(user.as_deref().is_some_and(embedded), "credentialsInFile"),
+                    .fact_opt(FactKey::Cluster, get("cluster"))
+                    .fact_opt(FactKey::User, user.clone())
+                    .fact_opt(FactKey::Namespace, get("namespace"))
+                    .tag_if(current.as_deref() == Some(name.as_str()), TagKey::Current)
+                    .tag_if(
+                        user.as_deref().is_some_and(embedded),
+                        TagKey::CredentialsInFile,
+                    ),
             )
         })
         .collect()
@@ -636,16 +641,16 @@ fn docker(text: &str, path: &Path) -> Vec<Asset> {
         out.push(
             Asset::new(format!("docker:{host}"), docker_name(&host), "Docker")
                 .path(path)
-                .fact("host", &host)
+                .fact(FactKey::Host, &host)
                 .fact(
-                    "keptIn",
+                    FactKey::KeptIn,
                     if in_file {
                         "this file".to_string()
                     } else {
                         helper.unwrap_or_default()
                     },
                 )
-                .tag_if(in_file, "credentialsInFile"),
+                .tag_if(in_file, TagKey::CredentialsInFile),
         );
     }
     out
@@ -687,15 +692,15 @@ fn npm(text: &str, path: &Path) -> Vec<Asset> {
         let in_file = key.trim() != "username" && !value.trim().starts_with("${");
         let id = format!("npm:{host}");
         if let Some(a) = out.iter_mut().find(|a| a.id == id) {
-            *a = a.clone().tag_if(in_file, "credentialsInFile");
+            *a = a.clone().tag_if(in_file, TagKey::CredentialsInFile);
             continue;
         }
         let name = host.split('/').next().unwrap_or(&host).to_string();
         out.push(
             Asset::new(id, name, "npm")
                 .path(path)
-                .fact("host", &host)
-                .tag_if(in_file, "credentialsInFile"),
+                .fact(FactKey::Host, &host)
+                .tag_if(in_file, TagKey::CredentialsInFile),
         );
     }
     out
@@ -717,12 +722,12 @@ fn pypi(text: &str, path: &Path) -> Vec<Asset> {
                 };
                 Asset::new(format!("pypi:{section}"), section.clone(), "PyPI")
                     .path(path)
-                    .fact("user", shown)
+                    .fact(FactKey::User, shown)
                     .fact_opt(
-                        "host",
+                        FactKey::Host,
                         ini_value(&pairs, "repository").map(without_credentials),
                     )
-                    .tag_if(password, "credentialsInFile")
+                    .tag_if(password, TagKey::CredentialsInFile)
             })
         })
         .collect()
@@ -738,7 +743,7 @@ fn crates(text: &str, path: &Path) -> Vec<Asset> {
         out.push(
             Asset::new("cargo:crates.io", "crates.io", "Cargo")
                 .path(path)
-                .tag_if(true, "credentialsInFile"),
+                .tag_if(true, TagKey::CredentialsInFile),
         );
     }
     if let Some(regs) = doc.get("registries").and_then(toml::Value::as_table) {
@@ -747,7 +752,7 @@ fn crates(text: &str, path: &Path) -> Vec<Asset> {
                 out.push(
                     Asset::new(format!("cargo:{name}"), name.clone(), "Cargo")
                         .path(path)
-                        .tag_if(true, "credentialsInFile"),
+                        .tag_if(true, TagKey::CredentialsInFile),
                 );
             }
         }
@@ -776,19 +781,19 @@ fn netrc(text: &str, path: &Path) -> Vec<Asset> {
                 out.push(
                     Asset::new(format!("netrc:{host}"), host.clone(), "netrc")
                         .path(path)
-                        .fact("host", &host),
+                        .fact(FactKey::Host, &host),
                 );
             }
             "login" => {
                 i += 1;
                 if let (Some(a), Some(user)) = (out.pop(), words.get(i)) {
-                    out.push(a.fact("user", *user));
+                    out.push(a.fact(FactKey::User, *user));
                 }
             }
             "password" | "account" => {
                 i += 1;
                 if let Some(a) = out.pop() {
-                    out.push(a.tag_if(true, "credentialsInFile"));
+                    out.push(a.tag_if(true, TagKey::CredentialsInFile));
                 }
             }
             _ => {}
@@ -819,7 +824,7 @@ fn claude_code(text: &str, path: &Path) -> Vec<Asset> {
         Asset::new("claude:account", email, "Claude Code")
             .path(path)
             .fact_opt(
-                "organization",
+                FactKey::Organization,
                 account.get("organizationName").and_then(Value::as_str),
             ),
     ]
@@ -849,8 +854,8 @@ fn codex(text: &str, path: &Path) -> Vec<Asset> {
             "Codex",
         )
         .path(path)
-        .fact("signIn", if tokens { "ChatGPT" } else { "API key" })
-        .tag_if(true, "credentialsInFile"),
+        .fact(FactKey::SignIn, if tokens { "ChatGPT" } else { "API key" })
+        .tag_if(true, TagKey::CredentialsInFile),
     ]
 }
 
@@ -865,12 +870,12 @@ mod tests {
     fn facts(a: &Asset) -> Vec<(String, String)> {
         a.facts
             .iter()
-            .map(|f| (f.key.to_string(), f.value.clone()))
+            .map(|f| (f.key.id().to_string(), f.value.clone()))
             .collect()
     }
 
     fn tags(a: &Asset) -> Vec<&str> {
-        a.tags.iter().map(|t| t.key).collect()
+        a.tags.iter().map(|t| t.key.id()).collect()
     }
 
     #[test]
@@ -897,7 +902,7 @@ mod tests {
         let list = repo_identities(&configs, Some("ada@example.com"));
         assert_eq!(list.len(), 1, "the global author is not listed again");
         assert_eq!(list[0].name, "Ada Work");
-        assert_eq!(list[0].fact_value("setIn"), Some("work, api"));
+        assert_eq!(list[0].fact_value(FactKey::SetIn), Some("work, api"));
     }
 
     #[test]
@@ -908,8 +913,8 @@ mod tests {
         )
         .unwrap();
         assert_eq!(a.name, "Ada");
-        assert_eq!(a.get("email"), Some("ada@example.com"));
-        assert_eq!(a.get("signing"), Some("SSH key"));
+        assert_eq!(a.fact_value(FactKey::Email), Some("ada@example.com"));
+        assert_eq!(a.fact_value(FactKey::Signing), Some("SSH key"));
         assert!(git_identity("", &p()).is_none());
     }
 
@@ -934,14 +939,14 @@ mod tests {
         let list = aws_profiles(config, Path::new("/c"), credentials, Path::new("/k"));
         let names: Vec<&str> = list.iter().map(|a| a.name.as_str()).collect();
         assert_eq!(names, ["default", "prod", "ci", "legacy"]);
-        assert_eq!(list[0].get("signIn"), Some("Access key"));
+        assert_eq!(list[0].fact_value(FactKey::SignIn), Some("Access key"));
         assert_eq!(tags(&list[0]), ["credentialsInFile"]);
         assert_eq!(list[0].path.as_deref(), Some(Path::new("/k")));
-        assert_eq!(list[1].get("signIn"), Some("SSO"));
-        assert_eq!(list[1].get("account"), Some("123456789012"));
-        assert_eq!(list[1].get("role"), Some("Admin"));
-        assert_eq!(list[2].get("account"), Some("210987654321"));
-        assert_eq!(list[2].get("role"), Some("deploy"));
+        assert_eq!(list[1].fact_value(FactKey::SignIn), Some("SSO"));
+        assert_eq!(list[1].fact_value(FactKey::Account), Some("123456789012"));
+        assert_eq!(list[1].fact_value(FactKey::Role), Some("Admin"));
+        assert_eq!(list[2].fact_value(FactKey::Account), Some("210987654321"));
+        assert_eq!(list[2].fact_value(FactKey::Role), Some("deploy"));
         assert_eq!(list[3].path.as_deref(), Some(Path::new("/k")));
         for a in &list {
             let all = format!("{a:?}");
@@ -969,7 +974,10 @@ mod tests {
         let text = "\u{feff}{\"subscriptions\":[{\"name\":\"Dev\",\"isDefault\":true,\"user\":{\"name\":\"ada@corp.com\"}},{\"name\":\"Prod\",\"isDefault\":false,\"user\":{\"name\":\"ada@corp.com\"}}]}";
         let list = azure(text, &p());
         assert_eq!(list.len(), 1);
-        assert_eq!(list[0].get("subscriptions"), Some("Dev, Prod"));
+        assert_eq!(
+            list[0].fact_value(FactKey::Subscriptions),
+            Some("Dev, Prod")
+        );
         assert_eq!(tags(&list[0]), ["current"]);
     }
 
@@ -980,7 +988,7 @@ mod tests {
         assert_eq!(list.len(), 2);
         assert_eq!(list[0].name, "kind-kind");
         assert_eq!(tags(&list[0]), ["credentialsInFile"]);
-        assert_eq!(list[1].get("namespace"), Some("web"));
+        assert_eq!(list[1].fact_value(FactKey::Namespace), Some("web"));
         assert_eq!(tags(&list[1]), ["current"]);
     }
 
@@ -990,10 +998,10 @@ mod tests {
         let list = docker(text, &p());
         let names: Vec<&str> = list.iter().map(|a| a.name.as_str()).collect();
         assert_eq!(names, ["ghcr.io", "Docker Hub", "gcr.io"]);
-        assert_eq!(list[0].get("keptIn"), Some("this file"));
+        assert_eq!(list[0].fact_value(FactKey::KeptIn), Some("this file"));
         assert_eq!(tags(&list[0]), ["credentialsInFile"]);
-        assert_eq!(list[1].get("keptIn"), Some("desktop"));
-        assert_eq!(list[2].get("keptIn"), Some("gcloud"));
+        assert_eq!(list[1].fact_value(FactKey::KeptIn), Some("desktop"));
+        assert_eq!(list[2].fact_value(FactKey::KeptIn), Some("gcloud"));
         assert!(!format!("{list:?}").contains("dXNlcjpwYXNz"));
     }
 
@@ -1012,7 +1020,7 @@ mod tests {
         let pypirc = "[distutils]\nindex-servers = pypi\n[pypi]\nusername = __token__\npassword = pypi-secret\n";
         let list = pypi(pypirc, &p());
         assert_eq!(list.len(), 1);
-        assert_eq!(list[0].get("user"), Some("API token"));
+        assert_eq!(list[0].fact_value(FactKey::User), Some("API token"));
         assert!(!format!("{list:?}").contains("pypi-secret"));
 
         let list = crates(
@@ -1027,7 +1035,7 @@ mod tests {
             &p(),
         );
         assert_eq!(list.len(), 2);
-        assert_eq!(list[0].get("user"), Some("ada@example.com"));
+        assert_eq!(list[0].fact_value(FactKey::User), Some("ada@example.com"));
         assert_eq!(tags(&list[0]), ["credentialsInFile"]);
         assert!(list[1].tags.is_empty());
         assert!(!format!("{list:?}").contains("hsecret"));
@@ -1042,7 +1050,7 @@ mod tests {
         assert_eq!(list[0].name, "ada@example.com");
         assert!(claude_code("{}", &p()).is_empty());
         let list = codex(r#"{"OPENAI_API_KEY":"sk-secret","tokens":null}"#, &p());
-        assert_eq!(list[0].get("signIn"), Some("API key"));
+        assert_eq!(list[0].fact_value(FactKey::SignIn), Some("API key"));
         assert!(!format!("{list:?}").contains("sk-secret"));
     }
 

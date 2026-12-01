@@ -15,6 +15,7 @@ mod identities;
 mod machines;
 mod permissions;
 mod repositories;
+mod vocabulary;
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -26,6 +27,7 @@ use serde::Serialize;
 use crate::config::Config;
 use crate::exec::{self, Output};
 use crate::paths::home;
+pub use vocabulary::{FactKey, NoteKey, PermissionKey, TagKey};
 
 /// A kind of asset: one page in the window's sidebar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, clap::ValueEnum)]
@@ -146,228 +148,6 @@ impl Status {
     }
 }
 
-/// Every fact an asset can state, with its English name; the window
-/// translates them under `assets.facts`.
-pub const FACTS: &[(&str, &str)] = &[
-    ("account", "Account"),
-    ("user", "User"),
-    ("email", "Email"),
-    ("setIn", "Set in"),
-    ("host", "Host"),
-    ("signIn", "Sign-in"),
-    ("region", "Region"),
-    ("role", "Role"),
-    ("project", "Project"),
-    ("cluster", "Cluster"),
-    ("namespace", "Namespace"),
-    ("keyType", "Key type"),
-    ("comment", "Comment"),
-    ("signing", "Commit signing"),
-    ("organization", "Organization"),
-    ("subscriptions", "Subscriptions"),
-    ("keptIn", "Key kept in"),
-    ("remote", "Remote"),
-    ("branch", "Branch"),
-    ("worktrees", "Worktrees"),
-    ("version", "Version"),
-    ("bundleId", "Bundle ID"),
-    ("image", "Image"),
-    ("state", "State"),
-    ("ports", "Ports"),
-    ("created", "Created"),
-    ("id", "ID"),
-    ("arch", "Architecture"),
-    ("cpus", "CPUs"),
-    ("memory", "Memory"),
-    ("disk", "Disk"),
-    ("type", "Type"),
-    ("system", "System"),
-    ("address", "Address"),
-    ("folder", "Folder"),
-    ("publisher", "Publisher"),
-    ("profile", "Profile"),
-    ("updated", "Updated"),
-    ("installed", "Installed"),
-];
-
-/// Every tag an asset can carry, with its English name (`assets.tags`).
-pub const TAGS: &[(&str, &str)] = &[
-    ("current", "In use"),
-    ("credentialsInFile", "Credentials in a file"),
-    ("allSites", "All sites"),
-    ("disabled", "Turned off"),
-    ("excluded", "Left out of checks"),
-    ("elevated", "Elevated permissions"),
-    ("notFound", "Not found"),
-];
-
-/// Every permission an app can hold: its key, its English name (as System
-/// Settings or Flatpak names it; the window translates it under
-/// `assets.permissions` with a line on what it allows), whether it reaches
-/// beyond the app itself (other apps, every file, the screen, the keyboard,
-/// the system), and on macOS the System Settings pane that changes it.
-pub const PERMISSIONS: &[(&str, &str, bool, Option<&str>)] = &[
-    // macOS: Privacy & Security.
-    (
-        "fullDiskAccess",
-        "Full Disk Access",
-        true,
-        Some("Privacy_AllFiles"),
-    ),
-    (
-        "accessibility",
-        "Accessibility",
-        true,
-        Some("Privacy_Accessibility"),
-    ),
-    (
-        "screenRecording",
-        "Screen & System Audio Recording",
-        true,
-        Some("Privacy_ScreenCapture"),
-    ),
-    (
-        "inputMonitoring",
-        "Input Monitoring",
-        true,
-        Some("Privacy_ListenEvent"),
-    ),
-    ("automation", "Automation", true, Some("Privacy_Automation")),
-    (
-        "developerTools",
-        "Developer Tools",
-        true,
-        Some("Privacy_DevTools"),
-    ),
-    (
-        "appManagement",
-        "App Management",
-        true,
-        Some("Privacy_AppBundles"),
-    ),
-    ("appData", "Other apps' data", true, Some("Privacy_AppData")),
-    (
-        "remoteDesktop",
-        "Remote Desktop",
-        true,
-        Some("Privacy_RemoteDesktop"),
-    ),
-    ("camera", "Camera", false, Some("Privacy_Camera")),
-    (
-        "microphone",
-        "Microphone",
-        false,
-        Some("Privacy_Microphone"),
-    ),
-    ("contacts", "Contacts", false, Some("Privacy_Contacts")),
-    ("calendars", "Calendars", false, Some("Privacy_Calendars")),
-    ("reminders", "Reminders", false, Some("Privacy_Reminders")),
-    ("photos", "Photos", false, Some("Privacy_Photos")),
-    (
-        "desktopFolder",
-        "Desktop folder",
-        false,
-        Some("Privacy_FilesAndFolders"),
-    ),
-    (
-        "documentsFolder",
-        "Documents folder",
-        false,
-        Some("Privacy_FilesAndFolders"),
-    ),
-    (
-        "downloadsFolder",
-        "Downloads folder",
-        false,
-        Some("Privacy_FilesAndFolders"),
-    ),
-    (
-        "networkVolumes",
-        "Network volumes",
-        false,
-        Some("Privacy_FilesAndFolders"),
-    ),
-    (
-        "removableVolumes",
-        "Removable volumes",
-        false,
-        Some("Privacy_FilesAndFolders"),
-    ),
-    (
-        "mediaLibrary",
-        "Media & Apple Music",
-        false,
-        Some("Privacy_Media"),
-    ),
-    (
-        "speechRecognition",
-        "Speech Recognition",
-        false,
-        Some("Privacy_SpeechRecognition"),
-    ),
-    ("bluetooth", "Bluetooth", false, Some("Privacy_Bluetooth")),
-    ("motion", "Motion & Fitness", false, Some("Privacy_Motion")),
-    ("focus", "Focus", false, Some("Privacy_Focus")),
-    ("home", "Home", false, Some("Privacy_HomeKit")),
-    (
-        "passkeys",
-        "Passkeys Access for Web Browsers",
-        false,
-        Some("Privacy_PasskeyAccess"),
-    ),
-    // macOS: Login Items & Extensions.
-    (
-        "networkExtension",
-        "Network extension",
-        true,
-        Some("LoginItems"),
-    ),
-    (
-        "endpointSecurity",
-        "Endpoint security extension",
-        true,
-        Some("LoginItems"),
-    ),
-    (
-        "driverExtension",
-        "Driver extension",
-        true,
-        Some("LoginItems"),
-    ),
-    (
-        "cameraExtension",
-        "Camera extension",
-        false,
-        Some("LoginItems"),
-    ),
-    // Linux: what a Flatpak's sandbox lets through, and AppImages, which have none.
-    ("unsandboxed", "Not sandboxed", true, None),
-    ("allFiles", "All files", true, None),
-    ("homeFolder", "Home folder", true, None),
-    ("systemFolders", "System folders", true, None),
-    ("folders", "Folders", false, None),
-    (
-        "sandboxEscape",
-        "Run commands outside the sandbox",
-        true,
-        None,
-    ),
-    ("sessionBus", "Every app on the session bus", true, None),
-    ("systemBus", "The system bus", true, None),
-    ("keyring", "Passwords in the keyring", true, None),
-    ("sshAgent", "Your SSH keys", true, None),
-    ("gpgAgent", "Your GPG keys", true, None),
-    ("x11", "X11 display", true, None),
-    ("allDevices", "All devices", true, None),
-    ("inputDevices", "Input devices", true, None),
-    ("debugging", "Debugging other processes", true, None),
-    ("network", "Network", false, None),
-    ("audio", "Sound and microphone", false, None),
-    ("usb", "USB devices", false, None),
-    ("smartCards", "Smart cards", false, None),
-    ("printing", "Printing", false, None),
-];
-
 /// Who set a permission.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -381,7 +161,7 @@ pub enum SetBy {
 /// One permission an app holds, or was refused.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Permission {
-    pub key: &'static str,
+    pub key: PermissionKey,
     pub label: &'static str,
     pub elevated: bool,
     pub allowed: bool,
@@ -396,17 +176,16 @@ pub struct Permission {
 }
 
 impl Permission {
-    pub fn new(key: &'static str, allowed: bool) -> Self {
-        let found = PERMISSIONS.iter().find(|p| p.0 == key);
-        debug_assert!(found.is_some(), "unknown permission `{key}`");
+    pub fn new(key: PermissionKey, allowed: bool) -> Self {
+        let info = key.info();
         Self {
             key,
-            label: found.map_or("", |p| p.1),
-            elevated: found.is_some_and(|p| p.2),
+            label: info.label,
+            elevated: info.elevated,
             allowed,
             by: None,
             detail: String::new(),
-            settings: found.is_some_and(|p| p.3.is_some()),
+            settings: info.pane.is_some(),
         }
     }
 
@@ -421,29 +200,24 @@ impl Permission {
     }
 }
 
-/// The System Settings pane for a permission (macOS), from the table only.
+/// The System Settings pane for a permission (macOS), by its id.
 #[cfg_attr(not(feature = "tray"), allow(dead_code))]
 pub fn settings_pane(key: &str) -> Option<&'static str> {
-    PERMISSIONS.iter().find(|p| p.0 == key).and_then(|p| p.3)
-}
-
-fn label(table: &[(&'static str, &'static str)], key: &str) -> &'static str {
-    let found = table.iter().find(|(k, _)| *k == key).map(|(_, l)| *l);
-    debug_assert!(found.is_some(), "unknown asset fact or tag `{key}`");
-    found.unwrap_or("")
+    let key = PermissionKey::ALL.iter().find(|k| k.id() == key)?;
+    key.info().pane
 }
 
 /// One thing a fact says: `Region: eu-west-1`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Fact {
-    pub key: &'static str,
+    pub key: FactKey,
     pub label: &'static str,
     pub value: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Tag {
-    pub key: &'static str,
+    pub key: TagKey,
     pub label: &'static str,
 }
 
@@ -493,13 +267,13 @@ impl Asset {
     }
 
     /// A fact; an empty value is left out.
-    pub fn fact(mut self, key: &'static str, value: impl Into<String>) -> Self {
+    pub fn fact(mut self, key: FactKey, value: impl Into<String>) -> Self {
         let value = value.into();
         let value = value.trim();
         if !value.is_empty() {
             self.facts.push(Fact {
                 key,
-                label: label(FACTS, key),
+                label: key.label(),
                 value: value.to_string(),
             });
         }
@@ -507,28 +281,34 @@ impl Asset {
     }
 
     /// The value of one of its facts.
-    pub fn fact_value(&self, key: &str) -> Option<&str> {
+    pub fn fact_value(&self, key: FactKey) -> Option<&str> {
         self.facts
             .iter()
             .find(|f| f.key == key)
             .map(|f| f.value.as_str())
     }
 
-    pub fn fact_opt(self, key: &'static str, value: Option<impl Into<String>>) -> Self {
+    pub fn fact_opt(self, key: FactKey, value: Option<impl Into<String>>) -> Self {
         match value {
             Some(v) => self.fact(key, v),
             None => self,
         }
     }
 
-    pub fn tag_if(mut self, on: bool, key: &'static str) -> Self {
-        if on && !self.tags.iter().any(|t| t.key == key) {
-            self.tags.push(Tag {
-                key,
-                label: label(TAGS, key),
-            });
+    pub fn tag_if(mut self, on: bool, key: TagKey) -> Self {
+        if on {
+            self.tag(key);
         }
         self
+    }
+
+    fn tag(&mut self, key: TagKey) {
+        if !self.tags.iter().any(|t| t.key == key) {
+            self.tags.push(Tag {
+                key,
+                label: key.label(),
+            });
+        }
     }
 
     /// Add a permission (one already there for the same thing is replaced),
@@ -536,29 +316,14 @@ impl Asset {
     pub fn permit(&mut self, p: Permission) {
         self.permissions
             .retain(|q| !(q.key == p.key && q.detail == p.detail));
-        if p.allowed && p.elevated && !self.tags.iter().any(|t| t.key == "elevated") {
-            self.tags.push(Tag {
-                key: "elevated",
-                label: label(TAGS, "elevated"),
-            });
+        if p.allowed && p.elevated {
+            self.tag(TagKey::Elevated);
         }
         self.permissions.push(p);
         // Allowed first, elevated first, then as System Settings lists them.
-        let order = |p: &Permission| {
-            PERMISSIONS
-                .iter()
-                .position(|q| q.0 == p.key)
-                .unwrap_or(usize::MAX)
-        };
+        let order = |p: &Permission| PermissionKey::ALL.iter().position(|k| *k == p.key);
         self.permissions
             .sort_by_key(|p| (!p.allowed, !p.elevated, order(p), p.detail.clone()));
-    }
-
-    pub fn get(&self, key: &str) -> Option<&str> {
-        self.facts
-            .iter()
-            .find(|f| f.key == key)
-            .map(|f| f.value.as_str())
     }
 }
 
@@ -580,8 +345,7 @@ pub struct Discovery {
     /// Sources macOS keeps from apps without Full Disk Access (browser
     /// profiles, other apps' data), so what they hold is missing.
     pub blocked: Vec<String>,
-    /// Keys of [`NOTES`] that apply.
-    pub notes: Vec<&'static str>,
+    pub notes: Vec<NoteKey>,
     pub seconds: f64,
 }
 
@@ -598,7 +362,7 @@ impl Discovery {
                 "source": a.source,
                 "status": a.status,
                 "path": a.path,
-                "facts": a.facts.iter().map(|f| (f.key.to_string(), serde_json::Value::from(f.value.clone()))).collect::<serde_json::Map<_, _>>(),
+                "facts": a.facts.iter().map(|f| (f.key.id().to_string(), serde_json::Value::from(f.value.clone()))).collect::<serde_json::Map<_, _>>(),
                 "tags": a.tags.iter().map(|t| t.key).collect::<Vec<_>>(),
                 "permissions": a.permissions.iter().map(|p| serde_json::json!({
                     "key": p.key,
@@ -624,7 +388,7 @@ struct Found {
     not_running: Vec<String>,
     errors: Vec<String>,
     blocked: Vec<String>,
-    notes: Vec<&'static str>,
+    notes: Vec<NoteKey>,
 }
 
 impl Found {
@@ -662,13 +426,6 @@ fn full_disk_access() -> bool {
     !cfg!(target_os = "macos")
         || std::fs::File::open("/Library/Application Support/com.apple.TCC/TCC.db").is_ok()
 }
-
-/// Things worth knowing about what a look could not include, by key, with
-/// their English text (the window translates them under `assets.notes`).
-pub const NOTES: &[(&str, &str)] = &[(
-    "userPermissionsHidden",
-    "macOS keeps the permissions you give apps yourself (camera, microphone, contacts, photos, folders, Automation and the like) where no other app can read them, even with Full Disk Access. System Settings → Privacy & Security shows them.",
-)];
 
 /// How a discovery runs tools: the search path a login agent needs, and a
 /// short time limit, since a tool that hangs must not hold up the window.
@@ -1052,52 +809,87 @@ mod tests {
             );
             assert_eq!(Kind::from_id(k.id()), Some(k));
         }
-        for (key, english) in FACTS {
+        for key in FactKey::ALL {
             assert_eq!(
-                en.pointer(&format!("/assets/facts/{key}"))
+                en.pointer(&format!("/assets/facts/{}", key.id()))
                     .and_then(|v| v.as_str()),
-                Some(*english)
+                Some(key.label())
             );
         }
-        for (key, english) in TAGS {
+        for key in TagKey::ALL {
             assert_eq!(
-                en.pointer(&format!("/assets/tags/{key}"))
+                en.pointer(&format!("/assets/tags/{}", key.id()))
                     .and_then(|v| v.as_str()),
-                Some(*english)
+                Some(key.label())
             );
         }
         for s in [Status::Running, Status::Paused, Status::Stopped] {
             assert!(has(&format!("/assets/status/{}", s.label())));
         }
         assert!(has("/assets/kinds/repositories/noSource") && has("/assets/noSource"));
-        for (key, english) in NOTES {
+        for key in NoteKey::ALL {
             assert_eq!(
-                en.pointer(&format!("/assets/notes/{key}"))
+                en.pointer(&format!("/assets/notes/{}", key.id()))
                     .and_then(|v| v.as_str()),
-                Some(*english)
+                Some(key.text())
             );
         }
-        for (key, english, _, _) in PERMISSIONS {
+        for key in PermissionKey::ALL {
+            let id = key.id();
             assert_eq!(
-                en.pointer(&format!("/assets/permissions/{key}/title"))
+                en.pointer(&format!("/assets/permissions/{id}/title"))
                     .and_then(|v| v.as_str()),
-                Some(*english)
+                Some(key.info().label)
             );
-            assert!(has(&format!("/assets/permissions/{key}/about")), "{key}");
+            assert!(has(&format!("/assets/permissions/{id}/about")), "{id}");
         }
     }
 
     #[test]
-    fn every_fact_and_tag_has_a_name() {
-        for (key, label) in FACTS.iter().chain(TAGS) {
-            assert!(!key.is_empty() && !label.is_empty());
-        }
+    fn a_fact_needs_a_value_and_a_tag_comes_once() {
         let a = Asset::new("x", "x", "")
-            .fact("region", " ")
-            .fact("region", "eu")
-            .tag_if(true, "current")
-            .tag_if(true, "current");
+            .fact(FactKey::Region, " ")
+            .fact(FactKey::Region, "eu")
+            .tag_if(true, TagKey::Current)
+            .tag_if(true, TagKey::Current);
         assert_eq!(a.facts.len(), 1);
         assert_eq!(a.tags.len(), 1);
+    }
+
+    /// The window reads this JSON (ui/src/lib/types.ts); keys are its ids.
+    #[test]
+    fn assets_reach_the_window_as_before() {
+        let mut a = Asset::new("aws:prod", "prod", "AWS")
+            .fact(FactKey::Region, "eu-west-1")
+            .fact(FactKey::KeptIn, "this file")
+            .tag_if(true, TagKey::Current)
+            .tag_if(true, TagKey::CredentialsInFile);
+        a.permit(Permission::new(PermissionKey::Camera, true).by(Some(SetBy::User)));
+        a.permit(Permission::new(PermissionKey::FullDiskAccess, true).detail("x"));
+        a.permit(Permission::new(PermissionKey::X11, false));
+        let d = Discovery {
+            kind: Kind::Applications,
+            supported: true,
+            assets: vec![a],
+            not_running: vec![],
+            startable: vec![],
+            errors: vec![],
+            blocked: vec![],
+            notes: vec![NoteKey::UserPermissionsHidden],
+            seconds: 0.0,
+        };
+        assert_eq!(
+            serde_json::to_string(&d).unwrap(),
+            r#"{"kind":"applications","supported":true,"assets":[{"id":"aws:prod","name":"prod","source":"AWS","facts":[{"key":"region","label":"Region","value":"eu-west-1"},{"key":"keptIn","label":"Key kept in","value":"this file"}],"tags":[{"key":"current","label":"In use"},{"key":"credentialsInFile","label":"Credentials in a file"},{"key":"elevated","label":"Elevated permissions"}],"permissions":[{"key":"fullDiskAccess","label":"Full Disk Access","elevated":true,"allowed":true,"detail":"x","settings":true},{"key":"camera","label":"Camera","elevated":false,"allowed":true,"by":"user","settings":true},{"key":"x11","label":"X11 display","elevated":true,"allowed":false,"settings":false}]}],"notRunning":[],"startable":[],"errors":[],"blocked":[],"notes":["userPermissionsHidden"],"seconds":0.0}"#
+        );
+        assert_eq!(
+            d.brief().to_string(),
+            r#"{"assets":[{"facts":{"keptIn":"this file","region":"eu-west-1"},"id":"aws:prod","name":"prod","path":null,"permissions":[{"allowed":true,"by":null,"detail":"x","elevated":true,"key":"fullDiskAccess"},{"allowed":true,"by":"user","detail":"","elevated":false,"key":"camera"},{"allowed":false,"by":null,"detail":"","elevated":true,"key":"x11"}],"source":"AWS","status":null,"tags":["current","credentialsInFile","elevated"]}],"blocked":[],"errors":[],"kind":"applications","notRunning":[],"notes":["userPermissionsHidden"],"startable":[],"supported":true}"#
+        );
+        assert_eq!(
+            settings_pane("downloadsFolder"),
+            Some("Privacy_FilesAndFolders")
+        );
+        assert_eq!(settings_pane("unsandboxed"), None);
     }
 }

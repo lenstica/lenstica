@@ -19,7 +19,7 @@ use lenstica_lens::locations;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use super::permissions;
 use super::permissions::{Extension, Grant};
-use super::{Asset, Ctx, Found, file_name, modified_day, subdirs};
+use super::{Asset, Ctx, FactKey, Found, TagKey, file_name, modified_day, subdirs};
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use crate::paths::home;
 
@@ -41,7 +41,8 @@ pub(super) fn discover(ctx: &Ctx, found: &mut Found) {
         if let Some(a) = mac_app(&app, &casks)
             && !apps.iter().any(|x| {
                 x.id == a.id
-                    || (x.get("bundleId").is_some() && x.get("bundleId") == a.get("bundleId"))
+                    || (x.fact_value(FactKey::BundleId).is_some()
+                        && x.fact_value(FactKey::BundleId) == a.fact_value(FactKey::BundleId))
             })
         {
             apps.push(a);
@@ -167,17 +168,18 @@ fn mac_app(app: &Path, casks: &BTreeMap<String, String>) -> Option<Asset> {
         Asset::new(app.to_string_lossy(), name, source)
             .path(app)
             .fact_opt(
-                "version",
+                FactKey::Version,
                 get("CFBundleShortVersionString").or_else(|| get("CFBundleVersion")),
             )
-            .fact_opt("bundleId", id)
-            .fact_opt("updated", modified_day(app)),
+            .fact_opt(FactKey::BundleId, id)
+            .fact_opt(FactKey::Updated, modified_day(app)),
     )
 }
 
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn by_bundle(apps: &[Asset], id: &str) -> Option<usize> {
-    apps.iter().position(|a| a.get("bundleId") == Some(id))
+    apps.iter()
+        .position(|a| a.fact_value(FactKey::BundleId) == Some(id))
 }
 
 /// Apps outside the Applications folders that hold a grant (Terminal, a
@@ -228,7 +230,7 @@ fn spotlight(ctx: &Ctx, ids: &BTreeSet<String>) -> Vec<PathBuf> {
 fn attach(apps: &mut Vec<Asset>, grants: Vec<Grant>, extensions: Vec<Extension>) {
     let names: BTreeMap<String, String> = apps
         .iter()
-        .filter_map(|a| Some((a.get("bundleId")?.to_string(), a.name.clone())))
+        .filter_map(|a| Some((a.fact_value(FactKey::BundleId)?.to_string(), a.name.clone())))
         .collect();
     for g in grants {
         let mut p = g.permission;
@@ -262,7 +264,7 @@ fn attach(apps: &mut Vec<Asset>, grants: Vec<Grant>, extensions: Vec<Extension>)
             .iter()
             .enumerate()
             .filter_map(|(i, a)| {
-                let id = a.get("bundleId")?;
+                let id = a.fact_value(FactKey::BundleId)?;
                 e.id.starts_with(&format!("{id}.")).then_some((id.len(), i))
             })
             .max()
@@ -270,7 +272,7 @@ fn attach(apps: &mut Vec<Asset>, grants: Vec<Grant>, extensions: Vec<Extension>)
         let i = owner.unwrap_or_else(|| {
             apps.push(
                 Asset::new(format!("sysext:{}", e.id), e.permission.detail.clone(), "")
-                    .fact("bundleId", &e.id),
+                    .fact(FactKey::BundleId, &e.id),
             );
             apps.len() - 1
         });
@@ -290,8 +292,8 @@ fn holder(client: &str, by_path: bool) -> Asset {
             ""
         };
         return Asset::new(format!("bundle:{client}"), client, source)
-            .fact("bundleId", client)
-            .tag_if(true, "notFound");
+            .fact(FactKey::BundleId, client)
+            .tag_if(true, TagKey::NotFound);
     }
     let path = Path::new(client);
     let source = if path
@@ -326,7 +328,7 @@ fn holder(client: &str, by_path: bool) -> Asset {
     };
     let mut a = Asset::new(client, name, source).path(bundle.unwrap_or(path));
     if !path.exists() {
-        a = a.tag_if(true, "notFound");
+        a = a.tag_if(true, TagKey::NotFound);
     }
     a
 }
@@ -367,8 +369,8 @@ fn desktop_entry(text: &str, path: &Path, source: &str) -> Option<Asset> {
     Some(
         Asset::new(path.to_string_lossy(), name, source)
             .path(path)
-            .fact("bundleId", id)
-            .fact_opt("updated", modified_day(path)),
+            .fact(FactKey::BundleId, id)
+            .fact_opt(FactKey::Updated, modified_day(path)),
     )
 }
 
@@ -431,9 +433,9 @@ fn flatpaks(ctx: &Ctx, found: &mut Found) {
             };
             let mut a = Asset::new(format!("flatpak:{id}"), name, "Flatpak")
                 .path(&app)
-                .fact("version", version)
-                .fact("bundleId", &id)
-                .fact_opt("updated", modified_day(&active));
+                .fact(FactKey::Version, version)
+                .fact(FactKey::BundleId, &id)
+                .fact_opt(FactKey::Updated, modified_day(&active));
             for p in permissions::flatpak(&metadata, &overrides) {
                 a.permit(p);
             }
@@ -470,9 +472,12 @@ fn appimages(found: &mut Found) {
             let (name, version) = permissions::appimage_name(&file);
             let mut a = Asset::new(path.to_string_lossy(), name, "AppImage")
                 .path(&path)
-                .fact_opt("version", version)
-                .fact_opt("updated", modified_day(&path));
-            a.permit(super::Permission::new("unsandboxed", true));
+                .fact_opt(FactKey::Version, version)
+                .fact_opt(FactKey::Updated, modified_day(&path));
+            a.permit(super::Permission::new(
+                super::PermissionKey::Unsandboxed,
+                true,
+            ));
             found.add(a);
         }
     }
@@ -482,6 +487,7 @@ fn appimages(found: &mut Found) {
 mod tests {
     use super::*;
     use crate::assets::Permission;
+    use crate::assets::PermissionKey;
 
     #[test]
     fn apps_named_in_a_cask_receipt() {
@@ -500,7 +506,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(a.name, "Firefox");
-        assert_eq!(a.get("bundleId"), Some("firefox"));
+        assert_eq!(a.fact_value(FactKey::BundleId), Some("firefox"));
         assert!(
             desktop_entry(
                 "[Desktop Entry]\nType=Application\nName=X\nNoDisplay=true\n",
@@ -524,12 +530,12 @@ mod tests {
         let mut apps = vec![
             Asset::new("/Applications/Discord.app", "Discord", "")
                 .path("/Applications/Discord.app")
-                .fact("bundleId", "com.hnc.Discord"),
+                .fact(FactKey::BundleId, "com.hnc.Discord"),
             Asset::new("/Applications/Tailscale.app", "Tailscale", "")
                 .path("/Applications/Tailscale.app")
-                .fact("bundleId", "io.tailscale.ipn.macsys"),
+                .fact(FactKey::BundleId, "io.tailscale.ipn.macsys"),
             Asset::new("bundle:com.apple.systemevents", "System Events", "Apple")
-                .fact("bundleId", "com.apple.systemevents"),
+                .fact(FactKey::BundleId, "com.apple.systemevents"),
         ];
         let grant = |client: &str, by_path: bool, p: Permission| Grant {
             client: client.into(),
@@ -540,34 +546,42 @@ mod tests {
             grant(
                 "com.hnc.Discord",
                 false,
-                Permission::new("screenRecording", true),
+                Permission::new(PermissionKey::ScreenRecording, true),
             ),
-            grant("com.hnc.Discord", false, Permission::new("camera", false)),
             grant(
                 "com.hnc.Discord",
                 false,
-                Permission::new("automation", true).detail("com.apple.systemevents"),
+                Permission::new(PermissionKey::Camera, false),
+            ),
+            grant(
+                "com.hnc.Discord",
+                false,
+                Permission::new(PermissionKey::Automation, true).detail("com.apple.systemevents"),
             ),
             grant(
                 "/opt/homebrew/Cellar/yabai/7.1.25/bin/yabai",
                 true,
-                Permission::new("accessibility", true),
+                Permission::new(PermissionKey::Accessibility, true),
             ),
             grant(
                 "/opt/homebrew/Cellar/yabai/7.1.25/bin/yabai",
                 true,
-                Permission::new("screenRecording", true),
+                Permission::new(PermissionKey::ScreenRecording, true),
             ),
             grant(
                 "com.example.helper",
                 false,
-                Permission::new("fullDiskAccess", true),
+                Permission::new(PermissionKey::FullDiskAccess, true),
             ),
-            grant("com.example.gone", false, Permission::new("camera", false)),
+            grant(
+                "com.example.gone",
+                false,
+                Permission::new(PermissionKey::Camera, false),
+            ),
         ];
         let extensions = vec![Extension {
             id: "io.tailscale.ipn.macsys.network-extension".into(),
-            permission: Permission::new("networkExtension", true)
+            permission: Permission::new(PermissionKey::NetworkExtension, true)
                 .detail("Tailscale Network Extension"),
         }];
         attach(&mut apps, grants, extensions);
@@ -576,7 +590,7 @@ mod tests {
         let keys: Vec<(&str, bool)> = discord
             .permissions
             .iter()
-            .map(|p| (p.key, p.allowed))
+            .map(|p| (p.key.id(), p.allowed))
             .collect();
         assert_eq!(
             keys,
@@ -587,8 +601,8 @@ mod tests {
             ]
         );
         assert_eq!(discord.permissions[1].detail, "System Events");
-        assert!(discord.tags.iter().any(|t| t.key == "elevated"));
-        assert_eq!(apps[1].permissions[0].key, "networkExtension");
+        assert!(discord.tags.iter().any(|t| t.key == TagKey::Elevated));
+        assert_eq!(apps[1].permissions[0].key, PermissionKey::NetworkExtension);
         let yabai = &apps[3];
         assert_eq!(
             (yabai.name.as_str(), yabai.source.as_str()),
@@ -596,7 +610,7 @@ mod tests {
         );
         assert_eq!(yabai.permissions.len(), 2);
         assert_eq!(apps[4].name, "com.example.helper");
-        assert!(apps[4].tags.iter().any(|t| t.key == "notFound"));
+        assert!(apps[4].tags.iter().any(|t| t.key == TagKey::NotFound));
         assert_eq!(
             holder("/Users/a/.local/share/claude/versions/2.1.227", true).name,
             "claude 2.1.227"

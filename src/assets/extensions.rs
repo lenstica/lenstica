@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use super::{Asset, Ctx, Found, day_from_epoch, file_name, modified_day, subdirs};
+use super::{Asset, Ctx, FactKey, Found, TagKey, day_from_epoch, file_name, modified_day, subdirs};
 use crate::paths::{self, home};
 use crate::version::Version;
 
@@ -92,11 +92,11 @@ fn vscode(dir: &Path, editor: &str) -> Vec<Asset> {
             .and_then(day_from_epoch);
         let asset = Asset::new(format!("{editor}:{id}"), shown, editor)
             .path(&ext)
-            .fact("id", &id)
-            .fact("version", &version)
-            .fact("publisher", publisher)
-            .fact_opt("installed", installed_on)
-            .fact_opt("updated", modified_day(&ext));
+            .fact(FactKey::Id, &id)
+            .fact(FactKey::Version, &version)
+            .fact(FactKey::Publisher, publisher)
+            .fact_opt(FactKey::Installed, installed_on)
+            .fact_opt(FactKey::Updated, modified_day(&ext));
         let v = Version::parse(&version);
         match best.iter_mut().find(|(i, _, _)| *i == id) {
             Some(slot) if v > slot.1 => *slot = (id, v, asset),
@@ -148,9 +148,9 @@ fn zed(found: &mut Found) {
                 "Zed",
             )
             .path(&ext)
-            .fact("id", &id)
-            .fact_opt("version", get("version"))
-            .fact_opt("updated", modified_day(&ext)),
+            .fact(FactKey::Id, &id)
+            .fact_opt(FactKey::Version, get("version"))
+            .fact_opt(FactKey::Updated, modified_day(&ext)),
         );
     }
 }
@@ -241,11 +241,14 @@ fn chromium(root: &Path, browser: &str) -> Vec<Asset> {
             out.push(
                 Asset::new(format!("{browser}:{dir}:{id}"), name, browser)
                     .path(&version_dir)
-                    .fact("id", &id)
-                    .fact_opt("version", manifest.get("version").and_then(Value::as_str))
-                    .fact("profile", &profile_name)
-                    .fact_opt("updated", modified_day(&version_dir))
-                    .tag_if(reads_every_site(&manifest), "allSites"),
+                    .fact(FactKey::Id, &id)
+                    .fact_opt(
+                        FactKey::Version,
+                        manifest.get("version").and_then(Value::as_str),
+                    )
+                    .fact(FactKey::Profile, &profile_name)
+                    .fact_opt(FactKey::Updated, modified_day(&version_dir))
+                    .tag_if(reads_every_site(&manifest), TagKey::AllSites),
             );
         }
     }
@@ -353,17 +356,17 @@ fn firefox(text: &str, profile: &Path) -> Vec<Asset> {
                 .any(all_sites);
             let active = a.get("active").and_then(Value::as_bool).unwrap_or(true);
             let mut asset = Asset::new(format!("Firefox:{dir}:{id}"), name, "Firefox")
-                .fact("id", &id)
-                .fact_opt("version", a.get("version").and_then(Value::as_str))
-                .fact("profile", &profile_name)
+                .fact(FactKey::Id, &id)
+                .fact_opt(FactKey::Version, a.get("version").and_then(Value::as_str))
+                .fact(FactKey::Profile, &profile_name)
                 .fact_opt(
-                    "installed",
+                    FactKey::Installed,
                     a.get("installDate")
                         .and_then(Value::as_i64)
                         .and_then(day_from_epoch),
                 )
-                .tag_if(origins, "allSites")
-                .tag_if(!active, "disabled");
+                .tag_if(origins, TagKey::AllSites)
+                .tag_if(!active, TagKey::Disabled);
             if let Some(path) = a.get("path").and_then(Value::as_str) {
                 asset = asset.path(path);
             }
@@ -401,9 +404,12 @@ mod tests {
         let list = firefox(text, Path::new("/p/abcd.default-release"));
         assert_eq!(list.len(), 1);
         assert_eq!(list[0].name, "uBlock Origin");
-        assert_eq!(list[0].get("profile"), Some("default-release"));
-        assert_eq!(list[0].get("installed"), Some("2026-10-21"));
-        assert_eq!(list[0].tags[0].key, "allSites");
+        assert_eq!(
+            list[0].fact_value(FactKey::Profile),
+            Some("default-release")
+        );
+        assert_eq!(list[0].fact_value(FactKey::Installed), Some("2026-10-21"));
+        assert_eq!(list[0].tags[0].key, TagKey::AllSites);
     }
 
     #[test]

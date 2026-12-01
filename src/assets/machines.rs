@@ -7,7 +7,10 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use super::{Asset, Ctx, Found, Status, bytes, field, file_name, json_items, list_with, subdirs};
+use super::{
+    Asset, Ctx, FactKey, Found, Status, TagKey, bytes, field, file_name, json_items, list_with,
+    subdirs,
+};
 use crate::paths::home;
 
 /// A tool that lists machines: its binary, its name, the arguments, and how to read what it prints.
@@ -83,11 +86,17 @@ fn lima(out: &str) -> Vec<Asset> {
             let name = field(m, &["name"]).unwrap_or_default();
             let mut a = Asset::new(format!("lima:{name}"), name, "Lima")
                 .status(Status::parse(&field(m, &["status"]).unwrap_or_default()))
-                .fact_opt("arch", field(m, &["arch"]))
-                .fact_opt("type", field(m, &["vmType"]))
-                .fact_opt("cpus", field(m, &["cpus"]))
-                .fact_opt("memory", m.get("memory").and_then(Value::as_u64).map(bytes))
-                .fact_opt("disk", m.get("disk").and_then(Value::as_u64).map(bytes));
+                .fact_opt(FactKey::Arch, field(m, &["arch"]))
+                .fact_opt(FactKey::Type, field(m, &["vmType"]))
+                .fact_opt(FactKey::Cpus, field(m, &["cpus"]))
+                .fact_opt(
+                    FactKey::Memory,
+                    m.get("memory").and_then(Value::as_u64).map(bytes),
+                )
+                .fact_opt(
+                    FactKey::Disk,
+                    m.get("disk").and_then(Value::as_u64).map(bytes),
+                );
             if let Some(dir) = field(m, &["dir"]) {
                 a = a.path(dir);
             }
@@ -105,12 +114,18 @@ fn colima(out: &str) -> Vec<Asset> {
             Asset::new(format!("colima:{name}"), name.clone(), "Colima")
                 .path(home().join(".colima").join(&name))
                 .status(Status::parse(&field(m, &["status"]).unwrap_or_default()))
-                .fact_opt("arch", field(m, &["arch"]))
-                .fact_opt("type", field(m, &["runtime"]))
-                .fact_opt("cpus", field(m, &["cpus"]))
-                .fact_opt("memory", m.get("memory").and_then(Value::as_u64).map(bytes))
-                .fact_opt("disk", m.get("disk").and_then(Value::as_u64).map(bytes))
-                .fact_opt("address", field(m, &["address"]))
+                .fact_opt(FactKey::Arch, field(m, &["arch"]))
+                .fact_opt(FactKey::Type, field(m, &["runtime"]))
+                .fact_opt(FactKey::Cpus, field(m, &["cpus"]))
+                .fact_opt(
+                    FactKey::Memory,
+                    m.get("memory").and_then(Value::as_u64).map(bytes),
+                )
+                .fact_opt(
+                    FactKey::Disk,
+                    m.get("disk").and_then(Value::as_u64).map(bytes),
+                )
+                .fact_opt(FactKey::Address, field(m, &["address"]))
         })
         .collect()
 }
@@ -139,13 +154,13 @@ fn podman(out: &str) -> Vec<Asset> {
             } else {
                 Status::Stopped
             }))
-            .fact_opt("type", field(m, &["VMType"]))
-            .fact_opt("cpus", field(m, &["CPUs"]))
-            .fact_opt("memory", size("Memory"))
-            .fact_opt("disk", size("DiskSize"))
+            .fact_opt(FactKey::Type, field(m, &["VMType"]))
+            .fact_opt(FactKey::Cpus, field(m, &["CPUs"]))
+            .fact_opt(FactKey::Memory, size("Memory"))
+            .fact_opt(FactKey::Disk, size("DiskSize"))
             .tag_if(
                 m.get("Default").and_then(Value::as_bool) == Some(true),
-                "current",
+                TagKey::Current,
             )
         })
         .collect()
@@ -168,8 +183,8 @@ fn multipass(out: &str) -> Vec<Asset> {
                 .map(str::to_string);
             Asset::new(format!("multipass:{name}"), name, "Multipass")
                 .status(Status::parse(&field(m, &["state"]).unwrap_or_default()))
-                .fact_opt("system", field(m, &["release"]))
-                .fact_opt("address", ip)
+                .fact_opt(FactKey::System, field(m, &["release"]))
+                .fact_opt(FactKey::Address, ip)
         })
         .collect()
 }
@@ -191,7 +206,10 @@ fn tart(out: &str) -> Vec<Asset> {
             Asset::new(format!("tart:{name}"), name.clone(), "Tart")
                 .path(home().join(".tart/vms").join(&name))
                 .status(status)
-                .fact_opt("disk", field(m, &["Disk"]).map(|d| format!("{d} GB")))
+                .fact_opt(
+                    FactKey::Disk,
+                    field(m, &["Disk"]).map(|d| format!("{d} GB")),
+                )
         })
         .collect()
 }
@@ -209,7 +227,7 @@ fn parallels(out: &str) -> Vec<Asset> {
             )
             .status(Status::parse(&field(m, &["status"]).unwrap_or_default()))
             .fact_opt(
-                "address",
+                FactKey::Address,
                 field(m, &["ip_configured"]).filter(|ip| ip != "-"),
             )
         })
@@ -304,9 +322,9 @@ fn vagrant_machines(doc: &Value) -> Vec<Asset> {
             };
             let mut a = Asset::new(format!("vagrant:{id}"), shown, "Vagrant")
                 .status(Status::parse(&field(m, &["state"]).unwrap_or_default()))
-                .fact_opt("type", field(m, &["provider"]))
+                .fact_opt(FactKey::Type, field(m, &["provider"]))
                 .fact_opt(
-                    "folder",
+                    FactKey::Folder,
                     folder.as_deref().map(|f| crate::paths::tilde(Path::new(f))),
                 );
             if let Some(f) = folder {
@@ -327,9 +345,9 @@ mod tests {
         let list = lima(out);
         assert_eq!(list[0].name, "default");
         assert_eq!(list[0].status, Some(Status::Stopped));
-        assert_eq!(list[0].get("memory"), Some("4 GB"));
-        assert_eq!(list[0].get("disk"), Some("100 GB"));
-        assert_eq!(list[0].get("cpus"), Some("4"));
+        assert_eq!(list[0].fact_value(FactKey::Memory), Some("4 GB"));
+        assert_eq!(list[0].fact_value(FactKey::Disk), Some("100 GB"));
+        assert_eq!(list[0].fact_value(FactKey::Cpus), Some("4"));
     }
 
     #[test]
@@ -338,7 +356,7 @@ mod tests {
             r#"{"list":[{"ipv4":["192.168.64.2"],"name":"primary","release":"Ubuntu 24.04 LTS","state":"Running"}]}"#,
         );
         assert_eq!(list[0].status, Some(Status::Running));
-        assert_eq!(list[0].get("address"), Some("192.168.64.2"));
+        assert_eq!(list[0].fact_value(FactKey::Address), Some("192.168.64.2"));
 
         let list = podman(
             r#"[{"Name":"podman-machine-default*","Default":true,"Running":false,"VMType":"applehv","CPUs":5,"Memory":"2147483648","DiskSize":"100"}]"#,
@@ -350,7 +368,7 @@ mod tests {
             r#"[{"uuid":"{1}","status":"stopped","ip_configured":"-","name":"Windows 11"}]"#,
         );
         assert_eq!(list[0].name, "Windows 11");
-        assert!(list[0].get("address").is_none());
+        assert!(list[0].fact_value(FactKey::Address).is_none());
 
         let list = tart(
             r#"[{"Name":"sonoma","Source":"local","Running":true,"Disk":50},{"Name":"ghcr.io/x:latest","Source":"OCI"}]"#,
@@ -370,6 +388,6 @@ mod tests {
         let list = vagrant_machines(&doc);
         assert_eq!(list[0].name, "box");
         assert_eq!(list[0].status, Some(Status::Stopped));
-        assert_eq!(list[0].get("type"), Some("virtualbox"));
+        assert_eq!(list[0].fact_value(FactKey::Type), Some("virtualbox"));
     }
 }

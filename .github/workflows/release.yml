@@ -126,7 +126,7 @@ jobs:
       - name: Rust
         shell: bash
         run: |
-          rustup toolchain install stable --profile minimal && rustup default stable
+          rustup toolchain install
           # shellcheck disable=SC2086 # TARGETS is a space-separated list
           for target in $TARGETS; do rustup target add "$target"; done
       # The Tauri CLI, pinned in package.json and held to the 7-day cooldown like everything else.
@@ -245,7 +245,7 @@ jobs:
           persist-credentials: false
       # No build cache, as for the apps.
       - name: Rust
-        run: rustup toolchain install stable --profile minimal && rustup default stable
+        run: rustup toolchain install
       - name: Build
         run: cargo build --release --locked --no-default-features --features secrets
       - name: Package and attach it, with its checksum

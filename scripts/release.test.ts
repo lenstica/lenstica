@@ -17,6 +17,7 @@ import {
   manifestOf,
   msiVersion,
   nextRelease,
+  releaseBase,
   notes,
   notesOf,
   parseCommit,
@@ -145,6 +146,20 @@ describe("versions", () => {
       }),
     );
     expect(() => withVersion({ cargoToml: "[workspace]\n", cargoLock }, "1.0.0")).toThrow();
+  });
+
+  test("a release merged but not tagged yet is the last release", () => {
+    const since = [
+      { hash: "c3", subject: "fix(app): three" },
+      { hash: "c2", subject: "chore(release): v0.1.0-alpha.4 (#170)" },
+      { hash: "c1", subject: "fix: two" },
+    ];
+    expect(releaseBase("v0.1.0-alpha.3", since)).toEqual({ tag: "v0.1.0-alpha.4", from: "c2" });
+    expect(releaseBase("v0.1.0-alpha.3", since.slice(0, 1))).toEqual({ tag: "v0.1.0-alpha.3", from: "v0.1.0-alpha.3" });
+    expect(releaseBase(null, [])).toBeNull();
+    // So what was merged meanwhile goes into the next version, not the same one again.
+    const release = nextRelease("v0.1.0-alpha.4", "0.1.0-alpha.4", [parseCommit("fix(app): three", "", "c3")]);
+    expect(release?.version).toBe("0.1.0-alpha.5");
   });
 
   test("the real Cargo.toml has a version", async () => {

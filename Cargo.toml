@@ -14,6 +14,21 @@ path = "src/main.rs"
 [workspace]
 members = ["crates/*"]
 
+# Every crate's: CI turns warnings into errors.
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "warn"
+
+[workspace.lints.clippy]
+# Each unsafe block says why it is sound, in a `// SAFETY:` comment.
+undocumented_unsafe_blocks = "warn"
+# Nothing left over from debugging or unfinished.
+dbg_macro = "warn"
+todo = "warn"
+unimplemented = "warn"
+
+[lints]
+workspace = true
+
 [dependencies]
 lenstica-lens = { path = "crates/lenstica-lens" }
 lenstica-secrets = { path = "crates/lenstica-secrets", optional = true }
@@ -46,7 +61,6 @@ secrets = ["dep:lenstica-secrets"]
 # Menu bar app and window, built on Tauri. On Linux this needs the GTK 3,
 # libayatana-appindicator and WebKitGTK development packages.
 tray = ["dep:tauri", "dep:tauri-plugin-updater", "dep:semver", "dep:tauri-build", "dep:tauri-plugin-single-instance", "dep:tauri-plugin-clipboard-manager", "dep:resvg", "dep:objc2", "dep:block2"]
-tauri-plugin-updater = ["dep:tauri-plugin-updater"]
 
 [target.'cfg(not(target_os = "macos"))'.dependencies]
 notify-rust = "4.18.2"

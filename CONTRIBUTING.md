@@ -23,6 +23,8 @@ cargo build --no-default-features --features secrets   # the CLI alone (no GTK n
 cargo build && HOME=$(mktemp -d) target/debug/lenstica apply   # try a change without touching your real configs
 ```
 
+The Rust version is pinned in `rust-toolchain.toml`; rustup fetches it on the first build.
+
 To try a change in the menu bar app while keeping the released one, build **Lenstica Dev**, which runs beside it:
 
 ```sh
@@ -31,7 +33,7 @@ bun run dev-app    # builds the window and the app, installs ~/Applications/Lens
 
 It has its own name and bundle id (so its own notifications, permissions and login item), its own settings (`~/.config/lenstica-dev/`), state and monitor lock, blue lenses in the menu bar (always; its tooltip says when something needs attention), and it never updates itself (`src/flavor.rs`, `tauri.dev.conf.json`). Both check the same machine, so each notifies; turn the dev copy's notifications off in its Settings if that's too much.
 
-On Linux, the app needs `libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev`.
+On Linux, the app needs `libgtk-3-dev libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev`, the packages CI installs.
 
 The window is a Svelte app in `ui/`. Its build in `assets/ui/` is committed, so building Lenstica needs no Node; after changing `ui/`, rebuild it and commit both (the checks fail if they differ):
 

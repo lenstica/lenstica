@@ -3,3 +3,5 @@
 minimumReleaseAge = 604800 # seconds
 # pnpm-style node_modules: code can only import the packages it declares.
 linker = "isolated"
+# Pinned versions, as at the root: an update is a reviewed change to package.json.
+exact = true

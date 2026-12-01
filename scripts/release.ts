@@ -90,9 +90,35 @@ function lastTag(): string | null {
   }
 }
 
-/** The commits since `tag` (every one, before the first release), newest first, less release commits. */
-function commitsSince(tag: string | null): Commit[] {
-  const log = git("log", "--format=%H%x1f%s%x1f%b%x1e", ...(tag ? [`${tag}..HEAD`] : []));
+/**
+ * The last release, as `v<version>` and the commit or tag it starts after: its tag, or its
+ * release commit when that came after the tag. release.yml tags a release once its checks pass,
+ * and anything merged meanwhile must not prepare the same version again.
+ */
+function lastRelease(): { tag: string; from: string } | null {
+  const tag = lastTag();
+  const since = git("log", "--format=%H%x1f%s", ...(tag ? [`${tag}..HEAD`] : []))
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => {
+      const [hash, subject] = line.split("\x1f");
+      return { hash, subject };
+    });
+  return releaseBase(tag, since);
+}
+
+/** [lastRelease] from the last tag and the commits since it, newest first. */
+export function releaseBase(tag: string | null, since: { hash: string; subject: string }[]): { tag: string; from: string } | null {
+  for (const { hash, subject } of since) {
+    const version = RELEASE_TITLE.exec(subject)?.groups?.version;
+    if (version) return { tag: `v${version}`, from: hash };
+  }
+  return tag ? { tag, from: tag } : null;
+}
+
+/** The commits since `from` (every one, before the first release), newest first, less release commits. */
+function commitsSince(from: string | null): Commit[] {
+  const log = git("log", "--format=%H%x1f%s%x1f%b%x1e", ...(from ? [`${from}..HEAD`] : []));
   return log
     .split("\x1e")
     .map((entry) => entry.trim())
@@ -229,7 +255,10 @@ export function nextRelease(tag: string | null, current: string, commits: Commit
   return { version, previous: tag, notes: notes(kept) };
 }
 
-const next = () => nextRelease(lastTag(), cargoVersion(read("Cargo.toml")), commitsSince(lastTag()));
+const next = () => {
+  const last = lastRelease();
+  return nextRelease(last?.tag ?? null, cargoVersion(read("Cargo.toml")), commitsSince(last?.from ?? null));
+};
 
 /** `version` written into Cargo.toml's [package] and the lenstica entry in Cargo.lock. */
 export function withVersion(files: { cargoToml: string; cargoLock: string }, version: string) {

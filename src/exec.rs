@@ -240,12 +240,12 @@ pub fn version_text_of(program: &Path, search: &OsStr) -> Option<(Version, Strin
         .map(|(v, text)| (v, text.to_string()))
 }
 
-#[cfg(test)]
+// The test writes a shell script for git to run.
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
 
     /// A scanned repository's own config can't make `git status` run a command.
-    #[cfg(unix)]
     #[test]
     fn a_repositorys_fsmonitor_never_runs() {
         let search = search_path(&[]);

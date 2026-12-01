@@ -168,12 +168,58 @@ pub(crate) fn comment_spans(text: &str) -> Vec<(usize, usize)> {
 
 /// The few words a rule matched, trimmed and safe to show.
 pub(crate) fn note(text: &str) -> String {
-    let t: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let t = redacted(&text.split_whitespace().collect::<Vec<_>>().join(" "));
     let mut out: String = t.chars().take(60).collect();
     if t.chars().count() > 60 {
         out.push('…');
     }
     format!("\"{out}\"")
+}
+
+/// `text` with anything that could be a secret replaced by `[…]`: a URL's
+/// user and password and its query, what follows an `Authorization:` header,
+/// `Bearer` or a `token=`/`key=`/`password=` setting, and long token-like runs.
+/// A note quotes what matched, and that's shown in the window, notifications
+/// and prompts, which must never carry a secret (SPEC §7).
+pub(crate) fn redacted(text: &str) -> String {
+    static PATTERNS: std::sync::OnceLock<[(Regex, &'static str); 3]> = std::sync::OnceLock::new();
+    let patterns = PATTERNS.get_or_init(|| {
+        [
+            // https://user:pass@host → https://[…]@host
+            (re(r"(?i)\b([a-z][a-z0-9+.-]*://)[^/\s@]+@"), "${1}[…]@"),
+            // ?token=… and the rest of the query
+            (re(r"\?[^\s\x22'`]+"), "?[…]"),
+            // Authorization: Bearer …, -u user:pass, token=…, --password …
+            (
+                re(r#"(?i)(\b(?:authorization:?\s*(?:bearer|basic|token)?|bearer|(?:api[_-]?)?(?:token|key|secret|password|passwd|pwd)\s*[=:])|(?:^|\s)(?:-u|--user|--token|--password|--api-key))\s*[\x22']?[^\s\x22']+"#),
+                "${1} […]",
+            ),
+        ]
+    });
+    let mut out = text.to_string();
+    for (pattern, with) in patterns {
+        out = pattern.replace_all(&out, *with).into_owned();
+    }
+    // Long token-like words (ghp_…, sk-…, AKIA…, JWTs), checked one by one: a
+    // regex can't easily say "long, with letters and digits".
+    out.split(' ')
+        .map(|w| {
+            let core = w.trim_matches(|c: char| "\"'`()[]{},;".contains(c));
+            let tokenish = core.len() >= 20
+                && core
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || "_+/=.-".contains(c))
+                && core.chars().any(|c| c.is_ascii_digit())
+                && core.chars().any(|c| c.is_ascii_alphabetic())
+                && !core.contains("://");
+            if tokenish {
+                w.replace(core, "[…]")
+            } else {
+                w.to_string()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 pub(crate) fn hit(rule: Rule, n: &Normalized, start: usize, end: usize) -> Hit {

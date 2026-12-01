@@ -124,6 +124,37 @@ struct Out {
 mod tests {
     use super::*;
 
+    /// A JSON key that is itself a secret is never shown, while ordinary key paths are.
+    #[test]
+    fn json_keys_that_look_secret_are_hidden() {
+        let v: Value = serde_json::from_str(
+            r#"{"registries": {"ghp_abcdefghijklmnopqrstuvwxyz0123456789": {"token": "ghp_abcdefghijklmnopqrstuvwxyz0123456789"}},
+                "https://bob:hunter2@x.io": {"password": "hunter2xyz"},
+                "db": {"password": "s3cret-pass-word"}}"#,
+        )
+        .unwrap();
+        let mut found = BTreeSet::new();
+        json_secrets(&v, "", &mut found);
+        let all = found.iter().cloned().collect::<Vec<_>>().join(" ");
+        assert!(!all.contains("ghp_") && !all.contains("hunter2"), "{all}");
+        assert!(found.contains("db.password"), "{all}");
+    }
+
+    /// Only regular files are read, and at most their last few megabytes.
+    #[test]
+    fn reads_are_bounded() {
+        let dir = std::env::temp_dir().join(format!("lenstica-read-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(read(&dir), None, "a folder isn't read");
+        let big = dir.join("history");
+        let mut text = "x".repeat(5 * 1024 * 1024);
+        text.push_str("\nexport TOKEN=last");
+        std::fs::write(&big, &text).unwrap();
+        let got = read(&big).unwrap();
+        assert!(got.len() <= 4 * 1024 * 1024 && got.ends_with("export TOKEN=last"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn classifies_values_without_keeping_them() {
         assert!(is_secret(

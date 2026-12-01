@@ -300,8 +300,11 @@ fn windows_terminal(dir: &Path, app: Option<&str>, what: &str) -> Result<()> {
     const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
     let wt = app.map_or_else(|| locate("wt").is_some(), |a| a == "wt");
     let mut cmd = if wt {
+        // `-d .` with the folder as the working directory: Windows Terminal
+        // reads `;` in its arguments as the start of another command, and a
+        // scanned folder's name could hold one.
         let mut c = Command::new("wt");
-        c.arg("-d").arg(dir);
+        c.args(["-d", "."]);
         c
     } else {
         let mut c = Command::new(app.unwrap_or("cmd.exe"));

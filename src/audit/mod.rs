@@ -220,7 +220,8 @@ pub fn undated(sources: &[Source], cfg: &Config) -> BTreeSet<Pkg> {
     sources
         .iter()
         .flat_map(|s| s.entries.iter())
-        .filter(|e| e.published.is_none() && !ignored(&cfg.audit.ignore, &e.pkg))
+        // Only public packages are looked up: a private one's name never leaves the machine.
+        .filter(|e| e.public && e.published.is_none() && !ignored(&cfg.audit.ignore, &e.pkg))
         .map(|e| e.pkg.clone())
         .collect()
 }

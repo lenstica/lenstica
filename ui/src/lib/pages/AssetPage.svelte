@@ -3,46 +3,32 @@
   // where it comes from and searchable, with each one's details and the
   // findings about it. Looked for afresh each time the page is shown.
   import { untrack } from "svelte";
-  import { Play, RefreshCw, Settings2, Shield, ShieldAlert } from "@lucide/svelte";
+  import { RefreshCw, Shield, ShieldAlert } from "@lucide/svelte";
   import { post, startEngine } from "../api";
-  import {
-    factLabel,
-    kindTitle,
-    permissionAbout,
-    permissionSummary,
-    permissionTitle,
-    sourceIcon,
-    sourceTitle,
-    tagLabel,
-  } from "../assets";
+  import { blindSpots, kindTitle, permissionSummary, permissionTitle, sourceIcon, sourceTitle, tagLabel } from "../assets";
+  import AssetStatus from "../components/AssetStatus.svelte";
+  import BlindSpots from "../components/BlindSpots.svelte";
   import BoxRow from "../components/BoxRow.svelte";
-  import Button from "../components/Button.svelte";
-  import BlindSpots, { type BlindSpot } from "../components/BlindSpots.svelte";
-  import Callout from "../components/Callout.svelte";
   import Card from "../components/Card.svelte";
-  import Disclosure from "../components/Disclosure.svelte";
   import Empty from "../components/Empty.svelte";
   import type { FilterGroup } from "../components/FilterMenu.svelte";
   import IconButton from "../components/IconButton.svelte";
   import LensesMenu from "../components/LensesMenu.svelte";
+  import LensHeader from "../components/LensHeader.svelte";
   import ListDetail from "../components/ListDetail.svelte";
   import ListGroup from "../components/ListGroup.svelte";
-  import ListRow from "../components/ListRow.svelte";
   import Page from "../components/Page.svelte";
   import PageHeader from "../components/PageHeader.svelte";
-  import LensHeader from "../components/LensHeader.svelte";
-  import PathLine from "../components/PathLine.svelte";
-  import SectionHeading from "../components/SectionHeading.svelte";
   import SeverityIcon from "../components/SeverityIcon.svelte";
   import Tag from "../components/Tag.svelte";
-  import { ago, t, tOr } from "../i18n/index.svelte";
   import { discovery, loadAssets } from "../discovery.svelte";
   import { worstSeverity } from "../findings";
+  import { ago, t } from "../i18n/index.svelte";
   import { model, type LensState } from "../model.svelte";
-  import { norm, repos } from "../repos.svelte";
-  import { go, router } from "../router.svelte";
+  import { router } from "../router.svelte";
   import { toast } from "../toasts.svelte";
-  import type { Asset, AssetKind, Permission } from "../types";
+  import type { Asset, AssetKind } from "../types";
+  import AssetDetail from "./AssetDetail.svelte";
 
   let { kind }: { kind: AssetKind } = $props();
 
@@ -55,8 +41,6 @@
     "virtual-machines": ["system", "arch", "type"],
     extensions: ["version", "profile", "publisher"],
   };
-  /** Opening an app in an editor launches it, and an extension's folder says little: those are only shown and, for extensions, opened in a terminal. */
-  const opens = $derived(kind === "identities" || kind === "repositories" || kind === "virtual-machines");
 
   let source = $state<string | null>(null);
   /** Only apps with an elevated permission, or with any. */
@@ -96,6 +80,7 @@
             .includes(q)),
     );
   });
+  // Rust sorts by source, and groups keep that order, so the arrow keys (which follow `shown`) move down the list as drawn.
   const groups = $derived(
     sources.map((s) => ({ source: s, assets: shown.filter((a) => a.source === s) })).filter((g) => g.assets.length),
   );
@@ -138,7 +123,6 @@
   );
   const about = $derived(new Map(all.map((a) => [a.id, model.findingsAbout(kind, a)])));
   const alertsOf = (a: Asset) => (about.get(a.id) ?? []).filter((i) => model.isAlert(i));
-  // Rust sorts by source, and groups keep that order, so the arrow keys (which follow `shown`) move down the list as drawn.
 
   function summary(a: Asset) {
     const keys = SUMMARY[kind];
@@ -161,74 +145,15 @@
   }
 
   // What this look could not include, behind the button beside Check now.
-  const spots = $derived.by(() => {
-    const out: BlindSpot[] = [];
-    const macos = model.state?.platform === "macos";
-    if (found?.blocked.length)
-      out.push({
-        title: t("blindSpots.blocked"),
-        body: t("assets.blocked", { names: found.blocked.join(", ") }),
-        action: { label: t("assets.openFullDiskAccess"), icon: Settings2, onclick: () => post({ type: "openPermissionSettings", key: "fullDiskAccess" }) },
-      });
-    for (const note of found?.notes ?? [])
-      out.push({
-        title: tOr(`blindSpots.notes.${note}`, t("blindSpots.note")),
-        body: tOr(`assets.notes.${note}`, ""),
-        action: macos ? { label: t("assets.openPrivacy"), icon: Settings2, onclick: () => post({ type: "openPermissionSettings", key: "privacy" }) } : undefined,
-      });
-    for (const name of found?.notRunning ?? []) {
-      const startable = found?.startable?.includes(name);
-      const busy = starting.includes(name);
-      out.push({
-        title: t("blindSpots.notRunning", { name }),
-        // With a Start button, the title says it all.
-        body: startable ? undefined : t("assets.notRunning"),
-        action: startable
-          ? { label: t(busy ? "assets.startingEngine" : "assets.startEngine", { name }), icon: Play, busy, onclick: () => start(name) }
-          : undefined,
-      });
-    }
-    if (found?.errors.length) out.push({ title: t("assets.errors", { count: found.errors.length }), lines: found.errors });
-    return out;
-  });
+  const spots = $derived(
+    blindSpots(found, {
+      macos: model.state?.platform === "macos",
+      starting,
+      start,
+      openSettings: (key) => post({ type: "openPermissionSettings", key }),
+    }),
+  );
 </script>
-
-<!-- Running, paused or stopped, as a dot named for screen readers. -->
-{#snippet status(a: Asset)}
-  {#if a.status}
-    {@const name = t(`assets.status.${a.status}`)}
-    <span
-      class="inline-block size-[8px] shrink-0 rounded-full {a.status === 'running'
-        ? 'bg-clear'
-        : a.status === 'paused'
-          ? 'bg-medium'
-          : 'border-[1.5px] border-faint'}"
-      title={name}
-      role="img"
-      aria-label={name}
-    ></span>
-  {/if}
-{/snippet}
-
-<!-- One permission an app holds: what it is, what it allows, who set it, and where to change it. -->
-{#snippet permission(p: Permission)}
-  <div class="flex items-start gap-3 border-b border-line px-4 py-2.5 last:border-0">
-    <span class="pt-0.5 {p.elevated ? 'text-t-high' : 'text-faint'}">
-      {#if p.elevated}<ShieldAlert size={15} aria-hidden="true" />{:else}<Shield size={15} aria-hidden="true" />{/if}
-    </span>
-    <div class="min-w-0 flex-1">
-      <div class="text-base font-medium">
-        {permissionTitle(p)}{#if p.detail}<span class="font-normal text-muted"> · {p.detail}</span>{/if}
-        {#if p.elevated}<span class="sr-only">, {t("assets.tags.elevated")}</span>{/if}
-      </div>
-      <div class="text-xs text-muted">{permissionAbout(p)}</div>
-      {#if p.by === "organization" || p.by === "system"}<div class="mt-0.5 text-xs text-faint">{t(`assets.by.${p.by}`)}</div>{/if}
-    </div>
-    {#if p.settings && model.state?.platform === "macos"}
-      <IconButton icon={Settings2} label={t("assets.changeInSettings")} onclick={() => post({ type: "openPermissionSettings", key: p.key })} />
-    {/if}
-  </div>
-{/snippet}
 
 {#snippet meta()}
   <span class="font-medium">{found ? t("assets.count", { count: all.length }) : t("assets.looking")}</span>
@@ -300,7 +225,7 @@
                 {@const on = current?.id === a.id}
                 <!-- The worst finding about it that needs attention, on the icon's corner. -->
                 {#snippet badge()}<SeverityIcon severity={worstSeverity(alerts)!} size={13} />{/snippet}
-                {#snippet before()}{@render status(a)}{/snippet}
+                {#snippet before()}<AssetStatus status={a.status!} />{/snippet}
                 {#snippet trailing()}
                   <!-- Tags only where the name still fits beside them; the details show them all. -->
                   {#if tags.length}
@@ -338,95 +263,7 @@
           {/each}
         {/snippet}
         {#snippet detail(current)}
-          {@const project = kind === "repositories" && current.path ? repos.projects.find((p) => p.path === norm(current.path!)) : undefined}
-          {@const findings = about.get(current.id) ?? []}
-          {@const alerts = findings.filter((i) => model.isAlert(i))}
-          <SectionHeading level={3} size="xl" title={current.name} />
-
-          {#each current.tags as tag, n (n)}
-            {@const note = tOr(`assets.tagNotes.${tag.key}`, "")}
-            {#if note}
-              <Callout tone={tag.key === "credentialsInFile" || tag.key === "allSites" ? "attention" : "neutral"} class="mt-3">{note}</Callout>
-            {/if}
-          {/each}
-
-          <!-- Where it comes from, its state and its marks are properties like the rest. -->
-          <dl class="m-0 mt-4 grid grid-cols-[max-content_minmax(0,1fr)] items-baseline gap-x-5 gap-y-2 text-sm">
-            <dt class="text-muted">{t("assets.source")}</dt>
-            <dd class="m-0 break-words">{sourceTitle(kind, current.source)}</dd>
-            {#if current.status}
-              <dt class="text-muted">{t("assets.statusLabel")}</dt>
-              <dd class="m-0 flex items-center gap-1.5 self-center">{@render status(current)}{t(`assets.status.${current.status}`)}</dd>
-            {/if}
-            {#each current.facts as f, n (n)}
-              <dt class="text-muted">{factLabel(f)}</dt>
-              <dd class="m-0 break-words">{f.value}</dd>
-            {/each}
-            {#if current.tags.length}
-              <dt class="text-muted">{t("assets.tagsLabel")}</dt>
-              <dd class="m-0 flex flex-wrap gap-1.5">{#each current.tags as tag, n (n)}<Tag>{tagLabel(tag)}</Tag>{/each}</dd>
-            {/if}
-          </dl>
-
-          {#if current.permissions?.length}
-            {@const on = current.permissions.filter((p) => p.allowed)}
-            {@const off = current.permissions.filter((p) => !p.allowed)}
-            <SectionHeading
-              level={4}
-              size="sm"
-              title={t("assets.permissionsTitle", { count: on.length })}
-              note={t("assets.permissionsNote")}
-              class="mb-1 mt-6"
-            />
-            {#if on.length}
-              <Card>{#each on as p (p.key + (p.detail ?? ""))}{@render permission(p)}{/each}</Card>
-            {/if}
-            {#if off.length}
-              <div class="mt-2">
-                <Disclosure summary={t("assets.turnedOff", { count: off.length })}>
-                  <ul class="m-0 mt-1.5 list-none p-0">
-                    {#each off as p (p.key + (p.detail ?? ""))}
-                      <li class="py-0.5">{permissionTitle(p)}{p.detail ? ` · ${p.detail}` : ""}</li>
-                    {/each}
-                  </ul>
-                </Disclosure>
-              </div>
-            {/if}
-          {/if}
-
-          {#if current.path}
-            <PathLine text={current.path} path={current.path} edit={opens} terminal={kind !== "applications"} class="mt-4 border-t border-line pt-3" />
-          {/if}
-
-          {#if project}
-            <div class="mt-4">
-              <Button
-                onclick={() => {
-                  repos.setScope(project.path);
-                  go("overview");
-                }}
-              >
-                {t("assets.showProject")}
-              </Button>
-            </div>
-          {/if}
-
-          {#if findings.length}
-            <SectionHeading
-              level={4}
-              size="sm"
-              title={t("assets.findings", { count: findings.length })}
-              aside={alerts.length ? t("assets.needAttention", { count: alerts.length }) : undefined}
-              note={kind === "repositories" ? null : t("assets.findingsNote")}
-              class="mb-1 mt-6"
-            />
-            <Card>
-              {#each findings.slice(0, 25) as i (i.id)}
-                {#snippet icon()}<SeverityIcon severity={i.severity} />{/snippet}
-                <ListRow title={i.title} subtitle={i.lensTitle} leading={icon} onclick={() => go(i.category, i.id)} />
-              {/each}
-            </Card>
-          {/if}
+          <AssetDetail {kind} asset={current} findings={about.get(current.id) ?? []} />
         {/snippet}
       </ListDetail>
     {/if}

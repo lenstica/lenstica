@@ -15,15 +15,18 @@ import {
   KeyRound,
   MonitorCog,
   Package,
+  Play,
   Puzzle,
+  Settings2,
   ShipWheel,
   ShoppingBag,
   Sparkles,
   Terminal,
 } from "@lucide/svelte";
 import type { LucideIcon } from "@lucide/svelte";
+import type { BlindSpot } from "./components/BlindSpots.svelte";
 import { t, tOr } from "./i18n/index.svelte";
-import type { Asset, AssetKind, Permission } from "./types";
+import type { Asset, AssetKind, Discovery, Permission } from "./types";
 
 export const KINDS: AssetKind[] = ["identities", "repositories", "applications", "containers", "virtual-machines", "extensions"];
 
@@ -105,4 +108,40 @@ export const permissionAbout = (p: Permission) => tOr(`assets.permissions.${p.ke
 export function permissionSummary(list: Permission[]) {
   const names = [...new Set(list.map(permissionTitle))];
   return names.slice(0, 3).join(", ") + (names.length > 3 ? ` +${names.length - 3}` : "");
+}
+
+/** What a look for a kind of asset could not include, and what resolves
+ * each: opening a pane of System Settings, or starting an engine (those in
+ * `starting` are being started). */
+export function blindSpots(
+  found: Discovery | undefined,
+  { macos, starting, start, openSettings }: { macos: boolean; starting: string[]; start: (engine: string) => void; openSettings: (key: string) => void },
+): BlindSpot[] {
+  const out: BlindSpot[] = [];
+  if (found?.blocked.length)
+    out.push({
+      title: t("blindSpots.blocked"),
+      body: t("assets.blocked", { names: found.blocked.join(", ") }),
+      action: { label: t("assets.openFullDiskAccess"), icon: Settings2, onclick: () => openSettings("fullDiskAccess") },
+    });
+  for (const note of found?.notes ?? [])
+    out.push({
+      title: tOr(`blindSpots.notes.${note}`, t("blindSpots.note")),
+      body: tOr(`assets.notes.${note}`, ""),
+      action: macos ? { label: t("assets.openPrivacy"), icon: Settings2, onclick: () => openSettings("privacy") } : undefined,
+    });
+  for (const name of found?.notRunning ?? []) {
+    const startable = found?.startable?.includes(name);
+    const busy = starting.includes(name);
+    out.push({
+      title: t("blindSpots.notRunning", { name }),
+      // With a Start button, the title says it all.
+      body: startable ? undefined : t("assets.notRunning"),
+      action: startable
+        ? { label: t(busy ? "assets.startingEngine" : "assets.startEngine", { name }), icon: Play, busy, onclick: () => start(name) }
+        : undefined,
+    });
+  }
+  if (found?.errors.length) out.push({ title: t("assets.errors", { count: found.errors.length }), lines: found.errors });
+  return out;
 }

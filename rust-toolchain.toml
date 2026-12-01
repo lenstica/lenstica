@@ -1,6 +1,6 @@
 # The Rust every build and check uses, here and in CI, so a new release can't change the results
 # overnight. Dependabot proposes the next one once it is 7 days old.
 [toolchain]
-channel = "1.100.0"
+channel = "1.100.1"
 components = ["clippy", "rustfmt"]
 profile = "minimal"

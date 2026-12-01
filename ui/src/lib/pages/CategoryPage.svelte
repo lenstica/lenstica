@@ -4,20 +4,20 @@
   // severity and text. Like an asset page, it fits the window: the lenses are
   // a line of names, each opening its card, and only the list scrolls.
   import { tick, untrack } from "svelte";
-  import { RefreshCw, Search } from "@lucide/svelte";
+  import { RefreshCw } from "@lucide/svelte";
   import { post } from "../api";
   import Card from "../components/Card.svelte";
   import Empty from "../components/Empty.svelte";
-  import FilterMenu, { type FilterGroup } from "../components/FilterMenu.svelte";
+  import type { FilterGroup } from "../components/FilterMenu.svelte";
   import IconButton from "../components/IconButton.svelte";
   import LensesMenu from "../components/LensesMenu.svelte";
+  import ListDetail from "../components/ListDetail.svelte";
   import ListGroup from "../components/ListGroup.svelte";
   import Page from "../components/Page.svelte";
   import PageHeader from "../components/PageHeader.svelte";
   import SeverityCounts from "../components/SeverityCounts.svelte";
   import SeverityIcon from "../components/SeverityIcon.svelte";
   import StateDot from "../components/StateDot.svelte";
-  import TextField from "../components/TextField.svelte";
   import { t } from "../i18n/index.svelte";
   import { severityIcon, severityTint } from "../icons";
   import { categoryTitle, topicTitle } from "../categories";
@@ -36,7 +36,7 @@
   let query = $state("");
   let minimum = $state<Severity>("low");
   let selected = $state<string | null>(null);
-  let list: HTMLDivElement | undefined = $state();
+  let listDetail: ListDetail<Item> | undefined = $state();
 
   const title = $derived(categoryTitle(category));
   const lenses = $derived(model.lensesIn(category.id));
@@ -71,7 +71,6 @@
       .sort((a, b) => rank(b.items[0].severity) - rank(a.items[0].severity) || at(a.topic) - at(b.topic));
   });
   const ordered = $derived(groups.flatMap((g) => g.items));
-  const current = $derived(shown.find((i) => i.id === selected) ?? ordered[0] ?? null);
   const filters = $derived.by(() => {
     const out: FilterGroup[] = [];
     if (topics.length)
@@ -123,23 +122,9 @@
   // new. Once it has stayed open a moment: arrowing past a row isn't reading
   // it, and each opening rewrites what was seen and rebuilds the menu.
   let opening: ReturnType<typeof setTimeout> | undefined;
-  function show(id: string) {
-    selected = id;
-    const item = items.find((i) => i.id === id);
+  function opened(item: Item) {
     clearTimeout(opening);
-    if (item) opening = setTimeout(() => post({ type: "openedFinding", lens: item.lens, key: item.key }), 400);
-    tick().then(() => list?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" }));
-  }
-
-  // The list moves with the arrow keys, Home and End; only the selected row is in the Tab order.
-  function keys(e: KeyboardEvent) {
-    const at = ordered.findIndex((i) => i.id === current?.id);
-    const to =
-      e.key === "ArrowDown" ? at + 1 : e.key === "ArrowUp" ? at - 1 : e.key === "Home" ? 0 : e.key === "End" ? ordered.length - 1 : null;
-    if (to === null || !ordered.length) return;
-    e.preventDefault();
-    show(ordered[Math.max(0, Math.min(ordered.length - 1, to))].id);
-    tick().then(() => list?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus());
+    opening = setTimeout(() => post({ type: "openedFinding", lens: item.lens, key: item.key }), 400);
   }
 
   // Opened on one finding (from the menu bar): show it whatever the filters and
@@ -156,10 +141,7 @@
       query = "";
       minimum = "info";
       if (!model.scoped.some((i) => i.id === id)) repos.setScope(ALL);
-      tick().then(() => {
-        show(id);
-        list?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: "center" });
-      });
+      tick().then(() => listDetail?.show(id, "center"));
     });
   });
 
@@ -210,51 +192,49 @@
         {/if}
       </Card>
     {:else}
-      <!-- The search and filters head the list; the details beside it are only as tall as they need. -->
-      <div class="grid min-h-[240px] flex-1 grid-cols-[minmax(320px,42%)_1fr] gap-3">
-        <div class="flex min-h-0 flex-col">
-          <div class="mb-3 flex gap-2">
-            <TextField icon={Search} bind:value={query} type="search" aria-label={t("category.searchLabel")} placeholder={t("category.search")} class="min-w-0 flex-1" />
-            <FilterMenu groups={filters} {active} onclear={() => ((topic = null), (minimum = "low"))} />
-          </div>
-          {#if !shown.length}
-            <Card><Empty title={t("category.noMatchTitle")}>{t("category.noMatchBody")}</Empty></Card>
-          {:else}
-            <div class="min-h-0 flex-1 overflow-auto pr-1.5">
-              <div bind:this={list} role="listbox" aria-label={t("category.listLabel")} tabindex="-1" onkeydown={keys} class="pb-1">
-                {#each groups as g (g.topic)}
-                  <ListGroup heading={g.topic ? topicTitle(category, g.topic) : groups.length > 1 ? t("category.otherTopic") : undefined} count={g.items.length}>
-                    {#each g.items as i (i.id)}
-                      {@const on = current?.id === i.id}
-                      <!-- One line: its severity as a dot, its short name, and a few words beside it. -->
-                      <button
-                        type="button"
-                        role="option"
-                        aria-selected={on}
-                        tabindex={on ? 0 : -1}
-                        class="flex h-[38px] w-full items-center gap-2.5 border-b border-line px-3 text-left transition-colors last:border-0 focus-visible:outline-offset-[-2px] {on
-                          ? 'bg-selected'
-                          : 'hover:bg-hover'}"
-                        title={i.title}
-                        onclick={() => show(i.id)}
-                      >
-                        <SeverityIcon severity={i.severity} size={14} />
-                        <span class="min-w-0 flex-1 truncate text-base">{i.name || i.title}</span>
-                        {#if i.aside}<span class="shrink-0 text-xs tabular text-faint">{i.aside}</span>{/if}
-                      </button>
-                    {/each}
-                  </ListGroup>
-                {/each}
-              </div>
-            </div>
-          {/if}
-        </div>
-        {#if current}
-          <Card class="max-h-full self-start overflow-y-auto overflow-x-hidden p-5" aria-live="polite">
-            <FindingDetail item={current} {category} />
-          </Card>
-        {/if}
-      </div>
+      <ListDetail
+        bind:this={listDetail}
+        bind:selected
+        bind:query
+        items={ordered}
+        search={{ label: t("category.searchLabel"), placeholder: t("category.search") }}
+        {filters}
+        {active}
+        onclear={() => ((topic = null), (minimum = "low"))}
+        listLabel={t("category.listLabel")}
+        noMatch={{ title: t("category.noMatchTitle"), body: t("category.noMatchBody") }}
+        columns="grid-cols-[minmax(320px,42%)_1fr]"
+        onselect={opened}
+      >
+        {#snippet rows(current, show)}
+          {#each groups as g (g.topic)}
+            <ListGroup heading={g.topic ? topicTitle(category, g.topic) : groups.length > 1 ? t("category.otherTopic") : undefined} count={g.items.length}>
+              {#each g.items as i (i.id)}
+                {@const on = current?.id === i.id}
+                <!-- One line: its severity as a dot, its short name, and a few words beside it. -->
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={on}
+                  tabindex={on ? 0 : -1}
+                  class="flex h-[38px] w-full items-center gap-2.5 border-b border-line px-3 text-left transition-colors last:border-0 focus-visible:outline-offset-[-2px] {on
+                    ? 'bg-selected'
+                    : 'hover:bg-hover'}"
+                  title={i.title}
+                  onclick={() => show(i.id)}
+                >
+                  <SeverityIcon severity={i.severity} size={14} />
+                  <span class="min-w-0 flex-1 truncate text-base">{i.name || i.title}</span>
+                  {#if i.aside}<span class="shrink-0 text-xs tabular text-faint">{i.aside}</span>{/if}
+                </button>
+              {/each}
+            </ListGroup>
+          {/each}
+        {/snippet}
+        {#snippet detail(current)}
+          <FindingDetail item={current} {category} />
+        {/snippet}
+      </ListDetail>
     {/if}
   </section>
 </Page>

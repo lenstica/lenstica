@@ -9,41 +9,19 @@
   import SeverityIcon from "../components/SeverityIcon.svelte";
   import { t } from "../i18n/index.svelte";
   import { topicTitle } from "../categories";
+  import { advisoriesIn, advisoriesOf, advisoryUrl, listenerOf, packageOf } from "../findings";
   import { model } from "../model.svelte";
   import { shortPath } from "../paths";
   import { option, popover, popoverOffset } from "../styles";
-  import type { Category, Item, Severity } from "../types";
+  import type { Category, Item } from "../types";
 
   let { item, category }: { item: Item; category: Category } = $props();
 
-  // Dependency findings' keys are `<kind>|<ecosystem>|<name>|<version>[|<advisories>]`.
-  const DEP_KINDS = ["vuln", "malware", "telemetry", "too-new", "locked-young", "deprecated", "yanked"];
-  const parts = $derived(item.key.split("|"));
-  const pkg = $derived(DEP_KINDS.includes(parts[0]) && parts.length >= 4 ? { name: parts[2], version: parts[3] } : null);
-  const advisories = $derived(parts[0] === "vuln" && parts[4] ? parts[4].split(",").slice(0, 3) : []);
-  // Listening-ports keys: `listen|<program>` or `listen|<program>|<port>`.
-  const listener = $derived(item.lens === "listening-ports" && parts[0] === "listen" ? { program: parts[1], port: parts[2] } : null);
+  const pkg = $derived(packageOf(item.key));
+  const advisories = $derived(advisoriesOf(item.key));
+  const listener = $derived(listenerOf(item.lens, item.key));
   const labels = $derived(item.locations.map((l) => l.label));
-  // A vulnerability's advisories, one per line of its detail:
-  // "GHSA-… (critical, CVE-…): summary", most severe first.
-  const ADVISORY = /^(\S+) \((critical|high|medium|low|info)(?:, ([^)]*))?\): (.*)$/;
-  const found = $derived.by(() => {
-    const lines = item.detail.split("\n").map((l) => ADVISORY.exec(l));
-    if (!lines.length || lines.some((m) => !m)) return [];
-    return lines.map((m) => ({
-      id: m![1],
-      severity: m![2] as Severity,
-      ids: [...new Set([m![1], ...(m![3] ? m![3].split(", ") : [])])],
-      summary: m![4],
-    }));
-  });
-  /** An advisory id's own page: GitHub's for GHSA, NVD's for a CVE, else OSV's. */
-  const advisoryUrl = (id: string) =>
-    id.startsWith("GHSA-")
-      ? `https://github.com/advisories/${id}`
-      : id.startsWith("CVE-")
-        ? `https://nvd.nist.gov/vuln/detail/${id}`
-        : `https://osv.dev/vulnerability/${id}`;
+  const found = $derived(advisoriesIn(item.detail));
   // References not already one of the advisories' pages.
   const references = $derived([...new Set(item.links)].filter((url) => !found.some((a) => a.ids.some((id) => url.includes(id)))));
   /** The ways to ignore it: this version or the whole package, an advisory, a listening program or one of its ports. */

@@ -13,11 +13,10 @@
   import ListGroup from "../components/ListGroup.svelte";
   import { t } from "../i18n/index.svelte";
   import { severityIcon, severityTint } from "../icons";
-  import { model, rank } from "../model.svelte";
+  import { findingId, LISTENING_LENS, NETWORK_CATEGORY, rank } from "../findings";
+  import { model } from "../model.svelte";
   import { go } from "../router.svelte";
   import type { Listening } from "../types";
-
-  const LENS = "listening-ports";
 
   let list = $state<Listening[] | null>(null);
   let error = $state<string | null>(null);
@@ -47,7 +46,7 @@
   const timer = setInterval(() => document.hidden || loading || load(), 10_000);
   onDestroy(() => clearInterval(timer));
 
-  const lens = $derived(model.state?.lenses.find((l) => l.id === LENS));
+  const lens = $derived(model.state?.lenses.find((l) => l.id === LISTENING_LENS));
   const findings = $derived(new Map((lens?.enabled ? (lens.result?.findings ?? []) : []).map((f) => [f.key, f])));
   const findingOf = (l: Listening) => (l.findingKey ? findings.get(l.findingKey) : undefined);
   const severityOf = (l: Listening) => {
@@ -64,7 +63,7 @@
 
   function refresh() {
     load();
-    if (lens?.enabled) post({ type: "run", lenses: [LENS] });
+    if (lens?.enabled) post({ type: "run", lenses: [LISTENING_LENS] });
   }
 </script>
 
@@ -79,7 +78,7 @@
     tint={f ? severityTint(f.severity) : null}
     iconLabel={f ? t(`severity.${f.severity}`) : undefined}
     hint={f ? t("network.showFinding") : l.path}
-    onclick={f ? () => go("network", `${f.lens}|${f.key}`) : undefined}
+    onclick={f ? () => go(NETWORK_CATEGORY, findingId(f.lens, f.key)) : undefined}
   />
 {/snippet}
 

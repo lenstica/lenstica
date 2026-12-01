@@ -21,7 +21,8 @@
   import { t } from "../i18n/index.svelte";
   import { severityIcon, severityTint } from "../icons";
   import { categoryTitle, topicTitle } from "../categories";
-  import { model, rank, SEVERITIES } from "../model.svelte";
+  import { NETWORK_CATEGORY, rank, SEVERITIES } from "../findings";
+  import { model } from "../model.svelte";
   import { ALL, repos } from "../repos.svelte";
   import { router } from "../router.svelte";
   import type { Category, Item, Lens, Severity } from "../types";
@@ -193,7 +194,7 @@
 <Page fill>
   <PageHeader {title} meta={clean ? undefined : meta} {actions} />
 
-  {#if category.id === "network"}<ListeningPanel />{/if}
+  {#if category.id === NETWORK_CATEGORY}<ListeningPanel />{/if}
 
   <section class="mt-4 flex min-h-0 flex-1 flex-col" aria-label={t("category.findings")}>
     {#if clean}

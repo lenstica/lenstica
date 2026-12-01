@@ -2,14 +2,12 @@
 // selected project, by category, and how each lens and category is doing.
 import { getState, listen, reportErrorsTo } from "./api";
 import { loadAssets } from "./discovery.svelte";
+import { findingId, rank, worstSeverity } from "./findings";
 import { i18n } from "./i18n/index.svelte";
 import { ALL, MAC, norm, repos } from "./repos.svelte";
 import { go, parseRoute, rendered } from "./router.svelte";
 import { toast } from "./toasts.svelte";
 import type { Asset, AssetKind, Category, Item, Lens, Severity, State, UpdateStatus } from "./types";
-
-export const SEVERITIES: Severity[] = ["info", "low", "medium", "high", "critical"];
-export const rank = (s: Severity) => SEVERITIES.indexOf(s);
 
 /** How a lens is doing, as one word the UI styles. */
 export type LensState = "off" | "running" | "failed" | "never" | "clear" | Severity;
@@ -37,7 +35,7 @@ class Model {
     for (const lens of this.state?.lenses ?? []) {
       if (!lens.enabled || !lens.result) continue;
       for (const f of lens.result.findings) {
-        const id = `${f.lens}|${f.key}`;
+        const id = findingId(f.lens, f.key);
         if (ids.has(id)) continue;
         ids.add(id);
         const scopes = new Set(f.locations.length ? f.locations.map((l) => repos.scopeOf(l)) : [MAC]);
@@ -98,16 +96,15 @@ class Model {
     if (lens.running) return "running";
     if (!lens.result) return "never";
     if (lens.result.error) return "failed";
-    const worst = this.alerts.filter((i) => i.lens === lens.id).reduce((m, i) => Math.max(m, rank(i.severity)), -1);
-    return worst < 0 ? "clear" : SEVERITIES[worst];
+    return worstSeverity(this.alerts.filter((i) => i.lens === lens.id)) ?? "clear";
   }
 
   categoryState(category: string): LensState {
     const on = this.lensesIn(category).filter((l) => l.enabled);
     if (!on.length) return "off";
     if (on.some((l) => l.running)) return "running";
-    const worst = this.alertsIn(category).reduce((m, i) => Math.max(m, rank(i.severity)), -1);
-    if (worst >= 0) return SEVERITIES[worst];
+    const worst = worstSeverity(this.alertsIn(category));
+    if (worst) return worst;
     if (on.some((l) => l.result?.error)) return "failed";
     if (on.some((l) => !l.result)) return "never";
     return "clear";

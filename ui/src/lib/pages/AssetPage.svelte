@@ -37,12 +37,13 @@
   import TextField from "../components/TextField.svelte";
   import { ago, t, tOr } from "../i18n/index.svelte";
   import { discovery, loadAssets } from "../discovery.svelte";
-  import { model, rank, SEVERITIES, type LensState } from "../model.svelte";
+  import { worstSeverity } from "../findings";
+  import { model, type LensState } from "../model.svelte";
   import { norm, repos } from "../repos.svelte";
   import { go, router } from "../router.svelte";
   import { toast } from "../toasts.svelte";
   import { shortPath } from "../paths";
-  import type { Asset, AssetKind, Item, Permission } from "../types";
+  import type { Asset, AssetKind, Permission } from "../types";
 
   let { kind }: { kind: AssetKind } = $props();
 
@@ -142,7 +143,6 @@
   const about = $derived(new Map(all.map((a) => [a.id, model.findingsAbout(kind, a)])));
   const alertsOf = (a: Asset) => (about.get(a.id) ?? []).filter((i) => model.isAlert(i));
   // Rust sorts by source, and groups keep that order, so the arrow keys (which follow `shown`) move down the list as drawn.
-  const worst = (items: Item[]) => SEVERITIES[items.reduce((m, i) => Math.max(m, rank(i.severity)), 0)];
 
   function summary(a: Asset) {
     const keys = SUMMARY[kind];
@@ -334,7 +334,7 @@
                       {@const tags = a.tags.filter((tag) => tag.key !== "elevated")}
                       {@const on = current?.id === a.id}
                       <!-- The worst finding about it that needs attention, on the icon's corner. -->
-                      {#snippet badge()}<SeverityIcon severity={worst(alerts)} size={13} />{/snippet}
+                      {#snippet badge()}<SeverityIcon severity={worstSeverity(alerts)!} size={13} />{/snippet}
                       {#snippet before()}{@render status(a)}{/snippet}
                       {#snippet trailing()}
                         <!-- Tags only where the name still fits beside them; the details show them all. -->

@@ -1,13 +1,14 @@
-//! Running a command: the dispatcher, the menu bar app and window launchers, and `watch`.
+//! Running a command: the dispatcher and one function per command.
 
 use std::collections::BTreeMap;
 use std::io::IsTerminal;
+use std::path::PathBuf;
 use std::process::ExitCode;
 use std::thread;
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
-use lenstica_lens::{Finding, Severity};
+use lenstica_lens::{Category, Finding, Severity};
 
 use super::args::{Command, ConfigAction};
 use super::commands::{assets_cmd, autostart_cmd, edit, network_cmd};
@@ -18,7 +19,7 @@ use crate::config::Config;
 use crate::lenses::store::RunResult;
 use crate::managers::{Action, Ctx, Mode};
 use crate::paths::tilde;
-use crate::{agent, config, exit, i18n, lenses, managers, mcp, notify, prompt, system};
+use crate::{agent, config, i18n, lenses, managers, mcp, notify, prompt, system};
 
 pub(crate) fn run_lenses(
     cfg: &Config,
@@ -47,221 +48,258 @@ pub(crate) fn enabled_lens(cfg: &Config, id: &str) -> Result<lenses::Registered>
 
 pub(crate) fn run(command: Command) -> Result<ExitCode> {
     match command {
-        Command::Status { json, no_run } => {
-            let cfg = Config::load()?;
-            if !no_run {
-                run_lenses(&cfg, false, &[], false);
-            }
-            lenses::store::prune(&cfg)?;
-            let results = lenses::store::load();
-            if json {
-                print_json(&results)?;
-            } else {
-                print_overview(&cfg, &results);
-            }
-            Ok(ExitCode::SUCCESS)
-        }
+        Command::Status { json, no_run } => status(json, no_run),
         Command::Check {
-            lenses: ids,
+            lenses,
             json,
             quiet,
             offline,
             notify,
-        } => {
-            let cfg = Config::load()?;
-            for id in &ids {
-                enabled_lens(&cfg, id)?;
-            }
-            let ran = run_lenses(&cfg, true, &ids, offline);
-            if notify {
-                for r in &ran {
-                    lenses::store::notify_new(&cfg, r);
-                }
-            }
-            let results = lenses::store::load();
-            let shown: BTreeMap<String, RunResult> = results
-                .into_iter()
-                .filter(|(id, _)| ids.is_empty() || ids.contains(id))
-                .collect();
-            if json {
-                print_json(&shown)?;
-            } else if !quiet {
-                print_overview(&cfg, &shown);
-            }
-            let problems = shown
-                .values()
-                .flat_map(|r| &r.findings)
-                .any(|f| lenses::is_alert(&cfg, f));
-            Ok(exit(problems))
-        }
+        } => check(&lenses, json, quiet, offline, notify),
         Command::Findings {
             lens,
             category,
             severity,
             json,
-        } => {
-            let cfg = Config::load()?;
-            let min = match &severity {
-                Some(s) => {
-                    lenses::parse_severity(s).with_context(|| format!("unknown severity `{s}`"))?
-                }
-                None => Severity::Low,
-            };
-            if let Some(id) = &lens {
-                lenses::find(&cfg, id)?;
-            }
-            let results = lenses::store::load();
-            let mut list: Vec<&Finding> = lenses::live_results(&cfg, &results)
-                .filter(|r| lens.as_ref().is_none_or(|c| &r.id == c))
-                .flat_map(|r| &r.findings)
-                .filter(|f| category.is_none_or(|c| f.category == c))
-                .filter(|f| f.severity >= min)
-                .collect();
-            list.sort_by(|a, b| lenses::by_severity(a, b));
-            if json {
-                print_json(&list)?;
-            } else if list.is_empty() {
-                println!(
-                    "No findings at {} or above. `lenstica status` runs any lens that is due.",
-                    min.label()
-                );
-            } else {
-                print_findings_detail(&list);
-            }
-            Ok(exit(list.iter().any(|f| lenses::is_alert(&cfg, f))))
-        }
-        Command::Lenses => {
-            let cfg = Config::load()?;
-            print_lenses(&cfg);
-            Ok(ExitCode::SUCCESS)
-        }
-        Command::Fix { lens, key } => {
-            let cfg = Config::load()?;
-            println!("{}", lenses::fix(&cfg, &lens, &key)?.0);
-            Ok(ExitCode::SUCCESS)
-        }
+        } => findings(lens, category, severity, json),
+        Command::Lenses => lenses_cmd(),
+        Command::Fix { lens, key } => fix(&lens, &key),
         Command::Apply {
             managers,
             dry_run,
             json,
-        } => {
-            let cfg = Config::load()?;
-            for id in &managers {
-                if managers::by_id(id).is_none() {
-                    bail!(
-                        "unknown package manager `{id}` (known: {})",
-                        managers::ids().join(", ")
-                    );
-                }
-            }
-            let ctx = Ctx::new(&cfg);
-            let outcomes = managers::apply_all(&cfg, &ctx, &managers, Mode::Exact, dry_run);
-            if json {
-                print_json(&outcomes)?;
-            } else {
-                print_outcomes(&outcomes, cfg.min_days, dry_run);
-            }
-            Ok(exit(
-                outcomes
-                    .iter()
-                    .any(|o| matches!(o.action, Action::Failed { .. })),
-            ))
-        }
-        Command::Set { days, no_apply } => {
-            config::set_min_days(days)?;
-            println!("min_days = {days} in {}", tilde(&config::path()));
-            if no_apply {
-                return Ok(ExitCode::SUCCESS);
-            }
-            run(Command::Apply {
-                managers: Vec::new(),
-                dry_run: false,
-                json: false,
-            })
-        }
-        Command::Audit { json, offline } => {
-            let cfg = Config::load()?;
-            let ids: Vec<String> = lenses::registry(&cfg)
-                .iter()
-                .filter(|r| r.group == lenses::Group::Dependencies && lenses::enabled(&cfg, r))
-                .map(|r| r.id().to_string())
-                .collect();
-            run_and_show(&cfg, &ids, json, offline)
-        }
-        Command::Scan { json } => {
-            let cfg = Config::load()?;
-            let id = enabled_lens(&cfg, "project-settings")?.id().to_string();
-            run_and_show(&cfg, &[id], json, false)
-        }
-        Command::Config { action } => {
-            // Not loaded: a file with an invalid value must still open for repair.
-            let path = config::ensure_exists()?;
-            match action.unwrap_or(ConfigAction::Path) {
-                ConfigAction::Path => println!("{}", path.display()),
-                ConfigAction::Show => print!("{}", std::fs::read_to_string(&path)?),
-                ConfigAction::Edit => edit(&path)?,
-            }
-            Ok(ExitCode::SUCCESS)
-        }
-        Command::Managers => {
-            print_managers();
-            Ok(ExitCode::SUCCESS)
-        }
+        } => apply(&managers, dry_run, json),
+        Command::Set { days, no_apply } => set(days, no_apply),
+        Command::Audit { json, offline } => audit(json, offline),
+        Command::Scan { json } => scan(json),
+        Command::Config { action } => config_cmd(action),
+        Command::Managers => managers_cmd(),
         Command::Network { json } => network_cmd(json),
         Command::Assets { kind, json } => assets_cmd(kind, json),
         Command::Watch { once } => watch(once),
         Command::Tray => tray(),
         Command::Window { page } => window(page),
         Command::Autostart { action } => autostart_cmd(action),
-        Command::Prompt { lens, key } => {
-            let cfg = Config::load()?;
-            let results = lenses::store::load();
-            if let Some(id) = &lens {
-                lenses::find(&cfg, id)?;
-            }
-            let list = prompt::collect(&cfg, &results, &[(lens.as_deref(), key.as_deref())]);
-            if key.is_some() && list.is_empty() {
-                bail!("no current finding with that key; `lenstica findings --json` lists them");
-            }
-            print!("{}", prompt::for_findings(&cfg, &list));
-            Ok(ExitCode::SUCCESS)
-        }
-        Command::Mcp { setup: true } => {
-            println!("Claude Code:\n  {}\n", agent::mcp_command());
-            println!(
-                "Other MCP clients (Claude Desktop, Cursor, ...), in their mcpServers settings:\n{}",
-                agent::mcp_json()
-            );
-            Ok(ExitCode::SUCCESS)
-        }
-        Command::Mcp { setup: false } => {
-            mcp::serve()?;
-            Ok(ExitCode::SUCCESS)
-        }
-        Command::TestNotification => {
-            notify::send(&i18n::t!("notify.title"), &i18n::t!("notify.test"))?;
-            // The framework delivers asynchronously; give it a moment before exiting.
-            std::thread::sleep(std::time::Duration::from_secs(2));
-            let settings = if cfg!(target_os = "macos") {
-                "System Settings → Notifications"
-            } else if cfg!(windows) {
-                "Settings → System → Notifications"
-            } else {
-                "your desktop's notification settings"
-            };
-            println!("Sent {}. Not seeing it? Check {settings}.", notify::route());
-            Ok(ExitCode::SUCCESS)
-        }
-        Command::Skill { install: false, .. } => {
-            print!("{}", agent::SKILL);
-            Ok(ExitCode::SUCCESS)
-        }
-        Command::Skill { install: true, dir } => {
-            let path = agent::install_skill(dir)?;
-            println!("Installed the Lenstica skill at {}", tilde(&path));
-            Ok(ExitCode::SUCCESS)
+        Command::Prompt { lens, key } => prompt_cmd(lens, key),
+        Command::Mcp { setup } => mcp_cmd(setup),
+        Command::TestNotification => test_notification(),
+        Command::Skill { install, dir } => skill(install, dir),
+    }
+}
+
+/// The exit code for a command that found something (1) or nothing (0).
+fn exit(problems: bool) -> ExitCode {
+    if problems {
+        ExitCode::from(1)
+    } else {
+        ExitCode::SUCCESS
+    }
+}
+
+fn status(json: bool, no_run: bool) -> Result<ExitCode> {
+    let cfg = Config::load()?;
+    if !no_run {
+        run_lenses(&cfg, false, &[], false);
+    }
+    lenses::store::prune(&cfg)?;
+    let results = lenses::store::load();
+    if json {
+        print_json(&results)?;
+    } else {
+        print_overview(&cfg, &results);
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn check(ids: &[String], json: bool, quiet: bool, offline: bool, notify: bool) -> Result<ExitCode> {
+    let cfg = Config::load()?;
+    for id in ids {
+        enabled_lens(&cfg, id)?;
+    }
+    let ran = run_lenses(&cfg, true, ids, offline);
+    if notify {
+        for r in &ran {
+            lenses::store::notify_new(&cfg, r);
         }
     }
+    let results = lenses::store::load();
+    let shown: BTreeMap<String, RunResult> = results
+        .into_iter()
+        .filter(|(id, _)| ids.is_empty() || ids.contains(id))
+        .collect();
+    if json {
+        print_json(&shown)?;
+    } else if !quiet {
+        print_overview(&cfg, &shown);
+    }
+    let problems = shown
+        .values()
+        .flat_map(|r| &r.findings)
+        .any(|f| lenses::is_alert(&cfg, f));
+    Ok(exit(problems))
+}
+
+fn findings(
+    lens: Option<String>,
+    category: Option<Category>,
+    severity: Option<String>,
+    json: bool,
+) -> Result<ExitCode> {
+    let cfg = Config::load()?;
+    let min = match &severity {
+        Some(s) => lenses::parse_severity(s).with_context(|| format!("unknown severity `{s}`"))?,
+        None => Severity::Low,
+    };
+    if let Some(id) = &lens {
+        lenses::find(&cfg, id)?;
+    }
+    let results = lenses::store::load();
+    let mut list: Vec<&Finding> = lenses::live_results(&cfg, &results)
+        .filter(|r| lens.as_ref().is_none_or(|c| &r.id == c))
+        .flat_map(|r| &r.findings)
+        .filter(|f| category.is_none_or(|c| f.category == c))
+        .filter(|f| f.severity >= min)
+        .collect();
+    list.sort_by(|a, b| lenses::by_severity(a, b));
+    if json {
+        print_json(&list)?;
+    } else if list.is_empty() {
+        println!(
+            "No findings at {} or above. `lenstica status` runs any lens that is due.",
+            min.label()
+        );
+    } else {
+        print_findings_detail(&list);
+    }
+    Ok(exit(list.iter().any(|f| lenses::is_alert(&cfg, f))))
+}
+
+fn lenses_cmd() -> Result<ExitCode> {
+    print_lenses(&Config::load()?);
+    Ok(ExitCode::SUCCESS)
+}
+
+fn fix(lens: &str, key: &str) -> Result<ExitCode> {
+    let cfg = Config::load()?;
+    println!("{}", lenses::fix(&cfg, lens, key)?.0);
+    Ok(ExitCode::SUCCESS)
+}
+
+fn apply(only: &[String], dry_run: bool, json: bool) -> Result<ExitCode> {
+    let cfg = Config::load()?;
+    for id in only {
+        if managers::by_id(id).is_none() {
+            bail!(
+                "unknown package manager `{id}` (known: {})",
+                managers::ids().join(", ")
+            );
+        }
+    }
+    let ctx = Ctx::new(&cfg);
+    let outcomes = managers::apply_all(&cfg, &ctx, only, Mode::Exact, dry_run);
+    if json {
+        print_json(&outcomes)?;
+    } else {
+        print_outcomes(&outcomes, cfg.min_days, dry_run);
+    }
+    Ok(exit(
+        outcomes
+            .iter()
+            .any(|o| matches!(o.action, Action::Failed { .. })),
+    ))
+}
+
+fn set(days: u32, no_apply: bool) -> Result<ExitCode> {
+    config::set_min_days(days)?;
+    println!("min_days = {days} in {}", tilde(&config::path()));
+    if no_apply {
+        return Ok(ExitCode::SUCCESS);
+    }
+    apply(&[], false, false)
+}
+
+fn audit(json: bool, offline: bool) -> Result<ExitCode> {
+    let cfg = Config::load()?;
+    let ids: Vec<String> = lenses::registry(&cfg)
+        .iter()
+        .filter(|r| r.group == lenses::Group::Dependencies && lenses::enabled(&cfg, r))
+        .map(|r| r.id().to_string())
+        .collect();
+    run_and_show(&cfg, &ids, json, offline)
+}
+
+fn scan(json: bool) -> Result<ExitCode> {
+    let cfg = Config::load()?;
+    let id = enabled_lens(&cfg, "project-settings")?.id().to_string();
+    run_and_show(&cfg, &[id], json, false)
+}
+
+fn config_cmd(action: Option<ConfigAction>) -> Result<ExitCode> {
+    // Not loaded: a file with an invalid value must still open for repair.
+    let path = config::ensure_exists()?;
+    match action.unwrap_or(ConfigAction::Path) {
+        ConfigAction::Path => println!("{}", path.display()),
+        ConfigAction::Show => print!("{}", std::fs::read_to_string(&path)?),
+        ConfigAction::Edit => edit(&path)?,
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn managers_cmd() -> Result<ExitCode> {
+    print_managers();
+    Ok(ExitCode::SUCCESS)
+}
+
+fn prompt_cmd(lens: Option<String>, key: Option<String>) -> Result<ExitCode> {
+    let cfg = Config::load()?;
+    let results = lenses::store::load();
+    if let Some(id) = &lens {
+        lenses::find(&cfg, id)?;
+    }
+    let list = prompt::collect(&cfg, &results, &[(lens.as_deref(), key.as_deref())]);
+    if key.is_some() && list.is_empty() {
+        bail!("no current finding with that key; `lenstica findings --json` lists them");
+    }
+    print!("{}", prompt::for_findings(&cfg, &list));
+    Ok(ExitCode::SUCCESS)
+}
+
+fn mcp_cmd(setup: bool) -> Result<ExitCode> {
+    if !setup {
+        mcp::serve()?;
+        return Ok(ExitCode::SUCCESS);
+    }
+    println!("Claude Code:\n  {}\n", agent::mcp_command());
+    println!(
+        "Other MCP clients (Claude Desktop, Cursor, ...), in their mcpServers settings:\n{}",
+        agent::mcp_json()
+    );
+    Ok(ExitCode::SUCCESS)
+}
+
+fn test_notification() -> Result<ExitCode> {
+    notify::send(&i18n::t!("notify.title"), &i18n::t!("notify.test"))?;
+    // The framework delivers asynchronously; give it a moment before exiting.
+    thread::sleep(Duration::from_secs(2));
+    let settings = if cfg!(target_os = "macos") {
+        "System Settings → Notifications"
+    } else if cfg!(windows) {
+        "Settings → System → Notifications"
+    } else {
+        "your desktop's notification settings"
+    };
+    println!("Sent {}. Not seeing it? Check {settings}.", notify::route());
+    Ok(ExitCode::SUCCESS)
+}
+
+fn skill(install: bool, dir: Option<PathBuf>) -> Result<ExitCode> {
+    if !install {
+        print!("{}", agent::SKILL);
+        return Ok(ExitCode::SUCCESS);
+    }
+    let path = agent::install_skill(dir)?;
+    println!("Installed the Lenstica skill at {}", tilde(&path));
+    Ok(ExitCode::SUCCESS)
 }
 
 /// Run some lenses now and print their findings in full.
@@ -406,5 +444,3 @@ pub(crate) fn watch(once: bool) -> Result<ExitCode> {
         thread::sleep(Duration::from_secs(30));
     }
 }
-
-// ---- lens output -------------------------------------------------------------

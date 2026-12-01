@@ -172,6 +172,12 @@ impl Default for Templates<'static> {
 
 impl<'a> Templates<'a> {
     pub fn from_config(cfg: &'a Config) -> Self {
+        let p = &cfg.prompts;
+        Self::or_defaults(&p.finding, &p.findings, &p.item)
+    }
+
+    /// These templates, with Lenstica's own for any that is empty.
+    pub fn or_defaults(finding: &'a str, findings: &'a str, item: &'a str) -> Self {
         let or = |custom: &'a str, default: &'static str| {
             if custom.trim().is_empty() {
                 default
@@ -180,9 +186,9 @@ impl<'a> Templates<'a> {
             }
         };
         Self {
-            finding: or(&cfg.prompts.finding, DEFAULT_FINDING),
-            findings: or(&cfg.prompts.findings, DEFAULT_FINDINGS),
-            item: or(&cfg.prompts.item, DEFAULT_ITEM),
+            finding: or(finding, DEFAULT_FINDING),
+            findings: or(findings, DEFAULT_FINDINGS),
+            item: or(item, DEFAULT_ITEM),
         }
     }
 

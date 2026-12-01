@@ -22,13 +22,14 @@ mod schedule;
 mod seen;
 mod settings;
 mod updates;
+mod view;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use anyhow::{Result, anyhow};
-use serde_json::{Value, json};
+use serde_json::Value;
 use tauri::{
     AppHandle, Emitter, Manager, RunEvent, Theme, WebviewUrl, WebviewWindowBuilder, WindowEvent,
 };
@@ -41,6 +42,7 @@ use crate::lenses::{self, store::RunResult};
 use crate::paths;
 use crate::prompt::FindingRef;
 use crate::system::{self, InstanceLock};
+use view::{AgentView, CategoryView, LensView, ManagerView, PromptsView, Toast, WindowState};
 
 /// What the scheduler is asked to do.
 pub enum Request {
@@ -361,101 +363,50 @@ pub fn notify_error(text: &str) {
 }
 
 pub fn toast(app: &AppHandle, text: impl Into<String>, ok: bool) {
-    let _ = app.emit("toast", json!({ "text": text.into(), "ok": ok }));
+    let _ = app.emit(
+        "toast",
+        Toast {
+            text: text.into(),
+            ok,
+        },
+    );
 }
 
 /// Everything the window shows, sent as the `state` event.
 fn state(app: &AppHandle) -> Value {
     let cfg = settings::get().unwrap_or_default();
-    let config_error = settings::problem();
     let (results, running) = {
         let shared = app.state::<AppState>();
         let shared = shared.lock();
         (shared.results.clone(), shared.running.clone())
     };
-    let lenses: Vec<Value> = lenses::registry(&cfg)
-        .iter()
-        .map(|r| {
-            json!({
-                "id": r.id(),
-                "title": r.lens.title(),
-                "description": r.lens.description(),
-                "origin": r.origin.label(),
-                "categories": r.lens.categories(),
-                "thirdParty": r.lens.third_party(),
-                "enabled": lenses::enabled(&cfg, r),
-                "notify": lenses::notifies(&cfg, r.id()),
-                "intervalMinutes": lenses::interval(&cfg, r).as_secs() / 60,
-                "running": running.contains(r.id()),
-                "result": results.get(r.id()),
-            })
-        })
-        .collect();
-    let managers: Vec<Value> = crate::managers::all()
-        .iter()
-        .map(|m| {
-            let spec = m.spec();
-            json!({ "id": spec.id, "name": spec.name, "enabled": cfg.is_enabled(spec.id) })
-        })
-        .collect();
-    // Every category with its topics; the window shows those some lens covers.
-    let categories: Vec<Value> = Category::ALL
-        .iter()
-        .map(|c| {
-            json!({
-                "id": c.id(),
-                "title": c.title(),
-                "description": c.description(),
-                "topics": c.topics().iter().map(|(id, title)| json!({ "id": id, "title": title })).collect::<Vec<_>>(),
-            })
-        })
-        .collect();
-    let values = |lists: &[&[(&str, &str)]]| -> Vec<Value> {
-        lists
+    let registry = lenses::registry(&cfg);
+    let state = WindowState {
+        version: env!("CARGO_PKG_VERSION"),
+        repository: env!("CARGO_PKG_REPOSITORY"),
+        platform: std::env::consts::OS,
+        system_languages: crate::i18n::system_languages(),
+        categories: Category::ALL.map(CategoryView::from).into(),
+        prompts: PromptsView::new(),
+        managers: crate::managers::all()
+            .into_iter()
+            .map(|m| ManagerView::new(&cfg, m))
+            .collect(),
+        agent: AgentView::new(),
+        config_path: paths::tilde(&config::path()),
+        config_error: settings::problem(),
+        alert_severity: lenses::threshold(&cfg),
+        settings: &cfg,
+        apps: crate::apps::installed(),
+        lenses: registry
             .iter()
-            .flat_map(|l| l.iter())
-            .map(|(name, about)| json!({ "name": name, "about": about }))
-            .collect()
+            .map(|r| LensView::new(&cfg, r, running.contains(r.id()), results.get(r.id())))
+            .collect(),
+        autostart: autostart::installed().is_some(),
+        updates: updates::status(app),
+        now: chrono::Utc::now(),
     };
-    use crate::prompt;
-    json!({
-        "version": env!("CARGO_PKG_VERSION"),
-        "repository": env!("CARGO_PKG_REPOSITORY"),
-        // macOS draws its window buttons over the page's top bar.
-        "platform": std::env::consts::OS,
-        "systemLanguages": crate::i18n::system_languages(),
-        "categories": categories,
-        // Lenstica's own prompt templates, and what each can insert.
-        "prompts": {
-            "defaults": {
-                "finding": prompt::DEFAULT_FINDING,
-                "findings": prompt::DEFAULT_FINDINGS,
-                "item": prompt::DEFAULT_ITEM,
-            },
-            "values": {
-                "finding": values(&[prompt::FINDING_VALUES]),
-                "item": values(&[prompt::FINDING_VALUES, prompt::ITEM_VALUES]),
-                "findings": values(&[prompt::FINDINGS_VALUES]),
-            },
-        },
-        "managers": managers,
-        "agent": {
-            "skillInstalled": crate::agent::skill_installed(),
-            "skillPath": paths::tilde(&crate::agent::default_skill_dir().join("SKILL.md")),
-            "mcpCommand": crate::agent::mcp_command(),
-            "mcpJson": crate::agent::mcp_json(),
-        },
-        "configPath": paths::tilde(&config::path()),
-        "configError": config_error,
-        "alertSeverity": lenses::threshold(&cfg).label(),
-        "settings": *cfg,
-        // The editors, terminals and file managers Settings offers.
-        "apps": crate::apps::installed(),
-        "lenses": lenses,
-        "autostart": autostart::installed().is_some(),
-        "updates": updates::status(app),
-        "now": chrono::Utc::now(),
-    })
+    serde_json::to_value(state).unwrap_or_default()
 }
 
 /// Light or dark, as `window.appearance` says (while the settings file is

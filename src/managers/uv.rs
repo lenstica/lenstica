@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use anyhow::Result;
 use toml_edit::Value;
 
-use super::{Ctx, Manager, Tool, days_text, toml_file_get, toml_file_set};
+use super::{Ctx, Manager, ManagerId, Spec, Tool, days_text, toml_file_get, toml_file_set};
 use crate::duration::DAY;
 use crate::paths;
 use crate::version::Version;
@@ -21,24 +21,18 @@ fn user_config() -> PathBuf {
     }
 }
 
+const SPEC: Spec = Spec {
+    id: ManagerId::Uv,
+    name: "uv",
+    binaries: &["uv"],
+    min_version: Version::new(0, 9, 17),
+    setting: "exclude-newer",
+    bare_unit: DAY,
+};
+
 impl Manager for Uv {
-    fn id(&self) -> &'static str {
-        "uv"
-    }
-    fn name(&self) -> &'static str {
-        "uv"
-    }
-    fn binaries(&self) -> &'static [&'static str] {
-        &["uv"]
-    }
-    fn min_version(&self) -> Version {
-        Version::new(0, 9, 17)
-    }
-    fn setting(&self) -> &'static str {
-        "exclude-newer"
-    }
-    fn bare_unit(&self) -> i64 {
-        DAY
+    fn spec(&self) -> &'static Spec {
+        &SPEC
     }
     fn target(&self, days: u32) -> String {
         days_text(days)

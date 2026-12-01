@@ -1,8 +1,10 @@
 //! Small OS integrations: opening files, the single-instance lock.
 
+use std::collections::BTreeMap;
 use std::fs::{self, File, TryLockError};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use anyhow::{Context, Result};
 
@@ -34,7 +36,6 @@ fn opener() -> Command {
     }
 }
 
-#[cfg_attr(not(feature = "tray"), allow(dead_code))]
 /// Open a folder in the file manager, or a file with its default handler.
 pub fn open_any(path: &Path) -> Result<()> {
     // On a Mac, a folder with an extension is a bundle (an .app, a .pkg, an
@@ -50,7 +51,6 @@ pub fn open_any(path: &Path) -> Result<()> {
     open(path)
 }
 
-#[cfg_attr(not(feature = "tray"), allow(dead_code))]
 /// Show a file selected in the file manager.
 pub fn reveal(path: &Path) -> Result<()> {
     let mut cmd = if cfg!(target_os = "macos") {
@@ -70,8 +70,8 @@ pub fn reveal(path: &Path) -> Result<()> {
     spawn(cmd, &path.display().to_string())
 }
 
-#[cfg_attr(not(feature = "tray"), allow(dead_code))]
 /// Open an http(s) link in the browser. Other schemes are refused.
+#[cfg(feature = "tray")]
 pub fn open_url(url: &str) -> Result<()> {
     if !(url.starts_with("https://") || url.starts_with("http://")) {
         anyhow::bail!("refusing to open a non-web link: {url}");
@@ -84,7 +84,7 @@ pub fn open_url(url: &str) -> Result<()> {
 /// A pane of System Settings (macOS): one of Privacy & Security's
 /// (`Privacy_AllFiles`, `Privacy_Camera`…), or `LoginItems` for Login Items
 /// & Extensions. Only names from the assets' permission table come here.
-#[cfg_attr(not(feature = "tray"), allow(dead_code))]
+#[cfg(feature = "tray")]
 pub fn open_settings_pane(pane: &str) -> Result<()> {
     if !cfg!(target_os = "macos") {
         anyhow::bail!("System Settings is on macOS");
@@ -147,11 +147,29 @@ fn lock_file(name: &str) -> Result<(File, PathBuf)> {
 }
 
 /// Wait for the `name` lock and hold it until the returned guard drops.
-pub fn wait_named_lock(name: &str) -> Result<InstanceLock> {
+fn wait_named_lock(name: &str) -> Result<InstanceLock> {
     let (file, path) = lock_file(name)?;
     file.lock()
         .with_context(|| format!("cannot lock {}", path.display()))?;
     Ok(InstanceLock { _file: file })
+}
+
+/// Run `f` holding the `name` lock: no other thread here, and no other
+/// Lenstica process, runs anything under the same name meanwhile.
+pub fn exclusive<T>(name: &'static str, f: impl FnOnce() -> Result<T>) -> Result<T> {
+    // The file lock alone would not do: within one process, whether two
+    // threads exclude each other with it differs between platforms.
+    static THREADS: Mutex<BTreeMap<&str, Arc<Mutex<()>>>> = Mutex::new(BTreeMap::new());
+    let lock = Arc::clone(
+        THREADS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .entry(name)
+            .or_default(),
+    );
+    let _thread = lock.lock().unwrap_or_else(PoisonError::into_inner);
+    let _process = wait_named_lock(name)?;
+    f()
 }
 
 /// `Ok(None)` when another process already holds the `name` lock.

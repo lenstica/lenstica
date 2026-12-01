@@ -3,19 +3,19 @@
   // Agent, `lenstica prompt` and the MCP server write with, with a live preview.
   import { tick } from "svelte";
   import { RotateCcw, Save } from "@lucide/svelte";
-  import { post, previewPrompt } from "../api";
-  import Button from "../components/Button.svelte";
-  import Callout from "../components/Callout.svelte";
-  import Card from "../components/Card.svelte";
-  import Chip from "../components/Chip.svelte";
-  import CodeBlock from "../components/CodeBlock.svelte";
-  import Eyebrow from "../components/Eyebrow.svelte";
-  import Select from "../components/Select.svelte";
-  import Tag from "../components/Tag.svelte";
-  import TextArea from "../components/TextArea.svelte";
-  import { t } from "../i18n/index.svelte";
-  import { model } from "../model.svelte";
-  import type { PromptKind } from "../types";
+  import { post, previewPrompt } from "../../api";
+  import Button from "../../components/Button.svelte";
+  import Callout from "../../components/Callout.svelte";
+  import Card from "../../components/Card.svelte";
+  import Chip from "../../components/Chip.svelte";
+  import CodeBlock from "../../components/CodeBlock.svelte";
+  import Eyebrow from "../../components/Eyebrow.svelte";
+  import Select from "../../components/Select.svelte";
+  import Tag from "../../components/Tag.svelte";
+  import TextArea from "../../components/TextArea.svelte";
+  import { t } from "../../i18n/index.svelte";
+  import { model } from "../../model.svelte";
+  import type { PromptKind } from "../../types";
 
   const KINDS = $derived<{ value: PromptKind; label: string; note: string }[]>([
     { value: "finding", label: t("templates.finding"), note: t("templates.findingNote") },
@@ -25,7 +25,7 @@
 
   const s = $derived(model.state!);
   const defaults = $derived(s.prompts.defaults);
-  const saved = (k: PromptKind): string => model.state!.settings.prompts?.[k] || model.state!.prompts.defaults[k];
+  const saved = (k: PromptKind) => model.state!.settings.prompts[k] || model.state!.prompts.defaults[k];
 
   let kind = $state<PromptKind>("finding");
   // What is being edited, per template; starts from what is saved, or Lenstica's own.
@@ -82,7 +82,7 @@
 
 <Card class="p-4">
   <div class="flex flex-wrap items-center gap-2">
-    <Select label={t("templates.which")} value={kind} options={KINDS} onchange={(v) => (kind = v as PromptKind)} class="min-w-52" />
+    <Select label={t("templates.which")} value={kind} options={KINDS} onchange={(v) => (kind = v)} class="min-w-52" />
     <Tag>{isDefault ? t("templates.own") : t("templates.custom")}</Tag>
     {#if dirty}<span class="text-xs text-t-medium" role="status">{t("templates.unsaved")}</span>{/if}
     <span class="flex-1"></span>

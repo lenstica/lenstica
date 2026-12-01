@@ -14,11 +14,13 @@ use tauri::menu::{
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager, Wry};
 
-use super::{AppState, seen};
+use super::seen::{self, Seen};
+use super::{AppState, settings};
 use crate::config::Config;
 use crate::i18n::{self, t};
 use crate::icon::{self, Glyph, MenuIcon};
 use crate::lenses::{self, store::RunResult};
+use crate::prompt::FindingRef;
 
 const TRAY_ID: &str = "lenstica";
 /// Findings listed per category submenu; the window shows them all.
@@ -28,8 +30,8 @@ const NEW_LIMIT: usize = 8;
 
 #[derive(Clone)]
 pub enum Click {
-    /// Copy a prompt for an AI agent covering these (lens, finding key) pairs.
-    CopyPrompt(Vec<(String, Option<String>)>),
+    /// Copy a prompt for an AI agent covering these findings.
+    CopyPrompt(Vec<FindingRef>),
     ShowFinding {
         category: Category,
         lens: String,
@@ -163,6 +165,8 @@ fn counted(name: &str, total: usize) -> String {
 struct Builder<'a> {
     app: &'a AppHandle,
     results: &'a BTreeMap<String, RunResult>,
+    /// The current alerts not opened yet, by lens.
+    unseen: &'a Seen,
     running: &'a BTreeSet<String>,
     clicks: HashMap<String, Click>,
     /// With `LENSTICA_DEBUG`, the menu as text (indent = depth), logged on rebuild.
@@ -357,7 +361,10 @@ impl Builder<'_> {
         if alerts.len() > 1 {
             let items = alerts
                 .iter()
-                .map(|(f, _)| (f.lens.clone(), Some(f.key.clone())))
+                .map(|(f, _)| FindingRef {
+                    lens: f.lens.clone(),
+                    key: Some(f.key.clone()),
+                })
                 .collect();
             sub.append(&self.icon_item(
                 format!("{id}:prompt"),
@@ -378,12 +385,8 @@ impl Builder<'_> {
 
     /// The alerts not opened yet (those a notification told of), most severe
     /// first, each as in its category; then a separator. Nothing when none are.
-    fn new_findings(
-        &mut self,
-        cfg: &Config,
-        items: &mut Vec<Box<dyn IsMenuItem<Wry>>>,
-    ) -> Result<()> {
-        let unseen = seen::unseen(cfg, self.results);
+    fn new_findings(&mut self, items: &mut Vec<Box<dyn IsMenuItem<Wry>>>) -> Result<()> {
+        let unseen = self.unseen;
         let mut new: Vec<(&Finding, &str)> = self
             .results
             .iter()
@@ -472,7 +475,7 @@ impl Builder<'_> {
                 None,
             )?));
         } else {
-            self.new_findings(cfg, &mut items)?;
+            self.new_findings(&mut items)?;
             // How many findings of each severity, with its coloured dot; each opens the window.
             for &(severity, count) in counts {
                 items.push(Box::new(self.icon_item(
@@ -552,7 +555,7 @@ fn try_refresh(app: &AppHandle) -> Result<()> {
     let Some(tray) = app.tray_by_id(TRAY_ID) else {
         return Ok(());
     };
-    let cfg = Config::load().unwrap_or_default();
+    let cfg = settings::get().unwrap_or_default();
     let state = app.state::<AppState>();
     let (results, running) = {
         let shared = state.lock();
@@ -581,9 +584,12 @@ fn try_refresh(app: &AppHandle) -> Result<()> {
     })
     .filter(|&(_, n)| n > 0)
     .collect();
+    seen::start(&cfg, &results);
+    let unseen = seen::unseen(&cfg, &results);
     let mut builder = Builder {
         app,
         results: &results,
+        unseen: &unseen,
         running: &running,
         clicks: HashMap::new(),
         trace: super::debug().then(Vec::new),
@@ -594,13 +600,13 @@ fn try_refresh(app: &AppHandle) -> Result<()> {
     }
     state.lock().clicks = builder.clicks;
     tray.set_menu(Some(menu))?;
-    set_icon(app, &cfg, &results, &alerts)
+    set_icon(app, &results, &unseen, &alerts)
 }
 
 /// The user opened one finding, from the menu or in the window: it's no longer
 /// new, so it leaves the menu's New and, with the last, the icon's orange.
 pub fn opened(app: &AppHandle, lens: &str, key: &str) {
-    let cfg = Config::load().unwrap_or_default();
+    let cfg = settings::get().unwrap_or_default();
     let results = app.state::<AppState>().lock().results.clone();
     let was_new = seen::unseen(&cfg, &results)
         .get(lens)
@@ -615,8 +621,8 @@ pub fn opened(app: &AppHandle, lens: &str, key: &str) {
 /// opened); the tooltip always counts every alert.
 fn set_icon(
     app: &AppHandle,
-    cfg: &Config,
     results: &BTreeMap<String, RunResult>,
+    unseen: &Seen,
     alerts: &[Severity],
 ) -> Result<()> {
     let Some(tray) = app.tray_by_id(TRAY_ID) else {
@@ -625,7 +631,7 @@ fn set_icon(
     let empty = results.is_empty();
     let glyph = if empty && alerts.is_empty() {
         Glyph::Checking
-    } else if !seen::unseen(cfg, results).is_empty() {
+    } else if !unseen.is_empty() {
         Glyph::Problem
     } else {
         Glyph::Protected

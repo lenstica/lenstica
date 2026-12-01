@@ -5,15 +5,20 @@
 //! Messages are JSON-RPC 2.0, one per line. Only JSON-RPC goes to stdout;
 //! anything else Lenstica prints goes to stderr.
 
+use std::collections::BTreeMap;
+use std::fmt::Display;
 use std::io::{BufRead, Write};
+use std::str::FromStr;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result};
 use lenstica_lens::{Category, Finding, Severity};
+use serde::{Deserialize, Deserializer, de};
 use serde_json::{Value, json};
 
+use crate::assets::{self, Kind};
 use crate::config::Config;
-use crate::lenses::{self, store::RunResult};
-use crate::prompt;
+use crate::lenses::{self, Query, store::RunResult};
+use crate::prompt::{self, FindingRef};
 
 const PROTOCOL_VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
 
@@ -92,8 +97,15 @@ fn handle(msg: &Value) -> Option<Value> {
             {
                 return Some(error(id, -32602, &format!("unknown tool: {name}")));
             }
-            let args = params.get("arguments").cloned().unwrap_or(json!({}));
-            match call(name, &args) {
+            let args = params
+                .get("arguments")
+                .filter(|a| !a.is_null())
+                .cloned()
+                .unwrap_or(json!({}));
+            let called = serde_json::from_value(json!({ "name": name, "arguments": args }))
+                .map_err(anyhow::Error::from)
+                .and_then(call);
+            match called {
                 Ok(text) => json!({ "content": [{ "type": "text", "text": text }] }),
                 Err(e) => {
                     json!({ "content": [{ "type": "text", "text": format!("{e:#}") }], "isError": true })
@@ -156,7 +168,7 @@ fn tools() -> Value {
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "kind": { "type": "string", "enum": crate::assets::Kind::ALL.map(crate::assets::Kind::id), "description": "Only this kind; all when omitted" }
+                    "kind": { "type": "string", "enum": Kind::ALL.map(Kind::id), "description": "Only this kind; all when omitted" }
                 }
             },
             "annotations": read_only,
@@ -186,10 +198,90 @@ fn tools() -> Value {
     ])
 }
 
-fn str_arg<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
-    args.get(key)
-        .and_then(Value::as_str)
-        .filter(|s| !s.is_empty())
+/// A `tools/call`: which tool, with its arguments.
+#[derive(Deserialize)]
+#[serde(tag = "name", content = "arguments")]
+enum ToolCall {
+    #[serde(rename = "lenstica_status")]
+    Status {},
+    #[serde(rename = "lenstica_findings")]
+    Findings(FindingsArgs),
+    #[serde(rename = "lenstica_finding")]
+    Finding(OneFinding),
+    #[serde(rename = "lenstica_prompt")]
+    Prompt(PromptArgs),
+    #[serde(rename = "lenstica_assets")]
+    Assets(AssetsArgs),
+    #[serde(rename = "lenstica_run")]
+    Run(RunArgs),
+    #[serde(rename = "lenstica_fix")]
+    Fix(OneFinding),
+}
+
+#[derive(Deserialize)]
+struct FindingsArgs {
+    #[serde(default, deserialize_with = "parsed")]
+    severity: Option<Severity>,
+    #[serde(default, deserialize_with = "parsed")]
+    lens: Option<String>,
+    #[serde(default, deserialize_with = "parsed")]
+    category: Option<Category>,
+    #[serde(default, deserialize_with = "parsed")]
+    query: Option<String>,
+    #[serde(default)]
+    limit: Option<u64>,
+}
+
+/// One finding: `lenstica_finding` and `lenstica_fix`.
+#[derive(Deserialize)]
+struct OneFinding {
+    #[serde(default, deserialize_with = "parsed")]
+    lens: Option<String>,
+    #[serde(default, deserialize_with = "parsed")]
+    key: Option<String>,
+}
+
+impl OneFinding {
+    fn required(self) -> Result<(String, String)> {
+        Ok((
+            self.lens.context("`lens` is required")?,
+            self.key.context("`key` is required")?,
+        ))
+    }
+}
+
+#[derive(Deserialize)]
+struct PromptArgs {
+    #[serde(default, deserialize_with = "parsed")]
+    lens: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct AssetsArgs {
+    #[serde(default, deserialize_with = "parsed")]
+    kind: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct RunArgs {
+    #[serde(default)]
+    lenses: Vec<String>,
+    #[serde(default)]
+    offline: bool,
+}
+
+/// An optional argument read as people write it (`High`, `moderate`); an
+/// empty string is no argument.
+fn parsed<'de, D, T>(d: D) -> Result<Option<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: FromStr,
+    T::Err: Display,
+{
+    match Option::<String>::deserialize(d)? {
+        Some(s) if !s.is_empty() => s.parse().map(Some).map_err(de::Error::custom),
+        _ => Ok(None),
+    }
 }
 
 fn pretty(value: &Value) -> String {
@@ -210,173 +302,141 @@ fn brief(f: &Finding) -> Value {
     })
 }
 
-fn find<'a>(
-    results: &'a std::collections::BTreeMap<String, RunResult>,
-    lens: &str,
-    key: &str,
-) -> Result<(&'a Finding, &'a RunResult)> {
+fn call(tool: ToolCall) -> Result<String> {
+    let cfg = Config::load()?;
+    let results = lenses::store::load();
+    match tool {
+        ToolCall::Status {} => status(&cfg, &results),
+        ToolCall::Findings(args) => findings(&cfg, &results, args),
+        ToolCall::Finding(args) => finding(&cfg, &results, args),
+        ToolCall::Prompt(args) => prompt_for(&cfg, &results, args),
+        ToolCall::Assets(args) => assets(&cfg, args),
+        ToolCall::Run(args) => run(&cfg, args),
+        ToolCall::Fix(args) => {
+            let (lens, key) = args.required()?;
+            lenses::fix(&cfg, &lens, &key).map(|(done, _)| done)
+        }
+    }
+}
+
+fn status(cfg: &Config, results: &BTreeMap<String, RunResult>) -> Result<String> {
+    let mut alerts = 0;
+    let lenses: Vec<Value> = lenses::registry(cfg)
+        .iter()
+        .map(|r| {
+            let res = results.get(r.id());
+            let enabled = lenses::enabled(cfg, r);
+            let need_attention = res.map_or(0, |x| {
+                x.findings
+                    .iter()
+                    .filter(|f| lenses::is_alert(cfg, f))
+                    .count()
+            });
+            if enabled {
+                alerts += need_attention;
+            }
+            json!({
+                "id": r.id(),
+                "title": r.lens.title(),
+                "enabled": enabled,
+                "ran_at": res.map(|x| x.ran_at),
+                "summary": res.map(|x| x.summary.clone()),
+                "error": res.and_then(|x| x.error.clone()),
+                "findings": res.map_or(0, |x| x.findings.len()),
+                "need_attention": need_attention,
+            })
+        })
+        .collect();
+    Ok(pretty(&json!({
+        "min_days": cfg.min_days,
+        "alert_severity": lenses::threshold(cfg).label(),
+        "need_attention": alerts,
+        "lenses": lenses,
+    })))
+}
+
+fn findings(
+    cfg: &Config,
+    results: &BTreeMap<String, RunResult>,
+    args: FindingsArgs,
+) -> Result<String> {
+    let query = Query {
+        lens: args.lens,
+        category: args.category,
+        min: args.severity.unwrap_or(Severity::Low),
+        text: args.query,
+    };
+    let limit = args.limit.unwrap_or(50).clamp(1, 500) as usize;
+    let list = query.matching(cfg, results);
+    let total = list.len();
+    let shown: Vec<Value> = list.into_iter().take(limit).map(brief).collect();
+    Ok(pretty(
+        &json!({ "total": total, "shown": shown.len(), "findings": shown }),
+    ))
+}
+
+fn finding(
+    cfg: &Config,
+    results: &BTreeMap<String, RunResult>,
+    args: OneFinding,
+) -> Result<String> {
+    let (lens, key) = args.required()?;
     let result = results
-        .get(lens)
+        .get(&lens)
         .with_context(|| format!("no results from `{lens}`; see lenstica_status for lens ids"))?;
     let f = result
         .findings
         .iter()
         .find(|f| f.key == key)
         .with_context(|| format!("`{lens}` no longer reports `{key}`"))?;
-    Ok((f, result))
+    let mut value = serde_json::to_value(f)?;
+    value["brief"] = Value::String(prompt::for_finding(cfg, f, &result.title));
+    Ok(pretty(&value))
 }
 
-fn call(name: &str, args: &Value) -> Result<String> {
-    let cfg = Config::load()?;
-    let results = lenses::store::load();
-    match name {
-        "lenstica_status" => {
-            let mut alerts = 0;
-            let lenses: Vec<Value> = lenses::registry(&cfg)
-                .iter()
-                .map(|r| {
-                    let res = results.get(r.id());
-                    let enabled = lenses::enabled(&cfg, r);
-                    let need_attention = res.map_or(0, |x| {
-                        x.findings
-                            .iter()
-                            .filter(|f| lenses::is_alert(&cfg, f))
-                            .count()
-                    });
-                    if enabled {
-                        alerts += need_attention;
-                    }
-                    json!({
-                        "id": r.id(),
-                        "title": r.lens.title(),
-                        "enabled": enabled,
-                        "ran_at": res.map(|x| x.ran_at),
-                        "summary": res.map(|x| x.summary.clone()),
-                        "error": res.and_then(|x| x.error.clone()),
-                        "findings": res.map_or(0, |x| x.findings.len()),
-                        "need_attention": need_attention,
-                    })
-                })
-                .collect();
-            Ok(pretty(&json!({
-                "min_days": cfg.min_days,
-                "alert_severity": lenses::threshold(&cfg).label(),
-                "need_attention": alerts,
-                "lenses": lenses,
-            })))
-        }
-        "lenstica_findings" => {
-            let min = match str_arg(args, "severity") {
-                Some(s) => {
-                    lenses::parse_severity(s).with_context(|| format!("unknown severity `{s}`"))?
-                }
-                None => Severity::Low,
-            };
-            let lens = str_arg(args, "lens");
-            let category = str_arg(args, "category")
-                .map(str::parse::<Category>)
-                .transpose()
-                .map_err(anyhow::Error::msg)?;
-            let query = str_arg(args, "query").map(str::to_lowercase);
-            let limit = args
-                .get("limit")
-                .and_then(Value::as_u64)
-                .unwrap_or(50)
-                .clamp(1, 500) as usize;
-            let mut list: Vec<&Finding> = lenses::live_results(&cfg, &results)
-                .filter(|r| lens.is_none_or(|c| r.id == c))
-                .flat_map(|r| &r.findings)
-                .filter(|f| f.severity >= min)
-                .filter(|f| category.is_none_or(|c| f.category == c))
-                .filter(|f| {
-                    query.as_ref().is_none_or(|q| {
-                        let text = format!(
-                            "{}\n{}\n{}",
-                            f.title,
-                            f.detail,
-                            f.locations
-                                .iter()
-                                .map(|l| l.label.as_str())
-                                .collect::<Vec<_>>()
-                                .join("\n")
-                        );
-                        text.to_lowercase().contains(q)
-                    })
-                })
-                .collect();
-            list.sort_by(|a, b| lenses::by_severity(a, b));
-            let total = list.len();
-            let shown: Vec<Value> = list.into_iter().take(limit).map(brief).collect();
-            Ok(pretty(
-                &json!({ "total": total, "shown": shown.len(), "findings": shown }),
-            ))
-        }
-        "lenstica_finding" => {
-            let (lens, key) = (
-                str_arg(args, "lens").context("`lens` is required")?,
-                str_arg(args, "key").context("`key` is required")?,
-            );
-            let (f, result) = find(&results, lens, key)?;
-            let mut value = serde_json::to_value(f)?;
-            value["brief"] = Value::String(prompt::for_finding(&cfg, f, &result.title));
-            Ok(pretty(&value))
-        }
-        "lenstica_prompt" => {
-            let list = prompt::collect(&cfg, &results, &[(str_arg(args, "lens"), None)]);
-            Ok(prompt::for_findings(&cfg, &list))
-        }
-        "lenstica_run" => {
-            let only: Vec<String> = args
-                .get("lenses")
-                .and_then(Value::as_array)
-                .map(|a| {
-                    a.iter()
-                        .filter_map(|v| v.as_str().map(String::from))
-                        .collect()
-                })
-                .unwrap_or_default();
-            for id in &only {
-                lenses::find(&cfg, id)?;
-            }
-            let offline = args
-                .get("offline")
-                .and_then(Value::as_bool)
-                .unwrap_or(false);
-            let ran = lenses::run_due(&cfg, true, &only, offline);
-            let out: Vec<Value> = ran
-                .iter()
-                .map(|r| {
-                    json!({
-                        "id": r.id,
-                        "summary": r.summary,
-                        "error": r.error,
-                        "need_attention": r.findings.iter().filter(|f| lenses::is_alert(&cfg, f)).count(),
-                        "seconds": (r.seconds * 10.0).round() / 10.0,
-                    })
-                })
-                .collect();
-            Ok(pretty(&json!({ "ran": out })))
-        }
-        "lenstica_fix" => {
-            let (lens, key) = (
-                str_arg(args, "lens").context("`lens` is required")?,
-                str_arg(args, "key").context("`key` is required")?,
-            );
-            lenses::fix(&cfg, lens, key).map(|(done, _)| done)
-        }
-        "lenstica_assets" => {
-            use crate::assets::{self, Kind};
-            let kinds = match str_arg(args, "kind") {
-                Some(k) => vec![Kind::from_id(k).with_context(|| format!("unknown kind `{k}`"))?],
-                None => Kind::ALL.to_vec(),
-            };
-            let found = assets::discover(&cfg, &kinds);
-            Ok(pretty(&Value::Array(
-                found.iter().map(assets::Discovery::brief).collect(),
-            )))
-        }
-        other => bail!("unknown tool `{other}`"),
+fn prompt_for(
+    cfg: &Config,
+    results: &BTreeMap<String, RunResult>,
+    args: PromptArgs,
+) -> Result<String> {
+    let items: Vec<FindingRef> = args
+        .lens
+        .map(|lens| FindingRef { lens, key: None })
+        .into_iter()
+        .collect();
+    let list = prompt::collect(cfg, results, &items);
+    Ok(prompt::for_findings(cfg, &list))
+}
+
+fn assets(cfg: &Config, args: AssetsArgs) -> Result<String> {
+    let kinds = match args.kind {
+        Some(k) => vec![Kind::from_id(&k).with_context(|| format!("unknown kind `{k}`"))?],
+        None => Kind::ALL.to_vec(),
+    };
+    let found = assets::discover(cfg, &kinds);
+    Ok(pretty(&Value::Array(
+        found.iter().map(assets::Discovery::brief).collect(),
+    )))
+}
+
+fn run(cfg: &Config, args: RunArgs) -> Result<String> {
+    for id in &args.lenses {
+        lenses::find(cfg, id)?;
     }
+    let ran = lenses::run_due(cfg, true, &args.lenses, args.offline);
+    let out: Vec<Value> = ran
+        .iter()
+        .map(|r| {
+            json!({
+                "id": r.id,
+                "summary": r.summary,
+                "error": r.error,
+                "need_attention": r.findings.iter().filter(|f| lenses::is_alert(cfg, f)).count(),
+                "seconds": (r.seconds * 10.0).round() / 10.0,
+            })
+        })
+        .collect();
+    Ok(pretty(&json!({ "ran": out })))
 }
 
 #[cfg(test)]
@@ -417,5 +477,44 @@ mod tests {
         assert_eq!(no_method["error"]["code"], -32600);
         assert!(handle(&json!({"jsonrpc":"2.0","id":5,"result":{}})).is_none());
         assert_eq!(handle(&json!(7)).unwrap()["error"]["code"], -32600);
+    }
+
+    /// Arguments read as before: any case, empty strings as none, and an
+    /// argument that is not one is a tool error naming it.
+    #[test]
+    fn reads_tool_arguments() {
+        let read = |name: &str, args: Value| {
+            serde_json::from_value::<ToolCall>(json!({ "name": name, "arguments": args }))
+        };
+        let Ok(ToolCall::Findings(args)) = read(
+            "lenstica_findings",
+            json!({"severity": "High", "lens": "", "category": "secret", "limit": 3}),
+        ) else {
+            panic!("lenstica_findings reads");
+        };
+        assert_eq!(args.severity, Some(Severity::High));
+        assert_eq!(args.lens, None);
+        assert_eq!(args.category, Some(Category::Secrets));
+        assert_eq!(args.limit, Some(3));
+        assert!(matches!(
+            read("lenstica_status", json!({})),
+            Ok(ToolCall::Status {})
+        ));
+        let err = read("lenstica_findings", json!({"severity": "urgent"}))
+            .err()
+            .unwrap();
+        assert!(
+            err.to_string().contains("unknown severity `urgent`"),
+            "{err}"
+        );
+        let Ok(ToolCall::Fix(args)) = read("lenstica_fix", json!({"lens": "npm"})) else {
+            panic!("lenstica_fix reads");
+        };
+        assert!(
+            args.required()
+                .unwrap_err()
+                .to_string()
+                .contains("`key` is required")
+        );
     }
 }

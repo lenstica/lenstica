@@ -2386,8 +2386,10 @@ name = "lenstica-lens"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "proptest",
  "serde",
  "serde_json",
+ "walkdir",
 ]
 
 [[package]]
@@ -2397,6 +2399,7 @@ dependencies = [
  "chrono",
  "lenstica-lens",
  "regex",
+ "serde",
  "serde_json",
  "walkdir",
 ]

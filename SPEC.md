@@ -112,7 +112,7 @@ lenstica (one binary: CLI + menu bar app + MCP server)
 ├── src/audit/                lockfile and global-install inventory, registry publish times
 ├── src/gui/                  tray menu, window (Tauri), scheduler
 ├── src/mcp.rs, src/agent.rs, src/prompt.rs   AI-agent integrations
-├── src/config.rs             the settings file (template, validation, migration of new keys)
+├── src/config/               the settings file: what it holds, its template (lenstica.toml), checks and in-place edits
 ├── src/migrate.rs            moving over from the pre-rename `cooldown` paths
 ├── i18n/                     the app's text, one JSON file per language (window, menu, notifications)
 ├── ui/                       the window: Svelte 5 + Vite + Tailwind CSS + Bits UI, design tokens in ui/src/app.css

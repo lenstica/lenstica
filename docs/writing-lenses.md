@@ -86,10 +86,26 @@ and register it in `src/lenses/mod.rs` behind a feature. `categories()` names
 where the lens appears, at least one. A lens that sends data to a third
 party, or runs or recommends a third party's tool, says so in
 `third_party()`, and is then off until the user turns it on. The `Context` gives the search roots
-(with worktrees), the PATH, a state directory, the lens's own
-`[lenses.<id>]` settings and the shared package inventory. The secrets lens
-([`crates/lenstica-secrets`](../crates/lenstica-secrets)) is built exactly
-this way.
+(with worktrees), the PATH and a state directory; `cx.settings()` reads the
+lens's own `[lenses.<id>]` settings into a type of its own, and
+`cx.inventory()` the shared package inventory:
+
+```rust
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Settings {
+    ignore: Vec<String>,
+}
+
+fn run(&self, cx: &Context) -> Result<Report> {
+    let settings: Settings = cx.settings()?;
+    let findings = /* ... */;
+    Ok(Report::new(findings).summary("2 of 40 checked"))
+}
+```
+
+The secrets lens ([`crates/lenstica-secrets`](../crates/lenstica-secrets))
+is built exactly this way.
 
 The lens API is `0.x` and may change until it is declared stable
 ([SPEC.md F-12](../SPEC.md#f-12-stable-lens-api)).

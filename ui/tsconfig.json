@@ -11,5 +11,7 @@
     "types": ["svelte"],
     "lib": ["ES2023", "DOM", "DOM.Iterable"]
   },
-  "include": ["src/**/*.ts", "src/**/*.svelte"]
+  "include": ["src/**/*.ts", "src/**/*.svelte"],
+  // Unit tests run with `bun test`, which has its own types.
+  "exclude": ["src/**/*.test.ts"]
 }

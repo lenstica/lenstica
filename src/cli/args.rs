@@ -1,6 +1,11 @@
 //! The command line: commands, options and their help.
 
-use crate::*;
+use std::path::PathBuf;
+
+use clap::{Parser, Subcommand};
+
+use crate::assets;
+use crate::managers::ManagerId;
 
 #[derive(Parser)]
 #[command(
@@ -52,7 +57,7 @@ pub(crate) enum Command {
         category: Option<lenstica_lens::Category>,
         /// Minimum severity: info, low, medium, high, critical (default: low)
         #[arg(long)]
-        severity: Option<String>,
+        severity: Option<lenstica_lens::Severity>,
         #[arg(long)]
         json: bool,
     },
@@ -63,7 +68,7 @@ pub(crate) enum Command {
     /// Write the cooldown into every detected package manager's user-level config
     Apply {
         /// Only these package managers (ids: npm, pnpm, yarn, bun, uv, pip, poetry, cargo)
-        managers: Vec<String>,
+        managers: Vec<ManagerId>,
         /// Show what would change without writing anything
         #[arg(long, short = 'n')]
         dry_run: bool,

@@ -3,20 +3,26 @@
 
 use std::path::PathBuf;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, anyhow, bail};
+use lenstica_lens::Finding;
 use serde::Deserialize;
 use serde_json::Value;
 use tauri::{AppHandle, Manager};
 
-use super::{AppState, Request};
-use crate::autostart::{self, Kind};
-use crate::config::{self, Config};
+use super::apps::{self, Role};
+use super::view::{CommandError, ListeningView, PromptPreview, PromptText, RepoView};
+use super::{AppState, Request, settings};
+use crate::assets::{self, Discovery, Kind};
+use crate::autostart;
+use crate::config::{self, ListSetting};
 use crate::i18n::t;
+use crate::managers::ManagerId;
+use crate::prompt::{self, FindingRef, Templates};
 use crate::system;
 
 /// The window's state, returned directly so the first paint never depends on an event.
 #[tauri::command]
-pub async fn get_state(app: AppHandle) -> Result<Value, String> {
+pub async fn get_state(app: AppHandle) -> Result<Value, CommandError> {
     blocking(move || Ok(super::state(&app))).await
 }
 
@@ -25,45 +31,33 @@ pub async fn get_state(app: AppHandle) -> Result<Value, String> {
 /// the updater and the window's messages share. Listing assets runs tools with
 /// long timeouts; the state reads files and asks about the login item.
 async fn blocking<T: Send + 'static>(
-    work: impl FnOnce() -> Result<T, String> + Send + 'static,
-) -> Result<T, String> {
-    tauri::async_runtime::spawn_blocking(work)
-        .await
-        .map_err(|e| e.to_string())?
+    work: impl FnOnce() -> Result<T> + Send + 'static,
+) -> Result<T, CommandError> {
+    Ok(tauri::async_runtime::spawn_blocking(work).await??)
 }
 
 /// Every repository and worktree under the search roots, with whether
 /// `scan.exclude` leaves it out. Async: walking the roots takes a moment, and
 /// must not block the window.
 #[tauri::command]
-pub async fn list_repos() -> Result<Value, String> {
+pub async fn list_repos() -> Result<Vec<RepoView>, CommandError> {
     blocking(list_repos_now).await
 }
 
-fn list_repos_now() -> Result<Value, String> {
-    let cfg = Config::load().map_err(|e| format!("{e:#}"))?;
+fn list_repos_now() -> Result<Vec<RepoView>> {
+    let cfg = settings::get()?;
     let search = crate::exec::search_path(&cfg.extra_path());
     let exclude = cfg.exclude();
     let repos = crate::scan::repositories(&cfg.scan_roots(), cfg.scan.max_depth, &search);
-    Ok(Value::Array(
-        repos
-            .into_iter()
-            .map(|r| {
-                let excluded = exclude.skips(&r.path)
-                    || r.worktree_of.as_deref().is_some_and(|m| exclude.skips(m));
-                serde_json::json!({
-                    "path": r.path,
-                    "label": crate::paths::tilde(&r.path),
-                    "worktreeOf": r.worktree_of.as_deref().map(crate::paths::tilde),
-                    // The main checkout's path, so findings in a worktree count for its project.
-                    "mainPath": r.worktree_of.as_deref().unwrap_or(&r.path),
-                    "excluded": excluded,
-                    // Excluded through a parent folder or the main checkout, not by itself.
-                    "inherited": excluded && !exclude.paths.contains(&r.path),
-                })
-            })
-            .collect(),
-    ))
+    Ok(repos
+        .into_iter()
+        .map(|r| {
+            let excluded = exclude.skips(&r.path)
+                || r.worktree_of.as_deref().is_some_and(|m| exclude.skips(m));
+            let by_itself = exclude.paths.contains(&r.path);
+            RepoView::new(r, excluded, by_itself)
+        })
+        .collect())
 }
 
 /// What prompt templates being edited in Settings would write: for one
@@ -75,114 +69,72 @@ pub fn preview_prompt(
     finding: String,
     findings: String,
     item: String,
-) -> Result<Value, String> {
-    use crate::prompt::{self, Templates};
-    let or = |custom: &str, default: &'static str| {
-        if custom.trim().is_empty() {
-            default.to_string()
-        } else {
-            custom.to_string()
-        }
-    };
-    let (finding, findings, item) = (
-        or(&finding, prompt::DEFAULT_FINDING),
-        or(&findings, prompt::DEFAULT_FINDINGS),
-        or(&item, prompt::DEFAULT_ITEM),
-    );
-    let t = Templates {
-        finding: &finding,
-        findings: &findings,
-        item: &item,
-    };
-    t.check().map_err(|e| format!("{e:#}"))?;
-    let cfg = Config::load().unwrap_or_default();
+) -> Result<PromptPreview, CommandError> {
+    let t = Templates::or_defaults(&finding, &findings, &item);
+    t.check()?;
+    let cfg = settings::get().unwrap_or_default();
     let results = app.state::<AppState>().lock().results.clone();
     let alerts = prompt::collect(&cfg, &results, &[]);
     let samples = prompt::samples();
-    let list: Vec<(&lenstica_lens::Finding, &str)> = if alerts.len() >= 2 {
+    let list: Vec<(&Finding, &str)> = if alerts.len() >= 2 {
         alerts.into_iter().take(3).collect()
     } else {
         samples.iter().map(|(f, title)| (f, *title)).collect()
     };
-    Ok(serde_json::json!({
-        "one": prompt::write_one(&t, list[0].0, list[0].1),
-        "many": prompt::write_many(&t, &list),
-        "real": list[0].0.key != samples[0].0.key,
-    }))
-}
-
-/// A finding to write a prompt for; no `key` means all of the lens's alerts.
-#[derive(serde::Deserialize)]
-pub struct PromptItem {
-    lens: String,
-    key: Option<String>,
+    Ok(PromptPreview {
+        one: prompt::write_one(&t, list[0].0, list[0].1),
+        many: prompt::write_many(&t, &list),
+        real: list[0].0.key != samples[0].0.key,
+    })
 }
 
 /// The prompt Copy Prompt for AI Agent would copy, to show before copying.
 #[tauri::command]
-pub fn prompt_text(app: AppHandle, items: Vec<PromptItem>) -> Result<Value, String> {
-    let items: Vec<(String, Option<String>)> = items.into_iter().map(|i| (i.lens, i.key)).collect();
-    let (text, count) = super::prompt_text(&app, &items).map_err(|e| format!("{e:#}"))?;
-    Ok(serde_json::json!({ "text": text, "count": count }))
+pub fn prompt_text(app: AppHandle, items: Vec<FindingRef>) -> Result<PromptText, CommandError> {
+    let (text, count) = super::prompt_text(&app, &items)?;
+    Ok(PromptText { text, count })
 }
 
 /// What is listening for connections right now, for the Network page, with
 /// the key of the `listening-ports` finding that covers each one. Async:
 /// the OS is asked afresh each time the page refreshes.
 #[tauri::command]
-pub async fn list_listening() -> Result<Value, String> {
-    blocking(list_listening_now).await
-}
-
-fn list_listening_now() -> Result<Value, String> {
-    let list = crate::network::listening().map_err(|e| format!("{e:#}"))?;
-    Ok(Value::Array(
-        list.iter()
-            .map(|l| {
-                serde_json::json!({
-                    "process": l.process,
-                    "path": l.path,
-                    "pids": l.pids,
-                    "port": l.port,
-                    "sockets": l.sockets(),
-                    "reach": l.reach(),
-                    "allInterfaces": l.all_interfaces(),
-                    "findingKey": crate::lenses::ports::finding_key(l),
-                })
-            })
-            .collect(),
-    ))
+pub async fn list_listening() -> Result<Vec<ListeningView>, CommandError> {
+    blocking(|| {
+        let list = crate::network::listening()?;
+        Ok(list.into_iter().map(ListeningView::from).collect())
+    })
+    .await
 }
 
 /// What is on this machine, for the sidebar's Assets: every kind, or only
 /// `kinds` (`identities`, `virtual-machines`). Async: it runs listing tools.
 #[tauri::command]
-pub async fn list_assets(kinds: Option<Vec<String>>) -> Result<Value, String> {
+pub async fn list_assets(kinds: Option<Vec<String>>) -> Result<Vec<Discovery>, CommandError> {
     blocking(move || list_assets_now(kinds)).await
 }
 
-fn list_assets_now(kinds: Option<Vec<String>>) -> Result<Value, String> {
-    use crate::assets::{self, Kind};
-    let cfg = Config::load().map_err(|e| format!("{e:#}"))?;
+fn list_assets_now(kinds: Option<Vec<String>>) -> Result<Vec<Discovery>> {
+    let cfg = settings::get()?;
     let kinds: Vec<Kind> = match kinds {
         Some(ids) => ids
             .iter()
-            .map(|id| Kind::from_id(id).ok_or_else(|| format!("unknown kind `{id}`")))
-            .collect::<Result<_, _>>()?,
+            .map(|id| Kind::from_id(id).with_context(|| format!("unknown kind `{id}`")))
+            .collect::<Result<_>>()?,
         None => Kind::ALL.to_vec(),
     };
-    serde_json::to_value(assets::discover(&cfg, &kinds)).map_err(|e| e.to_string())
+    Ok(assets::discover(&cfg, &kinds))
 }
 
 /// Start a container engine an Assets page found not running (its Start
 /// button), and wait until it answers, so the page can list what it holds.
 #[tauri::command]
-pub async fn start_engine(engine: String) -> Result<(), String> {
-    let cfg = Config::load().map_err(|e| format!("{e:#}"))?;
-    tauri::async_runtime::spawn_blocking(move || crate::assets::start_engine(&cfg, &engine))
-        .await
-        .map_err(|e| e.to_string())?
-        .map_err(|e| format!("{e:#}"))
+pub async fn start_engine(engine: String) -> Result<(), CommandError> {
+    blocking(move || {
+        let cfg = settings::get()?;
+        assets::start_engine(&cfg, &engine)
+    })
+    .await
 }
 
 /// What the window asks for: `{"type": "<action>", ...fields}`, as `post`
@@ -246,7 +198,7 @@ enum Action {
         enabled: bool,
     },
     ToggleManager {
-        id: String,
+        id: ManagerId,
         enabled: bool,
     },
     ToggleExclude {
@@ -266,17 +218,17 @@ enum Action {
 }
 
 #[tauri::command]
-pub async fn action(app: AppHandle, msg: Value) -> Result<(), String> {
+pub async fn action(app: AppHandle, msg: Value) -> Result<(), CommandError> {
     blocking(move || action_now(&app, msg)).await
 }
 
-fn action_now(app: &AppHandle, msg: Value) -> Result<(), String> {
+fn action_now(app: &AppHandle, msg: Value) -> Result<()> {
     if super::debug() {
         eprintln!("lenstica window: {msg}");
     }
     let action: Action =
-        serde_json::from_value(msg).map_err(|e| format!("not an action the app knows: {e}"))?;
-    handle(app, action).map_err(|e| format!("{e:#}"))
+        serde_json::from_value(msg).map_err(|e| anyhow!("not an action the app knows: {e}"))?;
+    handle(app, action)
 }
 
 fn toml_value(v: &Value) -> Result<toml_edit::Value> {
@@ -307,7 +259,10 @@ fn handle(app: &AppHandle, action: Action) -> Result<()> {
             if ids.is_empty() {
                 state.send(Request::CheckAll)?;
             } else {
-                state.send(Request::Run(ids, false))?;
+                state.send(Request::Run {
+                    lenses: ids,
+                    offline: false,
+                })?;
             }
         }
         Action::Fix { lens, key } => state.send(Request::Fix { lens, key })?,
@@ -321,11 +276,12 @@ fn handle(app: &AppHandle, action: Action) -> Result<()> {
                 );
             }
             let role = match with.as_deref() {
-                Some(with) => crate::apps::Role::parse(with)
-                    .with_context(|| format!("cannot open with `{with}`"))?,
-                None => crate::apps::Role::Editor,
+                Some(with) => {
+                    Role::parse(with).with_context(|| format!("cannot open with `{with}`"))?
+                }
+                None => Role::Editor,
             };
-            crate::apps::open(role, &path)?;
+            apps::open(&settings::get().unwrap_or_default().apps, role, &path)?;
         }
         Action::OpenUrl { url } => system::open_url(&url)?,
         Action::CheckUpdates { now } => {
@@ -352,25 +308,34 @@ fn handle(app: &AppHandle, action: Action) -> Result<()> {
         }
         Action::OpenedFinding { lens, key } => super::menu::opened(app, &lens, &key),
         Action::OpenConfig => {
-            crate::apps::open(crate::apps::Role::Editor, &config::ensure_exists()?)?;
+            // With no settings loaded, the system's own editor: the file
+            // must still open for repair.
+            let cfg = settings::get().unwrap_or_default();
+            crate::apps::edit(&cfg.apps, &config::ensure_exists()?)?;
         }
         Action::IgnorePackage { entry, lens } => {
-            config::add_to_list(&["audit", "ignore"], &entry)?;
+            config::add_to_list(ListSetting::AuditIgnore, &entry)?;
             super::toast(app, t!("toast.ignoredPackage", entry = entry), true);
-            state.send(Request::Run(vec![lens], true))?;
+            state.send(Request::Run {
+                lenses: vec![lens],
+                offline: true,
+            })?;
         }
         Action::IgnoreAdvisory { id } => {
-            config::add_to_list(&["lenses", "vulnerabilities", "ignore_advisories"], &id)?;
+            config::add_to_list(ListSetting::IgnoredAdvisories, &id)?;
             super::toast(app, t!("toast.ignoredAdvisory", id = id), true);
-            state.send(Request::Run(vec!["vulnerabilities".to_string()], true))?;
+            state.send(Request::Run {
+                lenses: vec!["vulnerabilities".to_string()],
+                offline: true,
+            })?;
         }
         Action::IgnoreListener { entry } => {
-            config::add_to_list(&["lenses", crate::lenses::ports::ID, "ignore"], &entry)?;
+            config::add_to_list(ListSetting::PortsIgnore, &entry)?;
             super::toast(app, t!("toast.ignoredListener", entry = entry), true);
-            state.send(Request::Run(
-                vec![crate::lenses::ports::ID.to_string()],
-                true,
-            ))?;
+            state.send(Request::Run {
+                lenses: vec![crate::lenses::ports::ID.to_string()],
+                offline: true,
+            })?;
         }
         Action::Setting { path, value } => {
             let keys: Vec<&str> = path.iter().map(String::as_str).collect();
@@ -379,7 +344,7 @@ fn handle(app: &AppHandle, action: Action) -> Result<()> {
             // (A custom one can still be written into the settings file by hand.)
             if let ["apps", role] = keys.as_slice() {
                 let choice = value.as_str().context("an app is named by text")?;
-                let installed = crate::apps::installed();
+                let installed = apps::installed();
                 let offered = match *role {
                     "editor" => &installed.editors,
                     "terminal" => &installed.terminals,
@@ -409,13 +374,10 @@ fn handle(app: &AppHandle, action: Action) -> Result<()> {
             super::refresh(app);
         }
         Action::ToggleManager { id, enabled } => {
-            if crate::managers::by_id(&id).is_none() {
-                bail!("unknown package manager `{id}`");
-            }
             if enabled {
-                config::remove_from_list(&["managers", "disabled"], &id)?;
+                config::remove_from_list(ListSetting::DisabledManagers, id.as_str())?;
             } else {
-                config::add_to_list(&["managers", "disabled"], &id)?;
+                config::add_to_list(ListSetting::DisabledManagers, id.as_str())?;
             }
             super::toast(
                 app,
@@ -432,12 +394,12 @@ fn handle(app: &AppHandle, action: Action) -> Result<()> {
             let shown = crate::paths::tilde(&path);
             let raw = path.to_string_lossy().into_owned();
             if excluded {
-                config::add_to_list(&["scan", "exclude"], &shown)?;
+                config::add_to_list(ListSetting::ScanExclude, &shown)?;
                 super::toast(app, t!("toast.leavingOut", path = shown), true);
             } else {
                 // The entry may be written either way; remove both spellings.
-                let a = config::remove_from_list(&["scan", "exclude"], &shown)?;
-                let b = config::remove_from_list(&["scan", "exclude"], &raw)?;
+                let a = config::remove_from_list(ListSetting::ScanExclude, &shown)?;
+                let b = config::remove_from_list(ListSetting::ScanExclude, &raw)?;
                 if !(a || b) {
                     bail!(
                         "{shown} is left out through a parent folder or a name in scan.exclude; edit that entry instead"
@@ -449,7 +411,7 @@ fn handle(app: &AppHandle, action: Action) -> Result<()> {
         }
         Action::Autostart { enabled } => {
             if enabled {
-                autostart::install(Kind::Tray, false)?;
+                autostart::install(autostart::Kind::Tray, false)?;
             } else {
                 // Not stopped: the running app is the one whose switch was turned off.
                 autostart::uninstall(false)?;

@@ -1,12 +1,11 @@
 <script lang="ts">
   // A navigation row (h-nav), a pill: the sidebar's pages, Settings' sections. Takes
   // the props of whatever it stands in for, such as a tab.
-  import type { Component, Snippet } from "svelte";
+  import type { Snippet } from "svelte";
+  import type { LucideIcon } from "@lucide/svelte";
   import type { HTMLButtonAttributes } from "svelte/elements";
 
-  // A Lucide icon, or anything drawn at the same size (the GitHub mark).
-  type NavIcon = Component<{ size?: number; strokeWidth?: number; class?: string }>;
-  type Props = HTMLButtonAttributes & { icon: NavIcon; label: string; active?: boolean; trailing?: Snippet };
+  type Props = HTMLButtonAttributes & { icon: LucideIcon; label: string; active?: boolean; trailing?: Snippet };
   let { icon: Icon, label, active = false, trailing, ...rest }: Props = $props();
 </script>
 

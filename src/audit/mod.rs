@@ -15,6 +15,7 @@
 
 pub mod global;
 pub mod lockfiles;
+pub mod publish_times;
 pub mod registry;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -32,7 +33,7 @@ use crate::files;
 use crate::managers::Ctx;
 use crate::paths::{self, tilde};
 use crate::scan;
-use lockfiles::{Ecosystem, Locked, Pkg};
+use lockfiles::{Ecosystem, Locked, Package};
 use registry::Cache;
 
 /// Where a set of packages came from: a lockfile, or a global install.
@@ -45,11 +46,9 @@ pub struct Source {
 
 impl Source {
     pub fn location(&self) -> lenstica_lens::Location {
-        lenstica_lens::Location {
-            label: self.label.clone(),
-            path: self.path.clone(),
-            line: None,
-        }
+        let mut location = lenstica_lens::Location::new(self.label.clone());
+        location.path = self.path.clone();
+        location
     }
 }
 
@@ -105,8 +104,7 @@ impl LockTimes {
     }
 
     fn save(&self) -> Result<()> {
-        files::write_state(&Self::path(), &serde_json::to_string(self)?)
-            .context("cannot save lockfile times")
+        files::save_json(&Self::path(), self).context("cannot save lockfile times")
     }
 
     fn get(&mut self, path: &Path, ctx: &Ctx, git: Option<&Path>) -> Option<DateTime<Utc>> {
@@ -178,7 +176,7 @@ pub fn ignore_matches<'a>(
     )
 }
 
-pub fn ignored(rules: &[String], pkg: &Pkg) -> bool {
+pub fn ignored(rules: &[String], pkg: &Package) -> bool {
     ignore_matches(rules, &pkg.name, &pkg.version)
 }
 
@@ -212,7 +210,7 @@ pub fn collect(cfg: &Config, ctx: &Ctx, roots: &[PathBuf], global: bool) -> Resu
 }
 
 /// Every distinct package that still needs a publish time from a registry.
-pub fn undated(sources: &[Source], cfg: &Config) -> BTreeSet<Pkg> {
+pub fn undated(sources: &[Source], cfg: &Config) -> BTreeSet<Package> {
     sources
         .iter()
         .flat_map(|s| s.entries.iter())
@@ -229,7 +227,7 @@ struct Group {
 }
 
 pub fn classify(sources: &[Source], cache: &Cache, cfg: &Config, ctx: &Ctx) -> Classified {
-    let mut groups: BTreeMap<(Kind, Pkg), Group> = BTreeMap::new();
+    let mut groups: BTreeMap<(Kind, Package), Group> = BTreeMap::new();
     let mut packages = BTreeSet::new();
     let mut unknown = BTreeSet::new();
     for (index, source) in sources.iter().enumerate() {
@@ -244,11 +242,11 @@ pub fn classify(sources: &[Source], cache: &Cache, cfg: &Config, ctx: &Ctx) -> C
                 continue;
             };
             let age_now = (ctx.now - published).num_seconds();
-            let (kind, age_secs) = if age_now < ctx.target_secs() {
+            let (kind, age_secs) = if age_now < cfg.target_secs() {
                 (Kind::TooNew, age_now.max(0))
             } else if let Some(at) = locked_at {
                 let age_then = (at - published).num_seconds();
-                if age_then >= ctx.target_secs() {
+                if age_then >= cfg.target_secs() {
                     continue;
                 }
                 (Kind::LockedWhileTooNew, age_then.max(0))
@@ -273,7 +271,7 @@ pub fn classify(sources: &[Source], cache: &Cache, cfg: &Config, ctx: &Ctx) -> C
         .map(|((kind, pkg), g)| {
             let finding = Finding {
                 kind,
-                ecosystem: pkg.eco,
+                ecosystem: pkg.ecosystem,
                 name: pkg.name,
                 version: pkg.version,
                 published: g.published,
@@ -333,8 +331,8 @@ mod tests {
 
     fn entry(name: &str, published: &str) -> Locked {
         Locked {
-            pkg: Pkg {
-                eco: Ecosystem::Npm,
+            pkg: Package {
+                ecosystem: Ecosystem::Npm,
                 name: name.into(),
                 version: "1.0.0".into(),
             },

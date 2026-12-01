@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use anyhow::{Context, Result};
 use toml_edit::Value;
 
-use super::{Ctx, Manager, Tool, days_text, toml_file_get};
+use super::{Ctx, Manager, ManagerId, Spec, Tool, days_text, toml_file_get};
 use crate::duration::DAY;
 use crate::files;
 use crate::paths;
@@ -35,24 +35,18 @@ fn config_file() -> PathBuf {
     }
 }
 
+const SPEC: Spec = Spec {
+    id: ManagerId::Cargo,
+    name: "Cargo",
+    binaries: &["cargo"],
+    min_version: Version::new(1, 100, 0),
+    setting: "registry.global-min-publish-age",
+    bare_unit: DAY,
+};
+
 impl Manager for Cargo {
-    fn id(&self) -> &'static str {
-        "cargo"
-    }
-    fn name(&self) -> &'static str {
-        "Cargo"
-    }
-    fn binaries(&self) -> &'static [&'static str] {
-        &["cargo"]
-    }
-    fn min_version(&self) -> Version {
-        Version::new(1, 100, 0)
-    }
-    fn setting(&self) -> &'static str {
-        "registry.global-min-publish-age"
-    }
-    fn bare_unit(&self) -> i64 {
-        DAY
+    fn spec(&self) -> &'static Spec {
+        &SPEC
     }
     fn target(&self, days: u32) -> String {
         days_text(days)

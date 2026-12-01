@@ -118,12 +118,9 @@ impl Lens for SafeChain {
                  `npm safe-chain-verify`. Turn this check off on the Lenses page if you do not want it."
             ))
             .link(REPO);
-            return Ok(Report {
-                summary: "Safe Chain is not installed".to_string(),
-                findings: vec![finding],
-                watch,
-                ..Default::default()
-            });
+            return Ok(Report::new(vec![finding])
+                .summary("Safe Chain is not installed")
+                .watch(watch));
         };
 
         let mut loaded = Vec::new();
@@ -197,13 +194,10 @@ impl Lens for SafeChain {
             (true, true) => "Installed, through shims on PATH".to_string(),
             (false, _) => findings[0].title.clone(),
         };
-        Ok(Report {
-            findings,
-            summary,
-            passing,
-            watch,
-            ..Default::default()
-        })
+        Ok(Report::new(findings)
+            .summary(summary)
+            .passing(passing)
+            .watch(watch))
     }
 
     fn fix(&self, cx: &Context, finding: &Finding) -> Result<String> {

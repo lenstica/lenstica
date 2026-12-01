@@ -17,6 +17,7 @@ mod managers;
 mod osv;
 pub mod ports;
 mod projects;
+mod query;
 mod safe_chain;
 mod scripts;
 pub mod shared;
@@ -27,7 +28,7 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 use std::panic::{self, AssertUnwindSafe};
 use std::sync::Arc;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, Result, anyhow, bail};
 use lenstica_lens::{Context, Finding, Lens, Severity};
@@ -35,6 +36,7 @@ use lenstica_lens::{Context, Finding, Lens, Severity};
 use crate::config::Config;
 use crate::managers::Ctx;
 use crate::paths;
+pub use query::Query;
 use store::RunResult;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -86,18 +88,25 @@ fn builtin(lens: impl Lens + 'static, group: Group) -> Registered {
     }
 }
 
-/// Every lens, in display order.
+/// Every lens, in display order, each holding the settings it runs with.
 pub fn registry(cfg: &Config) -> Vec<Registered> {
+    let shared = Arc::new(cfg.clone());
     let mut all = vec![
-        builtin(managers::Managers, Group::Settings),
-        builtin(projects::ProjectSettings, Group::Settings),
-        builtin(age::PackageAge, Group::Dependencies),
-        builtin(osv::Vulnerabilities, Group::Dependencies),
-        builtin(aikido::AikidoMalware, Group::Dependencies),
-        builtin(deprecated::Deprecated, Group::Dependencies),
-        builtin(software::SoftwareAge, Group::Other),
-        builtin(scripts::InstallScripts, Group::Settings),
-        builtin(homebrew::HomebrewUpdates, Group::Settings),
+        builtin(managers::Managers::new(shared.clone()), Group::Settings),
+        builtin(
+            projects::ProjectSettings::new(shared.clone()),
+            Group::Settings,
+        ),
+        builtin(age::PackageAge::new(shared.clone()), Group::Dependencies),
+        builtin(osv::Vulnerabilities::new(&cfg.audit), Group::Dependencies),
+        builtin(aikido::AikidoMalware::new(&cfg.audit), Group::Dependencies),
+        builtin(
+            deprecated::Deprecated::new(shared.clone()),
+            Group::Dependencies,
+        ),
+        builtin(software::SoftwareAge::new(shared), Group::Other),
+        builtin(scripts::InstallScripts::new(cfg), Group::Settings),
+        builtin(homebrew::HomebrewUpdates::new(cfg), Group::Settings),
         builtin(safe_chain::SafeChain, Group::Other),
         builtin(agents::AgentInstructions, Group::Other),
         builtin(ports::ListeningPorts, Group::Other),
@@ -174,25 +183,16 @@ fn settings_json(cfg: &Config, id: &str) -> serde_json::Value {
         .unwrap_or_else(|| serde_json::Value::Object(Default::default()))
 }
 
-pub fn parse_severity(s: &str) -> Option<Severity> {
-    Some(match s.trim().to_ascii_lowercase().as_str() {
-        "info" => Severity::Info,
-        "low" => Severity::Low,
-        "medium" | "moderate" => Severity::Medium,
-        "high" => Severity::High,
-        "critical" => Severity::Critical,
-        _ => return None,
-    })
-}
-
 /// The lowest severity that counts as a problem.
 pub fn threshold(cfg: &Config) -> Severity {
-    parse_severity(&cfg.monitor.alert_severity).unwrap_or(Severity::Medium)
+    cfg.monitor.alert_severity
 }
 
 /// The lowest severity that is notified (`monitor.notify_severity`, else the alert threshold).
 pub fn notify_threshold(cfg: &Config) -> Severity {
-    parse_severity(&cfg.monitor.notify_severity).unwrap_or_else(|| threshold(cfg))
+    cfg.monitor
+        .notify_severity
+        .unwrap_or(cfg.monitor.alert_severity)
 }
 
 /// Whether this lens's findings are notified (`[lenses.<id>] notify`).
@@ -242,19 +242,18 @@ fn with_context<T>(cfg: &Config, id: &str, offline: bool, f: impl FnOnce(&Contex
     let global = cfg.audit.global;
     let inventory =
         || shared::inventory(cfg, &ctx, &roots.paths, global).map(|inv| inv.api.clone());
-    let cx = Context {
-        now: SystemTime::now(),
-        min_days: cfg.min_days,
-        roots: &roots.paths,
-        exclude: &exclude,
-        search_path: &ctx.search,
-        state_dir: paths::state_dir()
+    let mut cx = Context::new(
+        cfg.min_days,
+        &roots.paths,
+        &exclude,
+        &ctx.search,
+        paths::state_dir()
             .join("lenses")
             .join(lenstica_lens::key_part(id)),
-        settings: &settings,
-        offline,
-        inventory: &inventory,
-    };
+        &settings,
+        &inventory,
+    );
+    cx.offline = offline;
     f(&cx)
 }
 
@@ -367,6 +366,30 @@ mod tests {
         assert_eq!(off, ["vulnerabilities", "aikido-malware", "safe-chain"]);
     }
 
+    /// A lens runs on the settings it was built with, never reading the
+    /// settings file itself: Homebrew, looked for on an empty PATH, is absent.
+    #[test]
+    fn a_lens_runs_on_the_settings_it_was_given() {
+        let cfg = Config::default();
+        let r = find(&cfg, "homebrew-updates").unwrap();
+        let settings = serde_json::json!({});
+        let exclude = lenstica_lens::Exclude::default();
+        let inventory = || -> Result<Arc<lenstica_lens::Inventory>> { bail!("not needed") };
+        let cx = Context::new(
+            cfg.min_days,
+            &[],
+            &exclude,
+            std::ffi::OsStr::new(""),
+            std::env::temp_dir(),
+            &settings,
+            &inventory,
+        );
+        assert_eq!(
+            r.lens.run(&cx).unwrap().summary,
+            "Homebrew is not installed"
+        );
+    }
+
     #[test]
     fn a_third_party_lens_turns_on_in_its_own_settings() {
         let cfg: Config = toml::from_str("[lenses.vulnerabilities]\nenabled = true").unwrap();
@@ -433,37 +456,6 @@ mod tests {
         for r in registry(&cfg) {
             let starred = table.contains(&format!("`{}`\\*", r.id()));
             assert_eq!(starred, r.lens.third_party().is_some(), "{}", r.id());
-        }
-    }
-
-    mod properties {
-        use super::*;
-        use proptest::prelude::*;
-
-        proptest! {
-            /// Severities in settings and MCP arguments read in any case,
-            /// with spaces around; nothing else is a severity.
-            #[test]
-            fn severities_read_in_any_case(
-                which in 0usize..5,
-                upper in prop::collection::vec(any::<bool>(), 8),
-                pad in "[ \t]{0,2}",
-            ) {
-                let sev = [Severity::Info, Severity::Low, Severity::Medium, Severity::High, Severity::Critical][which];
-                let written: String = sev
-                    .label()
-                    .chars()
-                    .zip(upper.iter().cycle())
-                    .map(|(c, &u)| if u { c.to_ascii_uppercase() } else { c })
-                    .collect();
-                prop_assert_eq!(parse_severity(&format!("{pad}{written}{pad}")), Some(sev));
-            }
-
-            #[test]
-            fn other_words_are_not_severities(word in "[a-z]{0,10}") {
-                let known = ["info", "low", "medium", "moderate", "high", "critical"];
-                prop_assert_eq!(parse_severity(&word).is_some(), known.contains(&word.as_str()));
-            }
         }
     }
 }

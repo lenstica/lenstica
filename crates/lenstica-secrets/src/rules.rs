@@ -1,6 +1,8 @@
 //! What looks like a secret: known token shapes, and setting and variable names.
 
-use crate::*;
+use std::sync::OnceLock;
+
+use regex::Regex;
 
 pub(crate) fn token_patterns() -> &'static [(&'static str, Regex)] {
     static PATTERNS: OnceLock<Vec<(&'static str, Regex)>> = OnceLock::new();
@@ -154,4 +156,51 @@ pub(crate) fn env_name(key: &str) -> bool {
         && key
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-'))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn classifies_values_without_keeping_them() {
+        assert!(is_secret(
+            "DATABASE_URL",
+            "postgres://app:hunter2hunter2@db.internal:5432/app"
+        ));
+        assert!(is_secret(
+            "GITHUB",
+            "ghp_abcdefghijklmnopqrstuvwxyzABCDEFGHIJ"
+        ));
+        assert!(is_secret("STRIPE_SECRET_KEY", "sk_test_51abcdefghijklmnop"));
+        assert!(!is_secret("API_KEY", ""));
+        assert!(!is_secret("API_KEY", "${API_KEY}"));
+        assert!(!is_secret(
+            "OPENAI_API_KEY",
+            "op://Private/openai/credential"
+        ));
+        assert!(!is_secret("LOG_LEVEL", "debug-verbose-mode"));
+        assert!(!is_secret("AUTH_ENABLED", "true"));
+        assert!(!is_secret(
+            "Authority",
+            "https://login.microsoftonline.com/tenant"
+        ));
+        assert!(!is_secret("TOKENIZER_PATH", "/models/tokenizer.json"));
+        assert!(is_secret("ClientSecret", "abcDEF123456ghiJKL"));
+        assert!(is_secret(
+            "CONDUCTOR_JWT_SECRET_KEY",
+            "abcdefghijklmnop1234"
+        ));
+        assert_eq!(
+            words("CONDUCTOR_JWT_SecretKey"),
+            vec!["conductor", "jwt", "secret", "key"]
+        );
+        assert_eq!(words("DBPassword"), vec!["db", "password"]);
+        assert!(is_secret("JWTSecret", "abcdefghijklmnop1234"));
+        assert!(!is_secret("AUTH_URL", "https://auth.example.com/login"));
+        assert_eq!(
+            token_kind("sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789"),
+            Some("Anthropic API key")
+        );
+    }
 }

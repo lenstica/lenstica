@@ -2,7 +2,9 @@
   // The GitHub mark (Octicons, MIT), sized like a Lucide icon so it can stand
   // in for one, as in a NavItem; a little inset, as a solid mark looks
   // heavier than an outline.
-  let { size = 16, class: cls = "" }: { size?: number; strokeWidth?: number; class?: string } = $props();
+  import type { LucideProps } from "@lucide/svelte";
+
+  let { size = 16, class: cls = "" }: LucideProps = $props();
 </script>
 
 <svg viewBox="-1 -1 18 18" width={size} height={size} class="fill-current {cls}" aria-hidden="true">

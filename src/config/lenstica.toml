@@ -1,0 +1,175 @@
+# Lenstica - the single place that decides how old a package version must be
+# before any package manager on this machine may install it.
+#
+# `lenstica apply` writes this into every detected package manager's own
+# user-level config; the menu bar app and `lenstica watch` keep it that way.
+
+# Minimum age, in days, of a newly published version before it can be installed (1-365).
+# Recommended: 7. Most malicious releases are caught and pulled within a week.
+min_days = 7
+
+[monitor]
+# How often the menu bar app and `lenstica watch` re-check, in minutes.
+interval_minutes = 15
+# Re-apply automatically when a package manager is missing the setting or has a
+# weaker one, including a package manager installed after Lenstica was set up.
+auto_apply = true
+# Show a desktop notification when something needs attention. Turn off one
+# lens's notifications with `notify = false` under [lenses.<id>].
+notify = true
+# Lowest severity that counts as a problem (icon, notifications, `lenstica check`):
+# low, medium, high or critical. Lower findings are still listed.
+alert_severity = "medium"
+# Lowest severity worth a notification, if different: e.g. "high" to be told
+# only about high and critical findings. Empty means alert_severity.
+notify_severity = ""
+# Also notify when Lenstica restores a package manager's setting by itself.
+notify_fixes = true
+
+[managers]
+# Package managers to leave alone, by id: npm, pnpm, yarn, bun, uv, pip, poetry, cargo.
+disabled = []
+# Extra directories to search for package-manager binaries, besides PATH.
+extra_path = []
+
+[scan]
+# Directories searched for project-level configs that weaken the cooldown, such
+# as a pnpm-workspace.yaml with a lower minimumReleaseAge. Project files are
+# reported, never edited. An empty list turns the scan off.
+roots = [__ROOTS__]
+# Folders under the roots to leave out of every search (project settings,
+# lockfiles, secrets, worktrees). A path ("~/Developer/old-stuff") skips that
+# folder and everything below it; a bare name ("fixtures") skips every folder
+# with that name. To search only some repositories, list them in `roots` instead.
+exclude = []
+# Also search every git worktree of each repository found under the roots,
+# wherever it lives (worktree tools often keep them outside the repo, or in a
+# hidden directory the search would otherwise skip).
+worktrees = true
+# How many directory levels below each root to search.
+max_depth = 6
+
+[audit]
+# Also check what is already installed: every lockfile under scan.roots
+# (package-lock, pnpm, Yarn, Bun, uv, Poetry, Cargo) and, with `global`, npm -g,
+# pnpm -g, uv tools, pip --user and cargo install. Flags versions published less than
+# min_days ago, and versions that were that young when their lockfile changed.
+enabled = true
+# How often the menu bar app and `lenstica watch` re-audit, in minutes.
+# Publish times are cached for good, so only new versions cost a lookup.
+interval_minutes = 30
+global = true
+# Packages never to flag, as "name" or "name@version".
+ignore = []
+# Where publish times are looked up. Lockfile entries from any other registry are skipped.
+npm_registry = "https://registry.npmjs.org"
+pypi_url = "https://pypi.org"
+crates_index = "https://index.crates.io"
+
+[install_scripts]
+# Stop dependencies' install scripts from running, the way Shai-Hulud-style
+# worms execute: npm ignore-scripts, Yarn enableScripts: false. (pnpm 10+ and
+# Bun already skip them unless a package is allowed by name.) Off by default
+# because native builds then need their packages allowed explicitly.
+block = false
+
+[homebrew]
+# Homebrew has no minimum-age setting, and `brew install` / `brew upgrade`
+# fetch the newest formulae first. With this on, Lenstica keeps
+# HOMEBREW_NO_AUTO_UPDATE=1 in ~/.homebrew/brew.env, so new versions arrive
+# only when you run `brew update`. Off by default: `brew install` then uses
+# formulae as of your last `brew update`.
+no_auto_update = false
+
+[software]
+# Also check how recently the software itself was published, not only the
+# packages in your projects. None of these can hold back new versions the way
+# the package-manager setting does, so a version younger than min_days is
+# reported after it was installed.
+# npm, pnpm, Yarn, Bun, Deno, uv, pip, Poetry and Cargo themselves.
+package_managers = true
+# Homebrew formulae, dated by when their bottle was published on ghcr.io.
+homebrew = true
+# Homebrew casks (apps), dated by their download's Last-Modified time.
+casks = true
+# Rust toolchains installed with rustup, dated by the Rust release manifest.
+rust_toolchains = true
+# Node.js when it is not from Homebrew, dated by nodejs.org.
+node = true
+# Software never to flag, as "name" or "name@version" (audit.ignore applies too).
+ignore = []
+
+[prompts]
+# Templates for the prompts handed to AI agents (Copy Prompt for AI Agent,
+# `lenstica prompt`, the MCP server). Empty means Lenstica's own; edit them in
+# Settings → AI prompts, which shows the defaults and a preview. {{title}}
+# inserts a value; {{#remedy}}...{{/remedy}} keeps its text only when the value
+# is not empty, {{^remedy}}...{{/remedy}} only when it is. The values are listed
+# in docs/ai-agents.md.
+finding = ""               # one finding
+findings = ""              # several; {{findings}} is each one written with `item`
+item = ""                  # one finding in that list
+
+[window]
+# The window's look: "system" follows the system's light or dark setting;
+# "light" or "dark" keeps to one whatever the system uses.
+appearance = "system"
+# The window's language: "system", or a language code it speaks ("en").
+language = "system"
+
+[updates]
+# Update the app by itself from Lenstica's releases on GitHub. Like the
+# packages it guards, a new version is installed only once it has been out
+# for min_days; Settings → General can install a newer one sooner. Only the
+# app installed from a release updates itself, not `cargo install`.
+automatic = true
+
+[apps]
+# What opens a finding's file or the settings file, shows one in a file
+# manager, and opens a terminal in its folder: "system" uses the system's own
+# (a text editor, Finder or Explorer, Terminal); otherwise an app's name on
+# macOS ("Visual Studio Code", "iTerm", "Path Finder") or a command on Linux
+# and Windows ("code", "konsole", "dolphin"). Settings → General lists the
+# ones installed.
+editor = "system"
+terminal = "system"
+files = "system"
+
+# Other tools can run as lenses. Their findings appear in the menu, the
+# window and notifications like the built-in ones. `format` is `lenstica`
+# (the tool prints Lenstica's JSON report), `gitleaks`, `osv-scanner` or
+# `trufflehog`. With `per_root`, the command runs once per search root and
+# worktree, with `{root}` replaced. Secret values in tool output are discarded.
+#
+# A tool printing Lenstica's report also says where it belongs:
+# `categories = ["secrets"]` (agents, packages, software, secrets, malware,
+# network, privacy); the scanners above have a default.
+#
+# [[external]]
+# id = "gitleaks"
+# command = ["gitleaks", "dir", "{root}", "--report-format", "json", "--report-path", "-", "--no-banner", "--exit-code", "0"]
+# format = "gitleaks"
+# per_root = true
+# interval_minutes = 240
+
+# Per-lens settings: `enabled`, `interval_minutes`, and the lens's own
+# keys. `lenstica lenses` lists the ids. Lenses that rely on a third party
+# are off until you turn them on with `enabled = true`.
+[lenses]
+# [lenses.vulnerabilities]
+# enabled = true           # opt in: sends package names and versions to OSV.dev
+# refresh_hours = 6        # how often OSV.dev is asked again about each package
+# ignore_advisories = []   # e.g. ["GHSA-xxxx-xxxx-xxxx"] once you have assessed it
+# [lenses.secrets]
+# enabled = true
+# max_depth = 6            # folder levels below each root searched for .env and key files
+# [lenses.aikido-malware]
+# enabled = true           # opt in: downloads Aikido Security's malware lists
+# refresh_hours = 6        # how often the Aikido malware lists are downloaded again
+# [lenses.safe-chain]
+# enabled = true           # opt in: recommends installing Aikido Safe Chain
+# [lenses.agent-instructions]
+# ignore = []              # files or folders whose agent instructions you have reviewed, e.g. ["~/.agents/skills/mine"]
+# [lenses.listening-ports]
+# ignore = []              # ports ("5432"), programs ("Orca") or both ("node:3000") you accept on your network
+# max_depth = 6            # how deep to look for CLAUDE.md, AGENTS.md, .claude/, .cursor/ ... in your repositories

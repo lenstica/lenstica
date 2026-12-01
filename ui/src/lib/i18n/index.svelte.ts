@@ -6,6 +6,7 @@
 // To add a language, add `i18n/<code>.json` (see docs/translating.md): the
 // window finds it, and Settings → General → Language offers it.
 import en from "../../../../i18n/en.json";
+import type { Paths } from "../typeUtils";
 
 export type Messages = typeof en;
 
@@ -17,10 +18,7 @@ export type Translation = { [K in keyof Messages]?: Partial<DeepPartial<Messages
 type DeepPartial<T> = { [K in keyof T]?: T[K] extends string ? string : T[K] extends Plural ? Plural : DeepPartial<T[K]> };
 
 /** Every message's key, "settings.title", so a mistyped key fails the type check. */
-type Paths<T, P extends string = ""> = {
-  [K in keyof T & string]: T[K] extends string | { other: string } ? `${P}${K}` : Paths<T[K], `${P}${K}.`>;
-}[keyof T & string];
-export type Key = Paths<Messages>;
+export type Key = Paths<Messages, string | { other: string }>;
 
 const files = import.meta.glob<Translation & { language?: { name?: string } }>("../../../../i18n/*.json", {
   eager: true,
@@ -64,12 +62,12 @@ class I18n {
 export const i18n = new I18n();
 
 function lookup(messages: unknown, key: string): string | Plural | undefined {
-  let at: any = messages;
+  let at: unknown = messages;
   for (const part of key.split(".")) {
     if (at == null || typeof at !== "object") return undefined;
-    at = at[part];
+    at = (at as Record<string, unknown>)[part];
   }
-  return typeof at === "string" || (at && typeof at === "object" && "other" in at) ? at : undefined;
+  return typeof at === "string" || (at && typeof at === "object" && "other" in at) ? (at as string | Plural) : undefined;
 }
 
 function fill(message: string | Plural, values: Record<string, string | number>): string {

@@ -60,8 +60,9 @@ impl Planted {
                 self.github
             ),
         );
-        sb.write_home(
-            ".config/gh/hosts.yml",
+        // The GitHub CLI reads XDG_CONFIG_HOME, which the sandbox sets.
+        sb.write_config_home(
+            "gh/hosts.yml",
             &format!(
                 "github.com:\n    oauth_token: {}\n    user: someone\n",
                 self.github
@@ -206,13 +207,13 @@ fn secret_values_never_leave_the_lens() {
     let planted_files: Vec<std::path::PathBuf> = [
         ".zshrc",
         ".zsh_history",
-        ".config/gh/hosts.yml",
         ".npmrc",
         ".git-credentials",
         "code/app/.env",
     ]
     .iter()
     .map(|rel| sb.home.join(rel))
+    .chain([sb.config_home.join("gh/hosts.yml")])
     .collect();
     for value in planted.values() {
         let holding = sb.files_containing(value);

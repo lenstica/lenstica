@@ -1,6 +1,8 @@
 //! Hidden text: tag characters, bidirectional controls, zero-width and variation characters.
 
-use super::*;
+use std::collections::BTreeMap;
+
+use super::{Hit, Rule};
 
 pub(crate) fn is_tag(c: char) -> bool {
     ('\u{E0000}'..='\u{E007F}').contains(&c)

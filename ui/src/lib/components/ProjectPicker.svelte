@@ -3,9 +3,10 @@
   // projects, This Mac (findings in no repository), or one repository with
   // its worktrees. It only changes what is shown; checks cover everything.
   import { Command, Popover } from "bits-ui";
-  import { Check, ChevronsUpDown, FolderGit2, Laptop, Layers } from "@lucide/svelte";
+  import { Check, ChevronsUpDown, FolderGit2, Laptop, Layers, type LucideIcon } from "@lucide/svelte";
   import { t } from "../i18n/index.svelte";
-  import { ALL, MAC, model } from "../model.svelte";
+  import { model } from "../model.svelte";
+  import { ALL, MAC, repos } from "../repos.svelte";
   import { listSearch, option, popover, popoverOffset } from "../styles";
   import CountBadge from "./CountBadge.svelte";
   import Eyebrow from "./Eyebrow.svelte";
@@ -14,19 +15,19 @@
 
   // Projects with something needing attention first, then by name.
   const projects = $derived(
-    [...model.projects].sort(
+    [...repos.projects].sort(
       (a, b) => (model.alertCounts.get(b.path) ?? 0) - (model.alertCounts.get(a.path) ?? 0) || a.name.localeCompare(b.name),
     ),
   );
-  const scopeIcon = $derived(model.scope === ALL ? Layers : model.scope === MAC ? Laptop : FolderGit2);
+  const scopeIcon = $derived(repos.scope === ALL ? Layers : repos.scope === MAC ? Laptop : FolderGit2);
 
   function pick(scope: string) {
-    model.setScope(scope);
+    repos.setScope(scope);
     open = false;
   }
 </script>
 
-{#snippet row(scope: string, Icon: typeof Laptop, name: string, note: string | null)}
+{#snippet row(scope: string, Icon: LucideIcon, name: string, note: string | null)}
   {@const count = model.alertCounts.get(scope) ?? 0}
   <Command.Item value={scope} keywords={[name, note ?? ""]} onSelect={() => pick(scope)} class="{option} py-1.5">
     <Icon size={14} class="shrink-0 text-muted" />
@@ -38,19 +39,19 @@
       <CountBadge {count} tone="neutral" />
       <span class="sr-only">, {t("nav.needAttention", { count })}</span>
     {/if}
-    <Check size={14} class="shrink-0 {model.scope === scope ? 'opacity-100' : 'opacity-0'}" />
+    <Check size={14} class="shrink-0 {repos.scope === scope ? 'opacity-100' : 'opacity-0'}" />
   </Command.Item>
 {/snippet}
 
 <Popover.Root bind:open>
   <Popover.Trigger
     class="flex h-control w-full items-center gap-[10px] rounded-full border border-line px-[12px] text-left transition-colors hover:border-line-strong hover:bg-hover data-[state=open]:border-rim data-[state=open]:bg-selected"
-    aria-label={t("project.label", { name: model.scopeTitle })}
+    aria-label={t("project.label", { name: repos.scopeTitle })}
     title={t("project.title")}
   >
     {@const Icon = scopeIcon}
     <Icon size={17} strokeWidth={1.8} class="shrink-0 text-muted" />
-    <span class="min-w-0 flex-1 truncate text-base font-medium">{model.scopeTitle}</span>
+    <span class="min-w-0 flex-1 truncate text-base font-medium">{repos.scopeTitle}</span>
     <ChevronsUpDown size={14} class="shrink-0 text-faint" />
   </Popover.Trigger>
   <Popover.Portal>
@@ -75,7 +76,7 @@
                   {/each}
                 </Command.GroupItems>
               </Command.Group>
-            {:else if model.reposStatus === "loading"}
+            {:else if repos.status === "loading"}
               <div class="px-3 py-3 text-sm text-muted">{t("project.looking")}</div>
             {/if}
           </Command.Viewport>

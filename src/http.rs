@@ -52,16 +52,35 @@ pub fn segment(text: &str) -> String {
     out
 }
 
-/// GET every URL, writing response `i` to `dir/i`. A URL that fails (404 for
-/// an unpublished name, say) simply has no file; an error is returned only
+/// GET every URL, with extra curl options for each (`["--head"]`, or
+/// `["--header", "Accept: ..."]`): each response's body in order, `None`
+/// where that one failed (a 404 for an unpublished name, say). An error only
 /// when nothing at all came back, which means the network is down.
-pub fn get_batch(urls: &[String], dir: &Path, search: &OsStr) -> Result<()> {
-    get_batch_with(urls, dir, search, &[])
+///
+/// The bodies wait in a scratch folder under `dir` and are read one at a
+/// time as the iterator is used, so a batch of big documents is never all
+/// in memory; the folder goes when the iterator does.
+pub fn get_many(
+    urls: &[String],
+    extra: &[&str],
+    dir: &Path,
+    search: &OsStr,
+) -> Result<impl Iterator<Item = Option<String>> + use<>> {
+    let scratch = Scratch::new(dir, "get")?;
+    if !urls.is_empty() {
+        get_batch(urls, &scratch.0, search, extra)?;
+    }
+    Ok((0..urls.len()).map(move |i| {
+        let file = scratch.0.join(i.to_string());
+        let body = fs::read_to_string(&file).ok();
+        let _ = fs::remove_file(&file);
+        body
+    }))
 }
 
-/// [`get_batch`] with extra curl options for every URL: `["--head"]`, or
-/// `["--header", "Accept: ..."]`.
-pub fn get_batch_with(urls: &[String], dir: &Path, search: &OsStr, extra: &[&str]) -> Result<()> {
+/// GET every URL, writing response `i` to `dir/i`; a URL that fails simply
+/// has no file.
+fn get_batch(urls: &[String], dir: &Path, search: &OsStr, extra: &[&str]) -> Result<()> {
     let curl = curl(search)?;
     let mut config = String::new();
     // A URL that isn't safe is left out: it gets no response file, as a name
@@ -153,7 +172,7 @@ pub fn post_json(url: &str, body: &str, dir: &Path, search: &OsStr) -> Result<St
 
 /// GET `url`'s body, with extra curl options for it (`["--header", "Accept: ..."]`).
 /// Any HTTP error status is an error.
-#[cfg_attr(not(feature = "tray"), allow(dead_code))] // only the app uses it
+#[cfg(feature = "tray")]
 pub fn get(url: &str, search: &OsStr, extra: &[&str]) -> Result<String> {
     if !safe_url(url) {
         bail!("not an http(s) address: {url:?}");
@@ -184,30 +203,40 @@ pub fn get(url: &str, search: &OsStr, extra: &[&str]) -> Result<String> {
     Ok(out.stdout)
 }
 
-/// Whether a conditional GET brought a new body.
+/// What a conditional GET brought.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Fetched {
-    Modified,
+    /// A new body, and its ETag when the server sent one.
+    Modified { body: String, etag: Option<String> },
     /// 304: the copy whose ETag was sent is current.
     NotModified,
 }
 
-/// GET `url` into `output` unless it still matches the ETag in `etag` (when
-/// that file exists); the new ETag goes to `new_etag`. Any HTTP error status
-/// is an error, so a 404 or 503 is never mistaken for "not modified".
+/// GET `url` unless it still matches `etag` (as an earlier [`Fetched`] gave
+/// it). Any HTTP error status is an error, so a 404 or 503 is never mistaken
+/// for "not modified". Scratch files go under `dir`.
 pub fn get_conditional(
     url: &str,
-    output: &Path,
-    etag: &Path,
-    new_etag: &Path,
+    etag: Option<&str>,
+    dir: &Path,
     search: &OsStr,
 ) -> Result<Fetched> {
     if !safe_url(url) {
         bail!("not an http(s) address: {url:?}");
     }
     let curl = curl(search)?;
+    let scratch = Scratch::new(dir, "download")?;
+    let (output, old_etag, new_etag) = (
+        scratch.0.join("body"),
+        scratch.0.join("etag"),
+        scratch.0.join("new-etag"),
+    );
+    if let Some(etag) = etag {
+        fs::write(&old_etag, etag)
+            .with_context(|| format!("cannot write {}", old_etag.display()))?;
+    }
     let output_arg = output.to_string_lossy();
-    let etag_arg = etag.to_string_lossy();
+    let etag_arg = old_etag.to_string_lossy();
     let new_etag_arg = new_etag.to_string_lossy();
     let mut args = SAFE.to_vec();
     args.extend([
@@ -231,7 +260,7 @@ pub fn get_conditional(
         "--etag-save",
         &new_etag_arg,
     ]);
-    if etag.exists() {
+    if etag.is_some() {
         args.extend(["--etag-compare", &etag_arg]);
     }
     args.push(url);
@@ -239,19 +268,21 @@ pub fn get_conditional(
     if !out.success {
         bail!("GET {url} failed: {}", out.error_text());
     }
-    Ok(if out.stdout.trim() == "304" {
-        Fetched::NotModified
-    } else {
-        Fetched::Modified
+    if out.stdout.trim() == "304" {
+        return Ok(Fetched::NotModified);
+    }
+    Ok(Fetched::Modified {
+        body: fs::read_to_string(&output).with_context(|| format!("{url} returned nothing"))?,
+        etag: fs::read_to_string(&new_etag).ok(),
     })
 }
 
-/// A scratch directory for one batch, removed when dropped. Unique per call:
-/// lenses fetching at the same time never share one.
-pub struct Scratch(pub PathBuf);
+/// A scratch directory for one request or batch, removed when dropped.
+/// Unique per call: lenses fetching at the same time never share one.
+struct Scratch(PathBuf);
 
 impl Scratch {
-    pub fn new(parent: &Path, name: &str) -> Result<Self> {
+    fn new(parent: &Path, name: &str) -> Result<Self> {
         let dir = parent.join(format!("{name}-{}", files::unique_suffix()));
         fs::create_dir_all(&dir).with_context(|| format!("cannot create {}", dir.display()))?;
         Ok(Self(dir))

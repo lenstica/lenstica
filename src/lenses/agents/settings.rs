@@ -1,6 +1,11 @@
 //! Agents' settings files, and finding a line in a file.
 
-use super::*;
+use std::path::Path;
+
+use serde_json::Value;
+
+use super::{Hit, Rule};
+use crate::files;
 
 /// Permission settings that let an injected instruction run unchallenged.
 pub(crate) fn settings_hits(path: &Path, src: &str) -> Vec<Hit> {

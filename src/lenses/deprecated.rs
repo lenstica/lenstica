@@ -2,18 +2,26 @@
 //! yanked (PyPI, crates.io). Read from the same registry documents as publish
 //! times; re-checked weekly.
 
+use std::collections::BTreeSet;
+use std::sync::Arc;
+
 use anyhow::Result;
 use lenstica_lens::{Category, Context, Finding, Lens, Report, Severity, topic};
 
 use super::shared;
-use crate::audit::{
-    self,
-    registry::{Cache, Status},
-};
+use crate::audit;
+use crate::audit::registry::{Cache, Status, Want};
 use crate::config::Config;
-use crate::managers::Ctx;
 
-pub struct Deprecated;
+pub struct Deprecated {
+    cfg: Arc<Config>,
+}
+
+impl Deprecated {
+    pub fn new(cfg: Arc<Config>) -> Self {
+        Self { cfg }
+    }
+}
 
 impl Lens for Deprecated {
     fn id(&self) -> &str {
@@ -30,12 +38,12 @@ impl Lens for Deprecated {
     }
 
     fn run(&self, cx: &Context) -> Result<Report> {
-        let cfg = Config::load()?;
-        let ctx = Ctx::new(&cfg);
-        let inventory = shared::inventory(&cfg, &ctx, cx.roots, cfg.audit.global)?;
+        let cfg = &*self.cfg;
+        let ctx = shared::ctx(cx);
+        let inventory = shared::inventory(cfg, &ctx, cx.roots, cfg.audit.global)?;
         let sources = &inventory.collected.sources;
         let mut cache = Cache::load();
-        let wanted: std::collections::BTreeSet<_> = sources
+        let wanted: BTreeSet<_> = sources
             .iter()
             .flat_map(|s| s.entries.iter())
             .filter(|e| e.public && !audit::ignored(&cfg.audit.ignore, &e.pkg))
@@ -43,7 +51,13 @@ impl Lens for Deprecated {
             .collect();
         let mut passing = Vec::new();
         if !cx.offline
-            && let Err(e) = cache.fill(&wanted, &cfg.audit, &ctx.search, ctx.now, None, true)
+            && let Err(e) = cache.fill(
+                &wanted,
+                &cfg.audit,
+                &ctx.search,
+                ctx.now,
+                Want::DatesAndStatus,
+            )
         {
             passing.push(format!("registry lookups: {e:#}"));
         }
@@ -60,7 +74,12 @@ impl Lens for Deprecated {
                 Status::Fine => continue,
             };
             let mut f = Finding::new(
-                format!("{kind}|{}|{}|{}", pkg.eco.label(), pkg.name, pkg.version),
+                format!(
+                    "{kind}|{}|{}|{}",
+                    pkg.ecosystem.label(),
+                    pkg.name,
+                    pkg.version
+                ),
                 severity,
                 Category::Packages,
                 format!("{} {} is {kind}", pkg.name, pkg.version),
@@ -96,11 +115,6 @@ impl Lens for Deprecated {
                 wanted.len()
             ),
         );
-        Ok(Report {
-            findings,
-            summary,
-            passing,
-            ..Default::default()
-        })
+        Ok(Report::new(findings).summary(summary).passing(passing))
     }
 }

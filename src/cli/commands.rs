@@ -1,6 +1,14 @@
 //! The commands with more to them: editing settings, starting at login, the network and assets.
 
-use crate::*;
+use std::process::ExitCode;
+
+use anyhow::{Context, Result, bail};
+
+use super::args::AutostartAction;
+use super::output::{Style, severity_tag};
+use crate::config::Config;
+use crate::paths::tilde;
+use crate::{apps, assets, autostart, lenses, network};
 
 pub(crate) fn edit(path: &std::path::Path) -> Result<()> {
     let editor = std::env::var("VISUAL")
@@ -8,7 +16,9 @@ pub(crate) fn edit(path: &std::path::Path) -> Result<()> {
         .ok()
         .filter(|e| !e.trim().is_empty());
     let Some(editor) = editor else {
-        return apps::open(apps::Role::Editor, path);
+        // A settings file that does not read leaves the system's own.
+        let apps = Config::load().map(|c| c.apps).unwrap_or_default();
+        return apps::edit(&apps, path);
     };
     let mut parts = editor.split_whitespace();
     let program = parts.next().context("empty $EDITOR")?;
@@ -204,9 +214,7 @@ pub(crate) fn assets_cmd(kind: Option<assets::Kind>, json: bool) -> Result<ExitC
             println!("  {}", s.dim(&format!("Could not read {e}")));
         }
         for note in &d.notes {
-            if let Some((_, text)) = assets::NOTES.iter().find(|(k, _)| k == note) {
-                println!("  {}", s.dim(text));
-            }
+            println!("  {}", s.dim(note.text()));
         }
         if !d.blocked.is_empty() {
             println!(

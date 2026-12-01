@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use anyhow::Result;
 
-use super::{Ctx, Manager, Tool, cli_get, cli_set};
+use super::{Ctx, Manager, ManagerId, Spec, Tool, cli_get, cli_set};
 use crate::duration::DAY;
 use crate::paths;
 use crate::version::Version;
@@ -12,24 +12,18 @@ pub struct Poetry;
 
 const KEY: &str = "solver.min-release-age";
 
+const SPEC: Spec = Spec {
+    id: ManagerId::Poetry,
+    name: "Poetry",
+    binaries: &["poetry"],
+    min_version: Version::new(2, 4, 0),
+    setting: KEY,
+    bare_unit: DAY,
+};
+
 impl Manager for Poetry {
-    fn id(&self) -> &'static str {
-        "poetry"
-    }
-    fn name(&self) -> &'static str {
-        "Poetry"
-    }
-    fn binaries(&self) -> &'static [&'static str] {
-        &["poetry"]
-    }
-    fn min_version(&self) -> Version {
-        Version::new(2, 4, 0)
-    }
-    fn setting(&self) -> &'static str {
-        KEY
-    }
-    fn bare_unit(&self) -> i64 {
-        DAY
+    fn spec(&self) -> &'static Spec {
+        &SPEC
     }
     fn location(&self, _tool: &Tool) -> PathBuf {
         if let Some(dir) = std::env::var_os("POETRY_CONFIG_DIR").filter(|d| !d.is_empty()) {

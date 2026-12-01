@@ -6,7 +6,10 @@
 
 use serde_json::Value;
 
-use super::{Asset, Ctx, Found, Status, day_from_epoch, field, json_items, list_with};
+use super::discover::{Ctx, Found, list_with};
+use super::model::{Asset, Status};
+use super::parse::{day_from_epoch, field, json_items};
+use super::vocabulary::FactKey;
 
 pub(super) fn discover(ctx: &Ctx, found: &mut Found) {
     if let Some(docker) = ctx.find("docker") {
@@ -23,7 +26,7 @@ pub(super) fn discover(ctx: &Ctx, found: &mut Found) {
             &["ps", "--all", "--no-trunc", "--format", "{{json .}}"],
         ) {
             for c in json_items(&out) {
-                found.add(docker_container(&c, &engine));
+                found.assets.push(docker_container(&c, &engine));
             }
         }
     }
@@ -37,7 +40,7 @@ pub(super) fn discover(ctx: &Ctx, found: &mut Found) {
         )
     {
         for c in json_items(&out) {
-            found.add(podman_container(&c));
+            found.assets.push(podman_container(&c));
         }
     }
 }
@@ -89,12 +92,12 @@ fn docker_container(c: &Value, engine: &str) -> Asset {
                 .or_else(|| field(c, &["Status"]))
                 .unwrap_or_default(),
         ))
-        .fact_opt("image", field(c, &["Image"]).map(|i| image_name(&i)))
-        .fact_opt("state", field(c, &["Status"]))
-        .fact_opt("ports", field(c, &["Ports"]))
-        .fact_opt("project", project)
-        .fact_opt("created", created)
-        .fact("id", id.chars().take(12).collect::<String>())
+        .fact_opt(FactKey::Image, field(c, &["Image"]).map(|i| image_name(&i)))
+        .fact_opt(FactKey::State, field(c, &["Status"]))
+        .fact_opt(FactKey::Ports, field(c, &["Ports"]))
+        .fact_opt(FactKey::Project, project)
+        .fact_opt(FactKey::Created, created)
+        .fact(FactKey::Id, id.chars().take(12).collect::<String>())
 }
 
 /// One item of `podman ps --format json`.
@@ -130,17 +133,17 @@ fn podman_container(c: &Value) -> Asset {
         .map(str::to_string);
     Asset::new(format!("podman:{id}"), name, "Podman")
         .status(Status::parse(&field(c, &["State"]).unwrap_or_default()))
-        .fact_opt("image", field(c, &["Image"]).map(|i| image_name(&i)))
-        .fact_opt("state", field(c, &["Status"]))
-        .fact("ports", ports.join(", "))
-        .fact_opt("project", project)
+        .fact_opt(FactKey::Image, field(c, &["Image"]).map(|i| image_name(&i)))
+        .fact_opt(FactKey::State, field(c, &["Status"]))
+        .fact(FactKey::Ports, ports.join(", "))
+        .fact_opt(FactKey::Project, project)
         .fact_opt(
-            "created",
+            FactKey::Created,
             c.get("Created")
                 .and_then(Value::as_i64)
                 .and_then(day_from_epoch),
         )
-        .fact("id", id.chars().take(12).collect::<String>())
+        .fact(FactKey::Id, id.chars().take(12).collect::<String>())
 }
 
 #[cfg(test)]
@@ -154,10 +157,10 @@ mod tests {
         assert_eq!(a.name, "kind-registry");
         assert_eq!(a.source, "Docker Desktop");
         assert_eq!(a.status, Some(Status::Running));
-        assert_eq!(a.get("image"), Some("registry:2"));
-        assert_eq!(a.get("project"), Some("web"));
-        assert_eq!(a.get("created"), Some("2026-09-25"));
-        assert_eq!(a.get("id"), Some("0c6d7ec1b52a"));
+        assert_eq!(a.fact_value(FactKey::Image), Some("registry:2"));
+        assert_eq!(a.fact_value(FactKey::Project), Some("web"));
+        assert_eq!(a.fact_value(FactKey::Created), Some("2026-09-25"));
+        assert_eq!(a.fact_value(FactKey::Id), Some("0c6d7ec1b52a"));
     }
 
     #[test]
@@ -166,8 +169,8 @@ mod tests {
         let a = podman_container(&serde_json::from_str(item).unwrap());
         assert_eq!(a.name, "db");
         assert_eq!(a.status, Some(Status::Stopped));
-        assert_eq!(a.get("ports"), Some("0.0.0.0:5432->5432/tcp"));
-        assert_eq!(a.get("created"), Some("2026-10-21"));
+        assert_eq!(a.fact_value(FactKey::Ports), Some("0.0.0.0:5432->5432/tcp"));
+        assert_eq!(a.fact_value(FactKey::Created), Some("2026-10-21"));
     }
 
     #[test]

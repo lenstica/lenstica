@@ -13,19 +13,20 @@ use serde::Serialize;
 use walkdir::WalkDir;
 
 use crate::config::Config;
-use crate::duration::{DAY, humanize, parse_age};
+use crate::duration::{humanize, parse_age};
 use crate::exec;
 use crate::files;
+use crate::managers::{self, ManagerId};
 use crate::paths::tilde;
 use lenstica_lens::Exclude;
+use lenstica_lens::walk::SKIP_DIRS;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Finding {
     pub path: String,
     #[serde(skip)]
-    #[cfg_attr(not(feature = "tray"), allow(dead_code))]
     pub full_path: PathBuf,
-    pub manager: &'static str,
+    pub manager: ManagerId,
     pub setting: &'static str,
     pub value: String,
     pub age: String,
@@ -40,7 +41,7 @@ enum Format {
 struct Rule {
     /// File name, or a path suffix such as `.cargo/config.toml`.
     file: &'static str,
-    manager: &'static str,
+    manager: ManagerId,
     setting: &'static str,
     format: Format,
 }
@@ -48,7 +49,7 @@ struct Rule {
 impl Rule {
     /// Seconds per unit of a bare number, as the manager itself counts.
     fn bare_unit(&self) -> i64 {
-        crate::managers::by_id(self.manager).map_or(DAY, |m| m.bare_unit())
+        managers::get(self.manager).spec().bare_unit
     }
 }
 
@@ -58,98 +59,80 @@ const CARGO_CRATES_IO: &[&str] = &["registries", "crates-io", "min-publish-age"]
 const RULES: &[Rule] = &[
     Rule {
         file: ".cargo/config.toml",
-        manager: "cargo",
+        manager: ManagerId::Cargo,
         setting: "registry.global-min-publish-age",
         format: Format::Toml(CARGO_GLOBAL),
     },
     Rule {
         file: ".cargo/config.toml",
-        manager: "cargo",
+        manager: ManagerId::Cargo,
         setting: "registries.crates-io.min-publish-age",
         format: Format::Toml(CARGO_CRATES_IO),
     },
     Rule {
         file: ".cargo/config",
-        manager: "cargo",
+        manager: ManagerId::Cargo,
         setting: "registry.global-min-publish-age",
         format: Format::Toml(CARGO_GLOBAL),
     },
     Rule {
         file: ".cargo/config",
-        manager: "cargo",
+        manager: ManagerId::Cargo,
         setting: "registries.crates-io.min-publish-age",
         format: Format::Toml(CARGO_CRATES_IO),
     },
     Rule {
         file: ".npmrc",
-        manager: "npm",
+        manager: ManagerId::Npm,
         setting: "min-release-age",
         format: Format::Ini(None),
     },
     Rule {
         file: ".npmrc",
-        manager: "pnpm",
+        manager: ManagerId::Pnpm,
         setting: "minimum-release-age",
         format: Format::Ini(None),
     },
     Rule {
         file: "pnpm-workspace.yaml",
-        manager: "pnpm",
+        manager: ManagerId::Pnpm,
         setting: "minimumReleaseAge",
         format: Format::Yaml,
     },
     Rule {
         file: ".yarnrc.yml",
-        manager: "yarn",
+        manager: ManagerId::Yarn,
         setting: "npmMinimalAgeGate",
         format: Format::Yaml,
     },
     Rule {
         file: "bunfig.toml",
-        manager: "bun",
+        manager: ManagerId::Bun,
         setting: "install.minimumReleaseAge",
         format: Format::Toml(&["install", "minimumReleaseAge"]),
     },
     Rule {
         file: "uv.toml",
-        manager: "uv",
+        manager: ManagerId::Uv,
         setting: "exclude-newer",
         format: Format::Toml(&["exclude-newer"]),
     },
     Rule {
         file: "pyproject.toml",
-        manager: "uv",
+        manager: ManagerId::Uv,
         setting: "tool.uv.exclude-newer",
         format: Format::Toml(&["tool", "uv", "exclude-newer"]),
     },
     Rule {
         file: "poetry.toml",
-        manager: "poetry",
+        manager: ManagerId::Poetry,
         setting: "solver.min-release-age",
         format: Format::Toml(&["solver", "min-release-age"]),
     },
 ];
 
 /// Directories never worth descending into: dependency trees, build output,
-/// caches, and every hidden directory (`.git`, `.venv`, `.next`, ...).
-const SKIP_DIRS: &[&str] = &[
-    "node_modules",
-    "target",
-    "dist",
-    "build",
-    "out",
-    "coverage",
-    "vendor",
-    "venv",
-    "env",
-    "__pycache__",
-    "site-packages",
-    "bower_components",
-    "Pods",
-    "DerivedData",
-    "Library",
-];
-
+/// caches ([`SKIP_DIRS`]), and every hidden directory but `.cargo`.
 fn skip_dir(name: &OsStr) -> bool {
     let name = name.to_string_lossy();
     // `.cargo` holds a repository's Cargo config; every other hidden directory is skipped.
@@ -429,8 +412,10 @@ fn check(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use std::fs;
+
+    use super::*;
+    use crate::duration::DAY;
 
     #[test]
     fn reports_only_weaker_overrides() {

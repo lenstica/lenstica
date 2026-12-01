@@ -13,7 +13,7 @@ use crate::lenses::{self, store::RunResult};
 use crate::paths;
 
 /// Lens id -> the keys of its alerts the user has opened.
-type Seen = BTreeMap<String, BTreeSet<String>>;
+pub type Seen = BTreeMap<String, BTreeSet<String>>;
 
 fn path() -> PathBuf {
     paths::state_dir().join("seen.json")
@@ -35,28 +35,27 @@ fn alerts(cfg: &Config, results: &BTreeMap<String, RunResult>) -> Seen {
 }
 
 fn save(seen: &Seen) {
-    let written = serde_json::to_string(seen)
-        .map_err(anyhow::Error::from)
-        .and_then(|json| files::write_state(&path(), &json));
-    if let Err(e) = written {
+    if let Err(e) = files::save_json(&path(), seen) {
         eprintln!("lenstica: cannot record what was seen: {e:#}");
     }
 }
 
-/// What was recorded; on the first start with this feature, every current
-/// alert, so an update doesn't turn the icon orange for old findings. A
-/// record that can't be read counts as nothing opened: an alert shown twice
-/// is better than one never shown.
+/// On the first start with this feature (no record yet), record every
+/// current alert as seen, so an update doesn't turn the icon orange for old
+/// findings. Waits for the first results.
+pub fn start(cfg: &Config, results: &BTreeMap<String, RunResult>) {
+    if !results.is_empty() && !path().exists() {
+        save(&alerts(cfg, results));
+    }
+}
+
+/// What was recorded; with no record yet, every current alert (see
+/// [`start`]). A record that can't be read counts as nothing opened: an
+/// alert shown twice is better than one never shown.
 fn recorded(cfg: &Config, results: &BTreeMap<String, RunResult>) -> Seen {
     match files::read_state::<Seen>(&path()) {
         Ok(Some(seen)) => seen,
-        Ok(None) => {
-            let all = alerts(cfg, results);
-            if !results.is_empty() {
-                save(&all);
-            }
-            all
-        }
+        Ok(None) => alerts(cfg, results),
         Err(e) => {
             eprintln!("lenstica: {e:#}; every alert is new again");
             Seen::new()

@@ -1,11 +1,18 @@
 //! npm's tokens in .npmrc.
 
-use crate::*;
+use std::collections::BTreeSet;
+use std::path::Path;
 
-pub(crate) fn npmrc(home: &Path, out: &mut Out) {
-    let path = env_path("NPM_CONFIG_USERCONFIG", home.join(".npmrc"));
-    let Some(src) = read(&path) else {
-        out.passing.push(format!("npm: no {} file", tilde(&path)));
+use lenstica_lens::{Category, Finding, Severity, tilde, topic};
+
+use crate::Out;
+use crate::rules::literal;
+use crate::util::{at, list, read};
+
+/// npm's per-user settings at `path`.
+pub(crate) fn npmrc(path: &Path, out: &mut Out) {
+    let Some(src) = read(path) else {
+        out.passing.push(format!("npm: no {} file", tilde(path)));
         return;
     };
     let registries: BTreeSet<String> = src
@@ -26,17 +33,17 @@ pub(crate) fn npmrc(home: &Path, out: &mut Out) {
         .collect();
     if registries.is_empty() {
         out.passing
-            .push(format!("npm: no tokens in {}", tilde(&path)));
+            .push(format!("npm: no tokens in {}", tilde(path)));
         return;
     }
     out.findings.push(
-        Finding::new(format!("npm-token|{}", list(&registries, 20)), Severity::High, Category::Secrets, format!("npm token stored in {}", tilde(&path))).topic(topic::EXPOSED)
+        Finding::new(format!("npm-token|{}", list(&registries, 20)), Severity::High, Category::Secrets, format!("npm token stored in {}", tilde(path))).topic(topic::EXPOSED)
             .detail(format!(
                 "Registries: {}. With a publish token, malware can push poisoned versions of your packages, which is how \
                  the Shai-Hulud worm spread.",
                 list(&registries, 5)
             ))
             .remedy("Log in only when publishing (`npm login`, then `npm logout`), use granular tokens limited to the packages you publish, and require 2FA for publishing.")
-            .at(at(&path)),
+            .at(at(path)),
     );
 }

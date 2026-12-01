@@ -17,7 +17,9 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use super::{Ctx, Found, Permission, SetBy};
+use super::discover::{Ctx, Found};
+use super::model::{Permission, SetBy};
+use super::vocabulary::{NoteKey, PermissionKey};
 use crate::paths::home;
 
 /// One grant in a TCC database: who holds it, and what.
@@ -30,42 +32,69 @@ pub(super) struct Grant {
 }
 
 /// TCC's service names, and the permission each is.
-const SERVICES: &[(&str, &str)] = &[
-    ("kTCCServiceSystemPolicyAllFiles", "fullDiskAccess"),
-    ("kTCCServiceAccessibility", "accessibility"),
+const SERVICES: &[(&str, PermissionKey)] = &[
+    (
+        "kTCCServiceSystemPolicyAllFiles",
+        PermissionKey::FullDiskAccess,
+    ),
+    ("kTCCServiceAccessibility", PermissionKey::Accessibility),
     // Sending keystrokes and clicks is granted under Accessibility.
-    ("kTCCServicePostEvent", "accessibility"),
-    ("kTCCServiceScreenCapture", "screenRecording"),
-    ("kTCCServiceAudioCapture", "screenRecording"),
-    ("kTCCServiceListenEvent", "inputMonitoring"),
-    ("kTCCServiceAppleEvents", "automation"),
-    ("kTCCServiceDeveloperTool", "developerTools"),
-    ("kTCCServiceSystemPolicyAppBundles", "appManagement"),
-    ("kTCCServiceSystemPolicyAppData", "appData"),
-    ("kTCCServiceEndpointSecurityClient", "endpointSecurity"),
-    ("kTCCServiceRemoteDesktop", "remoteDesktop"),
-    ("kTCCServiceCamera", "camera"),
-    ("kTCCServiceMicrophone", "microphone"),
-    ("kTCCServiceAddressBook", "contacts"),
-    ("kTCCServiceCalendar", "calendars"),
-    ("kTCCServiceReminders", "reminders"),
-    ("kTCCServicePhotos", "photos"),
-    ("kTCCServicePhotosAdd", "photos"),
-    ("kTCCServiceSystemPolicyDesktopFolder", "desktopFolder"),
-    ("kTCCServiceSystemPolicyDocumentsFolder", "documentsFolder"),
-    ("kTCCServiceSystemPolicyDownloadsFolder", "downloadsFolder"),
-    ("kTCCServiceSystemPolicyNetworkVolumes", "networkVolumes"),
+    ("kTCCServicePostEvent", PermissionKey::Accessibility),
+    ("kTCCServiceScreenCapture", PermissionKey::ScreenRecording),
+    ("kTCCServiceAudioCapture", PermissionKey::ScreenRecording),
+    ("kTCCServiceListenEvent", PermissionKey::InputMonitoring),
+    ("kTCCServiceAppleEvents", PermissionKey::Automation),
+    ("kTCCServiceDeveloperTool", PermissionKey::DeveloperTools),
+    (
+        "kTCCServiceSystemPolicyAppBundles",
+        PermissionKey::AppManagement,
+    ),
+    ("kTCCServiceSystemPolicyAppData", PermissionKey::AppData),
+    (
+        "kTCCServiceEndpointSecurityClient",
+        PermissionKey::EndpointSecurity,
+    ),
+    ("kTCCServiceRemoteDesktop", PermissionKey::RemoteDesktop),
+    ("kTCCServiceCamera", PermissionKey::Camera),
+    ("kTCCServiceMicrophone", PermissionKey::Microphone),
+    ("kTCCServiceAddressBook", PermissionKey::Contacts),
+    ("kTCCServiceCalendar", PermissionKey::Calendars),
+    ("kTCCServiceReminders", PermissionKey::Reminders),
+    ("kTCCServicePhotos", PermissionKey::Photos),
+    ("kTCCServicePhotosAdd", PermissionKey::Photos),
+    (
+        "kTCCServiceSystemPolicyDesktopFolder",
+        PermissionKey::DesktopFolder,
+    ),
+    (
+        "kTCCServiceSystemPolicyDocumentsFolder",
+        PermissionKey::DocumentsFolder,
+    ),
+    (
+        "kTCCServiceSystemPolicyDownloadsFolder",
+        PermissionKey::DownloadsFolder,
+    ),
+    (
+        "kTCCServiceSystemPolicyNetworkVolumes",
+        PermissionKey::NetworkVolumes,
+    ),
     (
         "kTCCServiceSystemPolicyRemovableVolumes",
-        "removableVolumes",
+        PermissionKey::RemovableVolumes,
     ),
-    ("kTCCServiceMediaLibrary", "mediaLibrary"),
-    ("kTCCServiceSpeechRecognition", "speechRecognition"),
-    ("kTCCServiceBluetoothAlways", "bluetooth"),
-    ("kTCCServiceMotion", "motion"),
-    ("kTCCServiceFocusStatus", "focus"),
-    ("kTCCServiceWillow", "home"),
-    ("kTCCServiceWebBrowserPublicKeyCredential", "passkeys"),
+    ("kTCCServiceMediaLibrary", PermissionKey::MediaLibrary),
+    (
+        "kTCCServiceSpeechRecognition",
+        PermissionKey::SpeechRecognition,
+    ),
+    ("kTCCServiceBluetoothAlways", PermissionKey::Bluetooth),
+    ("kTCCServiceMotion", PermissionKey::Motion),
+    ("kTCCServiceFocusStatus", PermissionKey::Focus),
+    ("kTCCServiceWillow", PermissionKey::Home),
+    (
+        "kTCCServiceWebBrowserPublicKeyCredential",
+        PermissionKey::Passkeys,
+    ),
 ];
 
 const TCC_QUERY: &str = "SELECT service, client, client_type, auth_value, auth_reason, indirect_object_identifier FROM access";
@@ -92,7 +121,7 @@ pub(super) fn tcc(ctx: &Ctx, found: &mut Found) -> Vec<Grant> {
     )];
     match std::fs::metadata(&user) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            found.notes.push("userPermissionsHidden")
+            found.notes.push(NoteKey::UserPermissionsHidden)
         }
         // There, or there but protected: sqlite3 says which.
         _ => dbs.push(user),
@@ -141,7 +170,7 @@ pub(super) fn parse_tcc(json: &str) -> Vec<Grant> {
             let target = r
                 .get("indirect_object_identifier")
                 .and_then(Value::as_str)
-                .filter(|t| key == "automation" && !t.is_empty() && *t != "UNUSED")
+                .filter(|t| key == PermissionKey::Automation && !t.is_empty() && *t != "UNUSED")
                 .unwrap_or_default();
             Some(Grant {
                 client,
@@ -174,21 +203,22 @@ pub(super) fn system_extensions(ctx: &Ctx) -> Vec<Extension> {
 /// line per kind, then tab-separated rows: enabled, active, team, `id
 /// (version)`, name, `[state]`. Ones on their way out are left out.
 pub(super) fn parse_system_extensions(text: &str) -> Vec<Extension> {
-    let mut kind = "";
+    let mut kind = None;
     let mut out = Vec::new();
     for line in text.lines() {
         if let Some(rest) = line.strip_prefix("--- com.apple.system_extension.") {
             kind = match rest.split_whitespace().next().unwrap_or_default() {
-                "network_extension" => "networkExtension",
-                "endpoint_security" => "endpointSecurity",
-                "driver_extension" => "driverExtension",
-                "cmio" => "cameraExtension",
-                _ => "",
+                "network_extension" => Some(PermissionKey::NetworkExtension),
+                "endpoint_security" => Some(PermissionKey::EndpointSecurity),
+                "driver_extension" => Some(PermissionKey::DriverExtension),
+                "cmio" => Some(PermissionKey::CameraExtension),
+                _ => None,
             };
             continue;
         }
         let cols: Vec<&str> = line.split('\t').collect();
-        if kind.is_empty() || cols.len() < 6 || cols[3] == "bundleID (version)" {
+        let Some(kind) = kind else { continue };
+        if cols.len() < 6 || cols[3] == "bundleID (version)" {
             continue;
         }
         let state = cols[5];
@@ -244,13 +274,13 @@ pub(super) fn flatpak(metadata: &str, overrides: &[String]) -> Vec<Permission> {
     let filesystems = get("filesystems");
     let base = |f: &str| f.split(':').next().unwrap_or(f).to_string();
     if filesystems.iter().any(|f| base(f) == "host") {
-        out.push(Permission::new("allFiles", true));
+        out.push(Permission::new(PermissionKey::AllFiles, true));
     }
     if filesystems
         .iter()
         .any(|f| base(f) == "home" || base(f) == "~")
     {
-        out.push(Permission::new("homeFolder", true));
+        out.push(Permission::new(PermissionKey::HomeFolder, true));
     }
     let system: Vec<String> = filesystems
         .iter()
@@ -258,7 +288,7 @@ pub(super) fn flatpak(metadata: &str, overrides: &[String]) -> Vec<Permission> {
         .cloned()
         .collect();
     if !system.is_empty() {
-        out.push(Permission::new("systemFolders", true).detail(system.join(", ")));
+        out.push(Permission::new(PermissionKey::SystemFolders, true).detail(system.join(", ")));
     }
     let folders: Vec<String> = filesystems
         .iter()
@@ -268,7 +298,7 @@ pub(super) fn flatpak(metadata: &str, overrides: &[String]) -> Vec<Permission> {
         .cloned()
         .collect();
     if !folders.is_empty() {
-        out.push(Permission::new("folders", true).detail(folders.join(", ")));
+        out.push(Permission::new(PermissionKey::Folders, true).detail(folders.join(", ")));
     }
     let talks = |section: &str, name: &str| {
         buses
@@ -276,21 +306,21 @@ pub(super) fn flatpak(metadata: &str, overrides: &[String]) -> Vec<Permission> {
             .is_some_and(|v| v == "talk" || v == "own")
     };
     if talks("Session Bus Policy", "org.freedesktop.Flatpak") {
-        out.push(Permission::new("sandboxEscape", true));
+        out.push(Permission::new(PermissionKey::SandboxEscape, true));
     }
     if talks("Session Bus Policy", "org.freedesktop.secrets") {
-        out.push(Permission::new("keyring", true));
+        out.push(Permission::new(PermissionKey::Keyring, true));
     }
     let sockets = get("sockets");
     for (socket, key) in [
-        ("session-bus", "sessionBus"),
-        ("system-bus", "systemBus"),
-        ("ssh-auth", "sshAgent"),
-        ("gpg-agent", "gpgAgent"),
-        ("x11", "x11"),
-        ("pulseaudio", "audio"),
-        ("pcsc", "smartCards"),
-        ("cups", "printing"),
+        ("session-bus", PermissionKey::SessionBus),
+        ("system-bus", PermissionKey::SystemBus),
+        ("ssh-auth", PermissionKey::SshAgent),
+        ("gpg-agent", PermissionKey::GpgAgent),
+        ("x11", PermissionKey::X11),
+        ("pulseaudio", PermissionKey::Audio),
+        ("pcsc", PermissionKey::SmartCards),
+        ("cups", PermissionKey::Printing),
     ] {
         if sockets.iter().any(|s| s == socket) {
             out.push(Permission::new(key, true));
@@ -298,19 +328,19 @@ pub(super) fn flatpak(metadata: &str, overrides: &[String]) -> Vec<Permission> {
     }
     let devices = get("devices");
     for (device, key) in [
-        ("all", "allDevices"),
-        ("input", "inputDevices"),
-        ("usb", "usb"),
+        ("all", PermissionKey::AllDevices),
+        ("input", PermissionKey::InputDevices),
+        ("usb", PermissionKey::Usb),
     ] {
         if devices.iter().any(|d| d == device) {
             out.push(Permission::new(key, true));
         }
     }
     if get("features").iter().any(|f| f == "devel") {
-        out.push(Permission::new("debugging", true));
+        out.push(Permission::new(PermissionKey::Debugging, true));
     }
     if get("shared").iter().any(|s| s == "network") {
-        out.push(Permission::new("network", true));
+        out.push(Permission::new(PermissionKey::Network, true));
     }
     out
 }
@@ -342,7 +372,7 @@ mod tests {
     use super::*;
 
     fn keys(list: &[Permission]) -> Vec<&str> {
-        list.iter().map(|p| p.key).collect()
+        list.iter().map(|p| p.key.id()).collect()
     }
 
     #[test]
@@ -356,7 +386,7 @@ mod tests {
         ]"#;
         let g = parse_tcc(json);
         assert_eq!(g.len(), 4);
-        assert_eq!(g[0].permission.key, "fullDiskAccess");
+        assert_eq!(g[0].permission.key, PermissionKey::FullDiskAccess);
         assert_eq!(
             g[0].permission.by,
             Some(SetBy::User),
@@ -374,10 +404,10 @@ mod tests {
         let list = parse_system_extensions(text);
         assert_eq!(list.len(), 2);
         assert_eq!(list[0].id, "io.tailscale.ipn.macsys.network-extension");
-        assert_eq!(list[0].permission.key, "networkExtension");
+        assert_eq!(list[0].permission.key, PermissionKey::NetworkExtension);
         assert!(list[0].permission.allowed);
         assert_eq!(list[0].permission.detail, "Tailscale Network Extension");
-        assert_eq!(list[1].permission.key, "cameraExtension");
+        assert_eq!(list[1].permission.key, PermissionKey::CameraExtension);
         assert!(!list[1].permission.allowed);
     }
 

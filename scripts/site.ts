@@ -7,18 +7,17 @@
 // - sitemap.xml listing the pages for search engines (robots.txt, in site/, points to it);
 // - and checks that every link within the site leads to a page, and an anchor to a heading on it.
 //
-// GH_TOKEN, if set, is sent with the request for the latest release (GitHub limits requests
-// without one). With no network the downloads are left out, with a warning.
+// GH_TOKEN, if set, is sent with the requests to GitHub (it limits requests without one). With no network the downloads are left out, with a warning.
 
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { dirname, join, relative } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join, relative } from "node:path";
 import { escape, inline, render } from "./markdown";
+import { INSTALLERS, REPO } from "./release";
 
-const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const API = "https://api.github.com/repos/lenstica/lenstica/releases/latest";
-const REPO_API = "https://api.github.com/repos/lenstica/lenstica";
+const root = join(import.meta.dir, "..");
+/** The repository in GitHub's API. */
+const API = REPO.replace("https://github.com/", "https://api.github.com/repos/");
 const SITE = "https://lenstica.com";
 
 export interface Asset {
@@ -42,11 +41,11 @@ const ICONS = {
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/><path d="m7 8 3 2-3 2"/><path d="M13 12h4"/></svg>',
 };
 
-/** The systems, their installers by how their names end, and what each is. */
-const SYSTEMS: { os: keyof typeof ICONS; name: string; about: string; files: [string, string][] }[] = [
-  { os: "macos", name: "macOS", about: "Apple silicon and Intel · macOS 11 or later", files: [["_macos_universal.dmg", "Download .dmg"]] },
-  { os: "windows", name: "Windows", about: "Windows 10 or later, x64", files: [["_windows_x64-setup.exe", "Installer (.exe)"], ["_windows_x64.msi", ".msi"]] },
-  { os: "linux", name: "Linux", about: "x86-64 · Ubuntu 22.04 or later, or alike", files: [["_linux_amd64.AppImage", "AppImage"], ["_linux_amd64.deb", ".deb"], ["_linux_x86_64.rpm", ".rpm"]] },
+/** The systems and what each is; their installers are release.ts's INSTALLERS. */
+const SYSTEMS: { os: keyof typeof ICONS; name: string; about: string }[] = [
+  { os: "macos", name: "macOS", about: "Apple silicon and Intel · macOS 11 or later" },
+  { os: "windows", name: "Windows", about: "Windows 10 or later, x64" },
+  { os: "linux", name: "Linux", about: "x86-64 · Ubuntu 22.04 or later, or alike" },
 ];
 
 const plainDate = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
@@ -55,11 +54,11 @@ const plainDate = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { d
 export function downloadsHtml(release: GitHubRelease): string | null {
   const version = release.tag_name.replace(/^v/, "");
   const url = (end: string) => release.assets.find((a) => a.name.endsWith(end) && !a.name.endsWith(".sig"))?.browser_download_url;
-  const cards = SYSTEMS.map(({ os, name, about, files }) => {
-    const links = files
-      .map(([end, label], i) => {
-        const href = url(end);
-        return href ? `<a class="btn ${i ? "secondary" : "primary"}" href="${escape(href)}">${escape(label)}</a>` : "";
+  const cards = SYSTEMS.map(({ os, name, about }) => {
+    const links = INSTALLERS.filter((i) => i.system === os && i.download)
+      .map(({ download: end, label }, i) => {
+        const href = url(end!);
+        return href ? `<a class="btn ${i ? "secondary" : "primary"}" href="${escape(href)}">${escape(label!)}</a>` : "";
       })
       .filter(Boolean);
     if (!links.length) return "";
@@ -102,7 +101,7 @@ export function withStars(html: string, stars: number | null): string {
     .replace(marker, () => `<!-- stars --><span class="stars" aria-hidden="true">${starCount(stars)}</span><!-- /stars -->`);
 }
 
-const BLOB = "https://github.com/lenstica/lenstica/blob/main/";
+const BLOB = `${REPO}/blob/main/`;
 
 /** Markdown with links to files in the repository (`docs/x.md`, `../SPEC.md#8`) made links to them on GitHub. */
 export function repositoryLinks(markdown: string): string {
@@ -235,18 +234,16 @@ ${footer}
 `;
 }
 
+/** Every file in `dir`, as the site's paths (`/style.css`, `/changelog/index.html`). */
+const files = (dir: string) => [...new Bun.Glob("**/*").scanSync({ cwd: dir, dot: true })].map((path) => `/${path.replace(/\\/g, "/")}`);
+
 /** Every page in `dir` (`/`, `/changelog/`) and its HTML. */
 function pages(dir: string): Map<string, string> {
-  const found = new Map<string, string>();
-  const walk = (at: string) => {
-    for (const name of readdirSync(at)) {
-      const path = join(at, name);
-      if (statSync(path).isDirectory()) walk(path);
-      else if (name.endsWith(".html")) found.set(`/${relative(dir, path).replace(/\\/g, "/").replace(/index\.html$/, "")}`, readFileSync(path, "utf8"));
-    }
-  };
-  walk(dir);
-  return found;
+  return new Map(
+    files(dir)
+      .filter((path) => path.endsWith(".html"))
+      .map((path) => [path.replace(/index\.html$/, ""), readFileSync(join(dir, path), "utf8")]),
+  );
 }
 
 /**
@@ -270,14 +267,19 @@ export function brokenLinks(pages: Map<string, string>, files: Set<string>): str
   return broken;
 }
 
-async function latestRelease(): Promise<GitHubRelease | null> {
+/** What GitHub's API says about the repository (`path` within it, `/releases/latest`); null when it has no such thing. */
+async function githubJson<T>(path = ""): Promise<T | null> {
   const headers: Record<string, string> = { Accept: "application/vnd.github+json", "User-Agent": "lenstica-site" };
   if (process.env.GH_TOKEN) headers.Authorization = `Bearer ${process.env.GH_TOKEN}`;
+  const response = await fetch(`${API}${path}`, { headers });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
+  return (await response.json()) as T;
+}
+
+async function latestRelease(): Promise<GitHubRelease | null> {
   try {
-    const response = await fetch(API, { headers });
-    if (response.status === 404) return null;
-    if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
-    return (await response.json()) as GitHubRelease;
+    return await githubJson<GitHubRelease>("/releases/latest");
   } catch (e) {
     // On GitHub Actions a failed lookup fails the build, rather than publish a page without downloads.
     if (process.env.CI) throw e;
@@ -302,12 +304,8 @@ export function fingerprint(content: string | Buffer): string {
 
 /** How many stars the repository has; null when GitHub can't be asked (offline). */
 async function repositoryStars(): Promise<number | null> {
-  const headers: Record<string, string> = { Accept: "application/vnd.github+json", "User-Agent": "lenstica-site" };
-  if (process.env.GH_TOKEN) headers.Authorization = `Bearer ${process.env.GH_TOKEN}`;
   try {
-    const response = await fetch(REPO_API, { headers });
-    if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
-    return ((await response.json()) as { stargazers_count: number }).stargazers_count;
+    return (await githubJson<{ stargazers_count: number }>())?.stargazers_count ?? null;
   } catch (e) {
     console.warn(`The star count couldn't be read (${e}); the header leaves it out.`);
     return null;
@@ -347,15 +345,7 @@ async function build(out: string) {
   }
 
   const all = pages(out);
-  const files = new Set<string>();
-  const walk = (at: string) =>
-    readdirSync(at).forEach((name) => {
-      const path = join(at, name);
-      if (statSync(path).isDirectory()) walk(path);
-      else files.add(`/${relative(out, path).replace(/\\/g, "/")}`);
-    });
-  walk(out);
-  const broken = brokenLinks(all, files);
+  const broken = brokenLinks(all, new Set(files(out)));
   if (broken.length) {
     console.error(`Links that lead nowhere:\n${broken.join("\n")}`);
     process.exit(1);

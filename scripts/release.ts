@@ -25,13 +25,11 @@
 // The version is in Cargo.toml and Cargo.lock (tauri.conf.json has none, so Tauri takes Cargo's);
 // releases are tagged `v0.2.0`.
 
-import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 
-const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const root = join(import.meta.dir, "..");
 export const REPO = "https://github.com/lenstica/lenstica";
 const CHANGELOG = join(root, "CHANGELOG.md");
 
@@ -53,14 +51,23 @@ export interface Commit {
   breaking: boolean;
 }
 
-const git = (...args: string[]) => execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+/** What a git command printed; throws if it failed. */
+function git(...args: string[]): string {
+  const { success, stdout } = Bun.spawnSync(["git", ...args], { cwd: root, stdin: "ignore", stdout: "pipe", stderr: "ignore" });
+  if (!success) throw new Error(`git ${args.join(" ")} failed`);
+  return stdout.toString().trim();
+}
 const read = (path: string) => readFileSync(join(root, path), "utf8");
 const write = (path: string, text: string) => writeFileSync(join(root, path), text);
-/** Runs a program, returning whether it succeeded and everything it printed. */
-const run = (program: string, args: string[]) => {
-  const { status, stdout, stderr, error } = spawnSync(program, args, { encoding: "utf8" });
-  return { ok: status === 0, output: `${stdout ?? ""}${stderr ?? ""}${error?.message ?? ""}` };
-};
+/** Runs a program, returning whether it succeeded and everything it printed (or why it couldn't start). */
+function run(program: string, args: string[]): { ok: boolean; output: string } {
+  try {
+    const { success, stdout, stderr } = Bun.spawnSync([program, ...args], { stdout: "pipe", stderr: "pipe" });
+    return { ok: success, output: `${stdout.toString()}${stderr.toString()}` };
+  } catch (e) {
+    return { ok: false, output: e instanceof Error ? e.message : String(e) };
+  }
+}
 
 /** Why `title` doesn't follow the convention, or null if it does. */
 export function titleProblem(title: string): string | null {
@@ -328,17 +335,23 @@ export function notesOf(changelog: string, version: string): string {
 }
 
 /**
- * The installs each update package is for, by how its name ends: the app looks for
- * `{os}-{arch}-{installer}` in the manifest (tauri-plugin-updater). One Mac app is for both.
+ * Every installer and update package a release has, by how Tauri's name for it ends: the system
+ * it's for; for an update package, the installs it updates, as the app looks for them in the
+ * manifest (`{os}-{arch}-{installer}`, tauri-plugin-updater; one Mac app is for both); and for an
+ * installer, how its download's name ends once named (downloadName) and what the website calls it,
+ * the first of a system's being its main download.
  */
-const PACKAGES: [string, (arch: string) => string[]][] = [
-  [".app.tar.gz", () => ["darwin-aarch64-app", "darwin-x86_64-app"]],
-  ["-setup.exe", (arch) => [`windows-${arch}-nsis`]],
-  [".msi", (arch) => [`windows-${arch}-msi`]],
-  [".AppImage", (arch) => [`linux-${arch}-appimage`]],
-  [".deb", (arch) => [`linux-${arch}-deb`]],
-  [".rpm", (arch) => [`linux-${arch}-rpm`]],
+export const INSTALLERS: { end: string; system: "macos" | "windows" | "linux"; updates?: (arch: string) => string[]; download?: string; label?: string }[] = [
+  { end: ".dmg", system: "macos", download: "_macos_universal.dmg", label: "Download .dmg" },
+  { end: ".app.tar.gz", system: "macos", updates: () => ["darwin-aarch64-app", "darwin-x86_64-app"] },
+  { end: "-setup.exe", system: "windows", updates: (arch) => [`windows-${arch}-nsis`], download: "_windows_x64-setup.exe", label: "Installer (.exe)" },
+  { end: ".msi", system: "windows", updates: (arch) => [`windows-${arch}-msi`], download: "_windows_x64.msi", label: ".msi" },
+  { end: ".AppImage", system: "linux", updates: (arch) => [`linux-${arch}-appimage`], download: "_linux_amd64.AppImage", label: "AppImage" },
+  { end: ".deb", system: "linux", updates: (arch) => [`linux-${arch}-deb`], download: "_linux_amd64.deb", label: ".deb" },
+  { end: ".rpm", system: "linux", updates: (arch) => [`linux-${arch}-rpm`], download: "_linux_x86_64.rpm", label: ".rpm" },
 ];
+/** The installer or update package a file is, by how its name ends. */
+const installerOf = (file: string) => INSTALLERS.find(({ end }) => file.endsWith(end));
 
 export interface Manifest {
   version: string;
@@ -352,7 +365,7 @@ export function manifestOf(version: string, signatures: Record<string, string>, 
   for (const [name, signature] of Object.entries(signatures)) {
     if (!name.endsWith(".sig")) continue;
     const file = name.slice(0, -".sig".length);
-    const targets = PACKAGES.find(([end]) => file.endsWith(end))?.[1];
+    const targets = installerOf(file)?.updates;
     if (!targets) continue;
     const arch = /aarch64|arm64/.test(file) ? "aarch64" : "x86_64";
     const url = `${REPO}/releases/download/v${version}/${encodeURIComponent(file)}`;
@@ -365,20 +378,9 @@ export function manifestOf(version: string, signatures: Record<string, string>, 
 
 /** Every kind of install a release must update: an alpha has no .rpm, as an RPM's version can't hold "-". */
 export function expectedPlatforms(version: string): string[] {
-  const all = ["darwin-aarch64-app", "darwin-x86_64-app", "windows-x86_64-nsis", "windows-x86_64-msi", "linux-x86_64-appimage", "linux-x86_64-deb", "linux-x86_64-rpm"];
+  const all = INSTALLERS.flatMap((i) => i.updates?.("x86_64") ?? []);
   return version.includes("-") ? all.filter((p) => !p.endsWith("-rpm")) : all;
 }
-
-/** The system each download is for, by how its name ends. */
-const SYSTEMS: [string, string][] = [
-  [".dmg", "macos"],
-  [".app.tar.gz", "macos"],
-  ["-setup.exe", "windows"],
-  [".msi", "windows"],
-  [".AppImage", "linux"],
-  [".deb", "linux"],
-  [".rpm", "linux"],
-];
 
 /**
  * A download's name with the system it's for after the version, as Tauri names it otherwise, in
@@ -390,7 +392,7 @@ const SYSTEMS: [string, string][] = [
  * file. Other files keep their names, and a name already given is kept.
  */
 export function downloadName(file: string, version: string): string {
-  const system = SYSTEMS.find(([end]) => file.replace(/\.sig$/, "").endsWith(end))?.[1];
+  const system = installerOf(file.replace(/\.sig$/, ""))?.system;
   if (!system) return file;
   const lower = file.replace(/^Lenstica(?=[_.-])/, "lenstica");
   const named = lower.startsWith("lenstica.app.tar.gz") ? `lenstica_${version}_universal${lower.slice("lenstica".length)}` : lower;
@@ -431,21 +433,26 @@ function checkMacSignature(target: string, identity: string, notarized: boolean)
       .map((dir) => join(dir, kind))
       .filter((dir) => existsSync(dir))
       .flatMap((dir) => readdirSync(dir).filter((name) => name.endsWith(end)).map((name) => join(dir, name)));
-  const checks = (path: string): [string, boolean, string][] => {
+  /** What was checked about the app or disk image at `path`, whether it holds, and what the tool said. */
+  const checks = (path: string): { what: string; ok: boolean; output: string }[] => {
     const app = path.endsWith(".app");
     const verified = run("codesign", ["--verify", "--deep", "--strict", "--verbose=2", path]);
     const { output } = run("codesign", ["--display", "--verbose=2", path]);
-    const signed: [string, boolean, string][] = [
-      ["valid", verified.ok, verified.output],
-      [`signed by ${identity}`, output.includes(`Authority=${identity}\n`) && output.includes(`TeamIdentifier=${team}\n`), output],
-      ["timestamped", /^Timestamp=/m.test(output), output],
-      ...(app ? [["hardened", /^CodeDirectory .*flags=0x[0-9a-f]+\([^)]*runtime/m.test(output), output] as [string, boolean, string]] : []),
+    const signed = [
+      { what: "valid", ...verified },
+      { what: `signed by ${identity}`, ok: output.includes(`Authority=${identity}\n`) && output.includes(`TeamIdentifier=${team}\n`), output },
+      { what: "timestamped", ok: /^Timestamp=/m.test(output), output },
+      ...(app ? [{ what: "hardened", ok: /^CodeDirectory .*flags=0x[0-9a-f]+\([^)]*runtime/m.test(output), output }] : []),
     ];
     if (!notarized) return signed;
     const context = app ? ["--type", "execute"] : ["--type", "open", "--context", "context:primary-signature"];
     const assessed = run("spctl", ["--assess", "--verbose=2", ...context, path]);
     const stapled = run("xcrun", ["stapler", "validate", path]);
-    return [...signed, ["notarized", assessed.ok && assessed.output.includes("source=Notarized Developer ID"), assessed.output], ["stapled", stapled.ok, stapled.output]];
+    return [
+      ...signed,
+      { what: "notarized", ok: assessed.ok && assessed.output.includes("source=Notarized Developer ID"), output: assessed.output },
+      { what: "stapled", ...stapled },
+    ];
   };
 
   const packages = bundled("macos", ".app.tar.gz");
@@ -454,7 +461,8 @@ function checkMacSignature(target: string, identity: string, notarized: boolean)
   try {
     const updates = packages.flatMap((file) => {
       const into = mkdtempSync(join(unpacked, "package-"));
-      execFileSync("tar", ["-xzf", file, "-C", into]);
+      const unpacking = run("tar", ["-xzf", file, "-C", into]);
+      if (!unpacking.ok) throw new Error(`${file} couldn't be unpacked: ${unpacking.output}`);
       return readdirSync(into).filter((name) => name.endsWith(".app")).map((name) => join(into, name));
     });
     const apps = bundled("macos", ".app");
@@ -464,13 +472,13 @@ function checkMacSignature(target: string, identity: string, notarized: boolean)
     }
     for (const path of [...apps, ...updates, ...images]) {
       const all = checks(path);
-      const failed = all.filter(([, ok]) => !ok);
+      const failed = all.filter((c) => !c.ok);
       if (failed.length) {
         wrong++;
-        const said = [...new Set(failed.map(([, , output]) => output.trim()))].join("\n");
-        console.error(`${path} isn't ${failed.map(([what]) => what).join(", ")}\n${said}`);
+        const said = [...new Set(failed.map((c) => c.output.trim()))].join("\n");
+        console.error(`${path} isn't ${failed.map((c) => c.what).join(", ")}\n${said}`);
       } else {
-        console.log(`${path}: ${all.map(([what]) => what).join(", ")}`);
+        console.log(`${path}: ${all.map((c) => c.what).join(", ")}`);
       }
     }
   } finally {

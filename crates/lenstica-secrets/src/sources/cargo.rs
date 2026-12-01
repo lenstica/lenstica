@@ -1,6 +1,13 @@
 //! Cargo's registry tokens.
 
-use crate::*;
+use std::collections::BTreeSet;
+use std::path::Path;
+
+use lenstica_lens::{Category, Finding, Severity, tilde, topic};
+
+use crate::Out;
+use crate::rules::literal;
+use crate::util::{at, ini_sections, list, read};
 
 /// `cargo login` without a credential provider stores the token in plain text.
 /// `dir` is `$CARGO_HOME` (default `~/.cargo`).
@@ -43,4 +50,28 @@ pub(crate) fn cargo_credentials(dir: &Path, out: &mut Out) {
     }
     out.passing
         .push("Cargo: no registry token in plain text".to_string());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finds_cargo_tokens_by_registry() {
+        let base = std::env::temp_dir().join(format!("lenstica-cargo-{}", std::process::id()));
+        let cargo = base.join(".cargo");
+        std::fs::create_dir_all(&cargo).unwrap();
+        std::fs::write(
+            cargo.join("credentials.toml"),
+            "[registry]\ntoken = \"cio_abcdefghijklmnopqrstuvwxyz\"\n\n[registries.corp]\ntoken = \"corp-0123456789abcdef\"\n",
+        )
+        .unwrap();
+        let mut out = Out::default();
+        cargo_credentials(&cargo, &mut out);
+        let f = &out.findings[0];
+        assert_eq!(f.severity, Severity::High);
+        assert!(f.detail.contains("corp, crates.io"), "{}", f.detail);
+        assert!(!serde_json::to_string(f).unwrap().contains("cio_abcdef"));
+        std::fs::remove_dir_all(&base).unwrap();
+    }
 }

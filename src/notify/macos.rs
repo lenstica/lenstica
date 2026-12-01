@@ -1,35 +1,12 @@
+//! macOS notifications: posted as Lenstica.app when it is installed, else
+//! with `osascript`.
+
+use std::process::Command;
 use std::sync::OnceLock;
 
-use anyhow::Result;
-use lenstica_lens::Category;
+use anyhow::{Context, Result, bail};
 
-/// What a notification is about, so clicking it can open it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Opens {
-    /// One finding, in its category's page.
-    Finding {
-        category: Category,
-        lens: String,
-        key: String,
-    },
-    /// Several findings: their category's page.
-    Category(Category),
-}
-
-type Handler = Box<dyn Fn(Opens) + Send + Sync>;
-static ON_CLICK: OnceLock<Handler> = OnceLock::new();
-
-/// What to do when a notification is clicked; set once, by the menu bar app,
-/// which opens it in the window. Without it (the CLI) clicks open nothing.
-#[cfg_attr(not(feature = "tray"), allow(dead_code))]
-pub fn on_click(handler: impl Fn(Opens) + Send + Sync + 'static) {
-    let _ = ON_CLICK.set(Box::new(handler));
-}
-
-/// Show a desktop notification that opens nothing when clicked.
-pub fn send(title: &str, body: &str) -> Result<()> {
-    send_about(title, body, None)
-}
+use super::{ON_CLICK, Opens};
 
 /// Show a desktop notification.
 ///
@@ -45,10 +22,9 @@ pub fn send(title: &str, body: &str) -> Result<()> {
 /// NSUserNotification path, which posts on behalf of a bundle identifier.
 /// Without the app, `osascript` is the fallback; it shows no icon.
 ///
-/// With `opens` and a click handler ([`on_click`]), the notification is
+/// With `opens` and a click handler ([`super::on_click`]), the notification is
 /// watched on a thread of its own until it is clicked or dismissed, and a
 /// click calls the handler.
-#[cfg(target_os = "macos")]
 pub fn send_about(title: &str, body: &str, opens: Option<Opens>) -> Result<()> {
     if let (Some(opens), Some(_)) = (opens, ON_CLICK.get())
         && app_installed()
@@ -84,7 +60,6 @@ pub fn send_about(title: &str, body: &str, opens: Option<Opens>) -> Result<()> {
 }
 
 /// How notifications are delivered from this process, for `lenstica test-notification`.
-#[cfg(target_os = "macos")]
 pub fn route() -> &'static str {
     if app_installed() {
         "as Lenstica.app, with its icon"
@@ -93,14 +68,7 @@ pub fn route() -> &'static str {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
-pub fn route() -> &'static str {
-    "through the desktop notification service"
-}
-
-#[cfg(target_os = "macos")]
 fn app_installed() -> bool {
-    use std::sync::OnceLock;
     // Attribution is process-wide and can be set once.
     static APP: OnceLock<bool> = OnceLock::new();
     *APP.get_or_init(|| {
@@ -111,11 +79,9 @@ fn app_installed() -> bool {
 }
 
 /// The bundle identifier in tauri.conf.json (or tauri.dev.conf.json).
-#[cfg(target_os = "macos")]
 const BUNDLE_ID: &str = crate::flavor::BUNDLE_ID;
 
 /// Post as Lenstica.app; `Ok(false)` when the app is not installed.
-#[cfg(target_os = "macos")]
 fn as_app(title: &str, body: &str) -> Result<bool> {
     let installed = app_installed();
     if !installed {
@@ -130,9 +96,7 @@ fn as_app(title: &str, body: &str) -> Result<bool> {
     Ok(true)
 }
 
-#[cfg(target_os = "macos")]
 fn osascript(title: &str, body: &str) -> Result<()> {
-    use anyhow::{Context, bail};
     // osascript ships with every macOS and needs no app bundle or entitlement.
     let quote = |s: &str| format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""));
     let script = format!(
@@ -140,7 +104,7 @@ fn osascript(title: &str, body: &str) -> Result<()> {
         quote(body),
         quote(title)
     );
-    let out = std::process::Command::new("/usr/bin/osascript")
+    let out = Command::new("/usr/bin/osascript")
         .arg("-e")
         .arg(script)
         .output()
@@ -148,16 +112,5 @@ fn osascript(title: &str, body: &str) -> Result<()> {
     if !out.status.success() {
         bail!("osascript: {}", String::from_utf8_lossy(&out.stderr).trim());
     }
-    Ok(())
-}
-
-/// Elsewhere a click opens nothing yet: `opens` is unused.
-#[cfg(not(target_os = "macos"))]
-pub fn send_about(title: &str, body: &str, _opens: Option<Opens>) -> Result<()> {
-    notify_rust::Notification::new()
-        .appname(crate::flavor::NAME)
-        .summary(title)
-        .body(body)
-        .show()?;
     Ok(())
 }

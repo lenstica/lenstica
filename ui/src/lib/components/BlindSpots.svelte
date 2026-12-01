@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  import type { Settings } from "@lucide/svelte";
+  import type { LucideIcon } from "@lucide/svelte";
 
   /** One thing a page could not include, why, and what to do about it. */
   export type BlindSpot = {
@@ -9,7 +9,7 @@
     lines?: string[];
     /** What resolves it, as an icon button beside it (the label is its name
         and tooltip); `busy` while that is under way, spinning. */
-    action?: { label: string; icon: typeof Settings; onclick: () => void; busy?: boolean };
+    action?: { label: string; icon: LucideIcon; onclick: () => void; busy?: boolean };
   };
 </script>
 
@@ -59,8 +59,9 @@
                   icon={spot.action.busy ? LoaderCircle : spot.action.icon}
                   label={spot.action.label}
                   disabled={spot.action.busy}
+                  busy={spot.action.busy}
                   onclick={spot.action.onclick}
-                  class={spot.action.busy ? "disabled:opacity-100 [&_svg]:animate-spin motion-reduce:[&_svg]:animate-none" : ""}
+                  class={spot.action.busy ? "disabled:opacity-100" : ""}
                 />
               {/if}
             </li>

@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use anyhow::Result;
 
-use super::{Ctx, Gate, Manager, Tool, default_gate};
+use super::{Ctx, Gate, Manager, ManagerId, Spec, Tool, default_gate};
 use crate::duration::MINUTE;
 use crate::files;
 use crate::paths;
@@ -22,24 +22,18 @@ fn rc_path() -> PathBuf {
     paths::home().join(".yarnrc.yml")
 }
 
+const SPEC: Spec = Spec {
+    id: ManagerId::Yarn,
+    name: "Yarn",
+    binaries: &["yarn"],
+    min_version: Version::new(4, 10, 0),
+    setting: KEY,
+    bare_unit: MINUTE,
+};
+
 impl Manager for Yarn {
-    fn id(&self) -> &'static str {
-        "yarn"
-    }
-    fn name(&self) -> &'static str {
-        "Yarn"
-    }
-    fn binaries(&self) -> &'static [&'static str] {
-        &["yarn"]
-    }
-    fn min_version(&self) -> Version {
-        Version::new(4, 10, 0)
-    }
-    fn setting(&self) -> &'static str {
-        KEY
-    }
-    fn bare_unit(&self) -> i64 {
-        MINUTE
+    fn spec(&self) -> &'static Spec {
+        &SPEC
     }
     /// Minutes, or (Yarn 4.11+) a duration string; each project runs its own Yarn.
     fn accepts(&self, _raw: &str) -> bool {
@@ -53,7 +47,7 @@ impl Manager for Yarn {
             Some(v) if v.major < 2 => Gate::Note(
                 "global yarn is Yarn Classic, which has no age gate; projects on Yarn 4.10+ still read this".to_string(),
             ),
-            other => default_gate(self.min_version(), other),
+            other => default_gate(SPEC.min_version, other),
         }
     }
     fn read(&self, _tool: &Tool, _ctx: &Ctx) -> Result<Option<String>> {

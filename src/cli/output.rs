@@ -1,6 +1,16 @@
 //! What the CLI prints: the overview, findings, lenses and package managers, with colour on a terminal.
 
-use crate::*;
+use std::collections::BTreeMap;
+use std::io::IsTerminal;
+
+use lenstica_lens::{Finding, Severity};
+
+use crate::config::Config;
+use crate::duration::{DAY, HOUR, MINUTE};
+use crate::lenses::store::RunResult;
+use crate::managers::Action;
+use crate::paths::tilde;
+use crate::{config, lenses, managers, prompt};
 
 pub(crate) fn ago(t: chrono::DateTime<chrono::Utc>) -> String {
     let secs = (chrono::Utc::now() - t).num_seconds().max(0);
@@ -249,11 +259,12 @@ pub(crate) fn print_managers() {
     let s = Style::detect();
     println!("{}", s.bold("Configured by Lenstica:"));
     for m in managers::all() {
+        let spec = m.spec();
         println!(
             "  {:<7} {:<26} {}  {}",
-            m.id(),
-            m.setting(),
-            s.dim(&format!("needs ≥ {}", m.min_version())),
+            spec.id.as_str(),
+            spec.setting,
+            s.dim(&format!("needs ≥ {}", spec.min_version)),
             s.dim(&format!("{EXAMPLE_DAYS} days = {}", m.target(EXAMPLE_DAYS)))
         );
     }

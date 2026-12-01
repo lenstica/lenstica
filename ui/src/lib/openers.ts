@@ -19,7 +19,7 @@ const SHORT: Record<string, string> = {
 };
 
 const picked = (role: Role): string | null => {
-  const v = String(model.state?.settings?.apps?.[role] ?? "system").trim();
+  const v = (model.state?.settings.apps[role] ?? "system").trim();
   return v && v !== "system" ? v : null;
 };
 

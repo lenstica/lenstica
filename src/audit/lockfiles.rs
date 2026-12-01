@@ -7,40 +7,18 @@ use std::path::Path;
 
 use anyhow::{Context, Result};
 use chrono::{DateTime, Utc};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::Value;
 
 use crate::duration::unquote;
 use crate::files;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Ecosystem {
-    Npm,
-    Pypi,
-    Crates,
-}
-
-impl Ecosystem {
-    pub fn label(self) -> &'static str {
-        match self {
-            Ecosystem::Npm => "npm",
-            Ecosystem::Pypi => "pypi",
-            Ecosystem::Crates => "crates",
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct Pkg {
-    pub eco: Ecosystem,
-    pub name: String,
-    pub version: String,
-}
+/// The lens API's own types: what Lenstica reads is what lenses get.
+pub use lenstica_lens::{Ecosystem, Package};
 
 #[derive(Debug, Clone)]
 pub struct Locked {
-    pub pkg: Pkg,
+    pub pkg: Package,
     /// Publish time recorded in the lockfile itself (uv records upload times).
     pub published: Option<DateTime<Utc>>,
     /// From a public registry, so its name may be looked up there. uv keeps
@@ -92,8 +70,8 @@ fn npm(name: &str, version: &str) -> Option<Locked> {
         .and_then(split_spec)
         .unwrap_or((name, version));
     (!name.is_empty() && is_release(version)).then(|| Locked {
-        pkg: Pkg {
-            eco: Ecosystem::Npm,
+        pkg: Package {
+            ecosystem: Ecosystem::Npm,
             name: name.to_string(),
             version: version.to_string(),
         },
@@ -104,8 +82,8 @@ fn npm(name: &str, version: &str) -> Option<Locked> {
 
 fn pypi(name: &str, version: &str, published: Option<DateTime<Utc>>, public: bool) -> Locked {
     Locked {
-        pkg: Pkg {
-            eco: Ecosystem::Pypi,
+        pkg: Package {
+            ecosystem: Ecosystem::Pypi,
             name: name.to_string(),
             version: version.to_string(),
         },
@@ -428,8 +406,8 @@ fn cargo_lock(src: &str) -> Result<Vec<Locked>> {
         // No source: a workspace member. git+, path and other registries have no public publish time.
         .filter(|p| p.source.as_deref().is_some_and(is_crates_io))
         .map(|p| Locked {
-            pkg: Pkg {
-                eco: Ecosystem::Crates,
+            pkg: Package {
+                ecosystem: Ecosystem::Crates,
                 name: p.name,
                 version: p.version,
             },

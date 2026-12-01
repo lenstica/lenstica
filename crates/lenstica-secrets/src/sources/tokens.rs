@@ -1,6 +1,12 @@
 //! Files that hold a token or password in plain text: the GitHub CLI's hosts, git credentials, .netrc, PyPI and Terraform.
 
-use crate::*;
+use std::path::{Path, PathBuf};
+
+use lenstica_lens::{Category, Finding, Severity, topic};
+
+use crate::Out;
+use crate::rules::literal;
+use crate::util::{at, ini_sections, read};
 
 /// A file whose content alone means a plaintext credential.
 pub(crate) struct TokenFile {
@@ -11,13 +17,14 @@ pub(crate) struct TokenFile {
     holds_credential: fn(&str) -> bool,
 }
 
-pub(crate) fn has_url_password(src: &str) -> bool {
+fn has_url_password(src: &str) -> bool {
     src.lines().any(|l| l.contains("://") && l.contains('@'))
 }
 
 /// Files whose mere content means a plaintext credential.
-pub(crate) fn simple_token_files(home: &Path, out: &mut Out) {
-    let gh = env_path("GH_CONFIG_DIR", home.join(".config").join("gh")).join("hosts.yml");
+/// Those in the home folder, and the GitHub CLI's in its folder, `gh_dir`.
+pub(crate) fn simple_token_files(home: &Path, gh_dir: &Path, out: &mut Out) {
+    let gh = gh_dir.join("hosts.yml");
     let checks = [
         TokenFile {
             path: gh,

@@ -4,45 +4,23 @@
   import { post } from "../api";
   import IconButton from "../components/IconButton.svelte";
   import LinkButton from "../components/LinkButton.svelte";
-  import PathActions from "../components/PathActions.svelte";
+  import PathLine from "../components/PathLine.svelte";
   import SectionHeading from "../components/SectionHeading.svelte";
   import SeverityIcon from "../components/SeverityIcon.svelte";
   import { t } from "../i18n/index.svelte";
-  import { model, topicTitle } from "../model.svelte";
-  import { shortPath } from "../paths";
+  import { topicTitle } from "../categories";
+  import { advisoriesIn, advisoriesOf, advisoryUrl, listenerOf, packageOf } from "../findings";
+  import { model } from "../model.svelte";
   import { option, popover, popoverOffset } from "../styles";
-  import type { Category, Item, Severity } from "../types";
+  import type { Category, Item } from "../types";
 
   let { item, category }: { item: Item; category: Category } = $props();
 
-  // Dependency findings' keys are `<kind>|<ecosystem>|<name>|<version>[|<advisories>]`.
-  const DEP_KINDS = ["vuln", "malware", "telemetry", "too-new", "locked-young", "deprecated", "yanked"];
-  const parts = $derived(item.key.split("|"));
-  const pkg = $derived(DEP_KINDS.includes(parts[0]) && parts.length >= 4 ? { name: parts[2], version: parts[3] } : null);
-  const advisories = $derived(parts[0] === "vuln" && parts[4] ? parts[4].split(",").slice(0, 3) : []);
-  // Listening-ports keys: `listen|<program>` or `listen|<program>|<port>`.
-  const listener = $derived(item.lens === "listening-ports" && parts[0] === "listen" ? { program: parts[1], port: parts[2] } : null);
+  const pkg = $derived(packageOf(item.key));
+  const advisories = $derived(advisoriesOf(item.key));
+  const listener = $derived(listenerOf(item.lens, item.key));
   const labels = $derived(item.locations.map((l) => l.label));
-  // A vulnerability's advisories, one per line of its detail:
-  // "GHSA-… (critical, CVE-…): summary", most severe first.
-  const ADVISORY = /^(\S+) \((critical|high|medium|low|info)(?:, ([^)]*))?\): (.*)$/;
-  const found = $derived.by(() => {
-    const lines = item.detail.split("\n").map((l) => ADVISORY.exec(l));
-    if (!lines.length || lines.some((m) => !m)) return [];
-    return lines.map((m) => ({
-      id: m![1],
-      severity: m![2] as Severity,
-      ids: [...new Set([m![1], ...(m![3] ? m![3].split(", ") : [])])],
-      summary: m![4],
-    }));
-  });
-  /** An advisory id's own page: GitHub's for GHSA, NVD's for a CVE, else OSV's. */
-  const advisoryUrl = (id: string) =>
-    id.startsWith("GHSA-")
-      ? `https://github.com/advisories/${id}`
-      : id.startsWith("CVE-")
-        ? `https://nvd.nist.gov/vuln/detail/${id}`
-        : `https://osv.dev/vulnerability/${id}`;
+  const found = $derived(advisoriesIn(item.detail));
   // References not already one of the advisories' pages.
   const references = $derived([...new Set(item.links)].filter((url) => !found.some((a) => a.ids.some((id) => url.includes(id)))));
   /** The ways to ignore it: this version or the whole package, an advisory, a listening program or one of its ports. */
@@ -128,18 +106,7 @@
   <h4 class="m-0 mb-1 mt-6 text-sm font-semibold">{t("finding.where", { count: item.locations.length })}</h4>
   <ul class="m-0 list-none p-0">
     {#each item.locations as l, i (i)}
-      {@const line = l.line ? `:${l.line}` : ""}
-      {@const short = shortPath(l.label, labels)}
-      <!-- A long path shortened; the whole of it, and what can be done with it, on hover. -->
-      <li class="group flex items-center gap-1.5 py-0.5 font-mono text-xs">
-        <span class="min-w-0 truncate {short === l.label ? '' : 'group-hover:hidden'}" title={l.label}>{short}{line}</span>
-        {#if short !== l.label}<span class="hidden min-w-0 break-all group-hover:inline">{l.label}{line}</span>{/if}
-        {#if l.path}
-          <span class="flex shrink-0 font-sans opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
-            <PathActions path={l.path} />
-          </span>
-        {/if}
-      </li>
+      <PathLine as="li" text={l.label} others={labels} suffix={l.line ? `:${l.line}` : ""} path={l.path} class="py-0.5" />
     {/each}
   </ul>
 {/if}

@@ -381,7 +381,7 @@ item's status changes.
 ### 8.1 Next up
 
 #### F-1 Publish the repository
-🚧 Pushed to `github.com/lenstica/lenstica` (public, `main`, 2026-11-02; under the author's account, `olekslitus/lenstica`, on 2026-11-29, and back in the `lenstica` organisation on 2026-11-30, [D-19](#10-decisions); old links redirect). CI (`checks.yml`: formatting, Clippy and every test on macOS, Windows and Linux, the CLI alone, the window's build, the tooling), issue templates, a pull request template, Dependabot with a 7-day cooldown and `CONTRIBUTING.md` are in. Still to do: CodeRabbit review on every PR, branch protection, the DCO ([D-9](#10-decisions)), `SECURITY.md` with a disclosure address
+🚧 Pushed to `github.com/lenstica/lenstica` (public, `main`, 2026-11-02; under the author's account, `olekslitus/lenstica`, on 2026-11-29, and back in the `lenstica` organisation on 2026-11-30, [D-19](#10-decisions); old links redirect). CI (`checks.yml`: formatting, Clippy and every test on macOS, Windows and Linux, the CLI alone, the window's build, the tooling), issue templates, a pull request template, Dependabot with a 7-day cooldown and `CONTRIBUTING.md` are in. Still to do: CodeRabbit review on every PR, branch protection, `SECURITY.md` with a disclosure address
 at lenstica.com.
 
 #### F-21 Releases and updates
@@ -628,7 +628,7 @@ Newest last. Dates are when the work landed in the local build.
 | D-5 | 2026-11-02 | Rename `cooldown` → **Lenstica**; checks are **lenses**; "cooldown" stays the name of the minimum-age feature | A platform of many lenses, not one feature; lenstica.com and the GitHub org are owned |
 | D-6 | 2026-11-02 | Lens installation designed in this spec, not built yet | Running third-party code needs the trust, pinning and sandboxing design first |
 | D-7 | 2026-11-02 | Licence: Apache 2.0 (was AGPL v3) | Companies often ban AGPL, which keeps developers at work from using it |
-| D-9 | 2026-11-02 | Contributions under the DCO, not a CLA (proposed) | Apache 2.0 inbound = outbound is enough; lower friction for contributors |
+| D-9 | 2026-11-02, decided 2026-11-30 | Contributions come in under Apache 2.0 itself (inbound = outbound, its section 5): no CLA, no DCO | Apache 2.0 already lets the project use, sublicense and relicense contributions, with a patent grant from each contributor; nothing to sign keeps contributing easy. A CLA is worth adding only if the licence becomes copyleft |
 | D-10 | 2026-11-02 | Bundle id `com.lenstica.app`, login item `com.lenstica.agent` | Reverse-DNS of the owned domain. Bundle id superseded by [D-20](#10-decisions) |
 | D-11 | 2026-11-03 | The window and menu are organised by category, not by lens; lenses register with categories, findings carry a category and a free-form topic | Users think in risks (my agents, my packages, my secrets), not in checks; one lens can cover several (OSV: vulnerabilities and malware) |
 | D-12 | 2026-11-03 | Third-party lenses are opt-in, OSV.dev included | Nothing about the user's packages leaves the machine for a third party, and no third-party tool is recommended, without their say |

@@ -29,7 +29,7 @@ pub use template::{ensure_exists, prepare_file};
 /// The longest cooldown, in days.
 pub const MAX_DAYS: u32 = 365;
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Config {
     pub min_days: u32,
@@ -51,14 +51,14 @@ pub struct Config {
     pub external: Vec<External>,
 }
 
-#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct InstallScripts {
     /// Write the settings that stop dependencies' install scripts from running.
     pub block: bool,
 }
 
-#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Homebrew {
     /// Keep `HOMEBREW_NO_AUTO_UPDATE=1` in Homebrew's environment file.
@@ -66,7 +66,7 @@ pub struct Homebrew {
 }
 
 /// `[software]`: which installed software the software-age lens looks at.
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Software {
     /// npm, pnpm, Yarn, Bun, Deno, uv, pip, Poetry and Cargo themselves.
@@ -98,7 +98,7 @@ impl Default for Software {
 
 /// `[prompts]`: the templates prompts for AI agents are written with; an
 /// empty one means Lenstica's own (`crate::prompt::DEFAULT_*`).
-#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Prompts {
     pub finding: String,
@@ -107,7 +107,7 @@ pub struct Prompts {
 }
 
 /// `[window]`: how the window looks.
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Window {
     pub appearance: Appearance,
@@ -128,7 +128,7 @@ impl Default for Window {
 /// `[updates]`: whether the app updates itself from Lenstica's releases.
 /// Like the packages it guards, a release is installed by itself only once
 /// it has been out for `min_days` (`src/gui/updates.rs`).
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Updates {
     pub automatic: bool,
@@ -143,7 +143,7 @@ impl Default for Updates {
 /// `[apps]`: what opens a file, shows it in a file manager, or opens a
 /// terminal in its folder. `system` is the platform's own; otherwise an app's
 /// name on macOS ("Visual Studio Code", "iTerm") or a command elsewhere ("code").
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Apps {
     pub editor: String,
@@ -172,7 +172,7 @@ pub enum Appearance {
 }
 
 /// Another tool run as a lens; see `[[external]]` in the template.
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct External {
     pub id: String,
@@ -237,7 +237,7 @@ fn default_true() -> bool {
     true
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Monitor {
     pub interval_minutes: u64,
@@ -276,14 +276,14 @@ fn write_optional_severity<S: Serializer>(sev: &Option<Severity>, s: S) -> Resul
     s.serialize_str(sev.map_or("", Severity::label))
 }
 
-#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Managers {
     pub disabled: Vec<ManagerId>,
     pub extra_path: Vec<String>,
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Scan {
     pub roots: Vec<String>,
@@ -327,7 +327,7 @@ impl Default for Monitor {
     }
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Audit {
     pub enabled: bool,

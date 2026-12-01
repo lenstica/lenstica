@@ -26,7 +26,7 @@ mod view;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::mpsc::{self, Sender};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use anyhow::{Result, anyhow};
 use serde_json::Value;
@@ -62,7 +62,9 @@ pub enum Request {
 
 #[derive(Default)]
 pub struct Shared {
-    pub results: BTreeMap<String, RunResult>,
+    /// The latest result of each lens. A snapshot is a cheap clone; a new
+    /// result copies the map only while an older snapshot is still in use.
+    pub results: Arc<BTreeMap<String, RunResult>>,
     pub running: BTreeSet<String>,
     /// Tray menu item id -> what clicking it does; rebuilt with the menu.
     pub clicks: HashMap<String, menu::Click>,
@@ -72,9 +74,9 @@ pub struct Shared {
 
 pub struct AppState {
     shared: Mutex<Shared>,
-    requests: Mutex<Sender<Request>>,
+    requests: Sender<Request>,
     /// Held while this process is the monitor, so `lenstica watch` cannot run alongside.
-    monitor_lock: Mutex<Option<InstanceLock>>,
+    monitor_lock: OnceLock<InstanceLock>,
 }
 
 /// `LENSTICA_DEBUG=1` logs what the window asks for and the menu as text.
@@ -92,8 +94,8 @@ impl AppState {
     /// Hand a request to the scheduler; an error when there's none to take
     /// it (another monitor holds the lock, so this app only shows results).
     pub fn send(&self, request: Request) -> Result<()> {
-        let tx = self.requests.lock().unwrap_or_else(PoisonError::into_inner);
-        tx.send(request)
+        self.requests
+            .send(request)
             .map_err(|_| anyhow!("{}", crate::i18n::t!("toast.noScheduler")))
     }
 }
@@ -148,11 +150,11 @@ pub fn run(open_window: Option<String>) -> Result<()> {
         .manage(updates::Updates::default())
         .manage(AppState {
             shared: Mutex::new(Shared {
-                results: lenses::store::load(),
+                results: Arc::new(lenses::store::load()),
                 ..Default::default()
             }),
-            requests: Mutex::new(requests),
-            monitor_lock: Mutex::new(None),
+            requests,
+            monitor_lock: OnceLock::new(),
         })
         .invoke_handler(tauri::generate_handler![
             commands::action,
@@ -195,10 +197,7 @@ pub fn run(open_window: Option<String>) -> Result<()> {
             updates::start(app.handle());
             match system::acquire_lock()? {
                 Some(lock) => {
-                    *app.state::<AppState>()
-                        .monitor_lock
-                        .lock()
-                        .unwrap_or_else(PoisonError::into_inner) = Some(lock);
+                    let _ = app.state::<AppState>().monitor_lock.set(lock);
                     if let Some(inbox) = inbox.take() {
                         schedule::start(app.handle().clone(), inbox);
                     }

@@ -95,7 +95,9 @@ impl Scheduler {
     fn run(&mut self, inbox: &Receiver<Request>, done_rx: &Receiver<RunResult>) {
         let store_path = paths::state_dir().join("findings.json");
         let mut store_mtime = mtime(&store_path);
-        let mut inputs = settings::get().ok().map(|cfg| lens_inputs(&cfg));
+        // The settings last seen, and what in them changes what lenses find.
+        let mut seen = settings::get().ok();
+        let mut inputs = seen.as_deref().map(lens_inputs);
         loop {
             match inbox.recv_timeout(Duration::from_secs(3)) {
                 Ok(request) => self.handle(request),
@@ -106,7 +108,7 @@ impl Scheduler {
                 self.remember(&result);
                 with_shared(&self.app, |sh| {
                     sh.running.remove(&result.id);
-                    sh.results.insert(result.id.clone(), result);
+                    Arc::make_mut(&mut sh.results).insert(result.id.clone(), result);
                 });
                 super::refresh(&self.app);
             }
@@ -116,9 +118,13 @@ impl Scheduler {
             }
             // While the settings file is broken, the last good settings.
             let Ok(cfg) = settings::get() else { continue };
-            let now = Some(lens_inputs(&cfg));
-            let settings_changed = now != inputs;
-            inputs = now;
+            let mut settings_changed = false;
+            if !seen.as_ref().is_some_and(|s| Arc::ptr_eq(s, &cfg)) {
+                let now = Some(lens_inputs(&cfg));
+                settings_changed = now != inputs;
+                inputs = now;
+                seen = Some(Arc::clone(&cfg));
+            }
             self.launch_due(&cfg, settings_changed);
         }
     }
@@ -137,7 +143,7 @@ impl Scheduler {
             }
             self.remember(&r);
             with_shared(&self.app, |sh| {
-                sh.results.insert(id, r);
+                Arc::make_mut(&mut sh.results).insert(id, r);
             });
             changed = true;
         }
@@ -285,7 +291,7 @@ fn apply_all() -> Result<(String, Vec<String>)> {
 
 /// The settings that change what lenses find: saving the theme, the editor,
 /// how often to check or which severities notify doesn't rerun every lens.
-fn lens_inputs(cfg: &Config) -> String {
+fn lens_inputs(cfg: &Config) -> Config {
     let mut c = cfg.clone();
     c.window = config::Window {
         language: c.window.language,
@@ -298,7 +304,7 @@ fn lens_inputs(cfg: &Config) -> String {
         auto_apply: c.monitor.auto_apply,
         ..Default::default()
     };
-    serde_json::to_string(&c).unwrap_or_default()
+    c
 }
 
 #[cfg(test)]

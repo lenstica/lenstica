@@ -21,18 +21,15 @@ fn path() -> PathBuf {
 
 /// The current alerts of enabled lenses, by lens.
 fn alerts(cfg: &Config, results: &BTreeMap<String, RunResult>) -> Seen {
-    let enabled = lenses::enabled_ids(cfg);
-    results
-        .iter()
-        .filter(|(id, _)| enabled.contains(*id))
-        .map(|(id, r)| {
+    lenses::live_results(cfg, results)
+        .map(|r| {
             let keys = r
                 .findings
                 .iter()
                 .filter(|f| lenses::is_alert(cfg, f))
                 .map(|f| f.key.clone())
                 .collect();
-            (id.clone(), keys)
+            (r.id.clone(), keys)
         })
         .collect()
 }
@@ -47,21 +44,36 @@ fn save(seen: &Seen) {
 }
 
 /// What was recorded; on the first start with this feature, every current
-/// alert, so an update doesn't turn the icon orange for old findings.
+/// alert, so an update doesn't turn the icon orange for old findings. A
+/// record that can't be read counts as nothing opened: an alert shown twice
+/// is better than one never shown.
 fn recorded(cfg: &Config, results: &BTreeMap<String, RunResult>) -> Seen {
-    files::read_json::<Seen>(&path()).unwrap_or_else(|| {
-        let all = alerts(cfg, results);
-        if !results.is_empty() {
-            save(&all);
+    match files::read_state::<Seen>(&path()) {
+        Ok(Some(seen)) => seen,
+        Ok(None) => {
+            let all = alerts(cfg, results);
+            if !results.is_empty() {
+                save(&all);
+            }
+            all
         }
-        all
-    })
+        Err(e) => {
+            eprintln!("lenstica: {e:#}; every alert is new again");
+            Seen::new()
+        }
+    }
 }
 
 /// The user opened one finding: it's seen from now on, until it goes away.
 pub fn open(cfg: &Config, results: &BTreeMap<String, RunResult>, lens: &str, key: &str) {
     let current = alerts(cfg, results);
-    save(&with_opened(recorded(cfg, results), &current, lens, key));
+    let opened = files::with_state_lock(|| {
+        save(&with_opened(recorded(cfg, results), &current, lens, key));
+        Ok(())
+    });
+    if let Err(e) = opened {
+        eprintln!("lenstica: cannot record what was seen: {e:#}");
+    }
 }
 
 /// The current alerts the user hasn't opened, by lens.

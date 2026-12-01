@@ -106,7 +106,7 @@ impl Cache {
     }
 
     fn load(dir: &Path) -> Self {
-        files::read_json(&Self::path(dir)).unwrap_or_default()
+        files::read_state_or_default(&Self::path(dir))
     }
 
     fn save(&self, dir: &Path) -> Result<()> {

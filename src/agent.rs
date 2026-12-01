@@ -24,7 +24,8 @@ pub fn install_skill(dir: Option<PathBuf>) -> Result<PathBuf> {
     let dir = dir.unwrap_or_else(default_skill_dir);
     std::fs::create_dir_all(&dir).with_context(|| format!("cannot create {}", dir.display()))?;
     let path = dir.join("SKILL.md");
-    files::write_atomic(&path, SKILL)?;
+    // Lenstica's own file: no backup of an earlier version is kept.
+    files::write_state(&path, SKILL)?;
     Ok(path)
 }
 

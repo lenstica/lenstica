@@ -559,11 +559,11 @@ fn try_refresh(app: &AppHandle) -> Result<()> {
         (shared.results.clone(), shared.running.clone())
     };
     // Lenses turned off since their last run are not counted, as in their menus.
-    let enabled = lenses::enabled_ids(&cfg);
-    let alerts: Vec<Severity> = results
+    let live: Vec<&Finding> = lenses::live_results(&cfg, &results)
+        .flat_map(|r| &r.findings)
+        .collect();
+    let alerts: Vec<Severity> = live
         .iter()
-        .filter(|(id, _)| enabled.contains(*id))
-        .flat_map(|(_, r)| &r.findings)
         .filter(|f| lenses::is_alert(&cfg, f))
         .map(|f| f.severity)
         .collect();
@@ -576,12 +576,7 @@ fn try_refresh(app: &AppHandle) -> Result<()> {
     ]
     .into_iter()
     .map(|s| {
-        let n = results
-            .iter()
-            .filter(|(id, _)| enabled.contains(*id))
-            .flat_map(|(_, r)| &r.findings)
-            .filter(|f| f.severity == s)
-            .count();
+        let n = live.iter().filter(|f| f.severity == s).count();
         (s, n)
     })
     .filter(|&(_, n)| n > 0)

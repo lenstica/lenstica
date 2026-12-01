@@ -101,11 +101,7 @@ impl LockTimes {
     }
 
     fn load() -> Self {
-        files::read_optional(&Self::path())
-            .ok()
-            .flatten()
-            .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default()
+        files::read_state_or_default(&Self::path())
     }
 
     fn save(&self) -> Result<()> {

@@ -54,13 +54,6 @@ use crate::paths::tilde;
 use cli::*;
 
 fn main() -> ExitCode {
-    // Die quietly on a closed pipe (`lenstica findings | head`) like other CLI tools,
-    // instead of panicking inside println!.
-    #[cfg(unix)]
-    // SAFETY: restoring the default disposition of one signal before any thread starts.
-    unsafe {
-        libc::signal(libc::SIGPIPE, libc::SIG_DFL);
-    }
     let cli = Cli::parse();
     if let Some(path) = cli.config {
         config::set_path_override(path);
@@ -78,6 +71,21 @@ fn main() -> ExitCode {
             no_run: false,
         },
     };
+    // A command that prints dies quietly on a closed pipe (`lenstica findings
+    // | head`) like other CLI tools, instead of panicking inside println!. One
+    // that keeps running (the app, `watch`, the MCP server) gets an error from
+    // a write to a closed pipe instead, so a child or client that goes away
+    // can't kill it.
+    #[cfg(unix)]
+    if !matches!(
+        command,
+        Command::Tray | Command::Window { .. } | Command::Watch { .. } | Command::Mcp { .. }
+    ) {
+        // SAFETY: restoring the default disposition of one signal before any thread starts.
+        unsafe {
+            libc::signal(libc::SIGPIPE, libc::SIG_DFL);
+        }
+    }
     match run(command) {
         Ok(code) => code,
         Err(e) => {

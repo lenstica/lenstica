@@ -27,7 +27,7 @@ On Linux, the app needs `libgtk-3-dev libwebkit2gtk-4.1-dev libxdo-dev libssl-de
 The window is a Svelte app in `ui/`. Its build in `assets/ui/` is committed, so building Lenstica needs no Node; after changing `ui/`, rebuild it and commit both (the checks fail if they differ):
 
 ```sh
-cd ui && bun install && bun run check && bun run build
+cd ui && bun install && bun run check && bun run test && bun run build
 ```
 
 `bun run check` type-checks with TypeScript 7, the Go compiler (`svelte-check --tsgo`, with TypeScript 7 installed as `@typescript/native`); TypeScript 6 stays installed as `typescript` because svelte-check's Svelte support still uses its API. Vite only strips the types, so the build needs neither.
@@ -45,6 +45,7 @@ Every change comes with tests, of the kinds that fit it:
 | Integration tests | `tests/` | The real `lenstica` binary, run in a throwaway home: `apply`, `check`'s exit codes, the MCP server, that no secret value is ever printed |
 | Static checks | tests that read the source | Every translation key used exists; the settings template parses to the defaults |
 | Tooling tests | `scripts/*.test.ts` | Release notes, versions, download names, the update manifest, the website's Markdown, downloads and links |
+| Window tests | `ui/src/**/*.test.ts` | What the window reads from a finding: its package, advisories and listening program |
 
 ```sh
 cargo test --workspace                        # unit, property and integration tests
@@ -52,6 +53,7 @@ cargo test --workspace --no-default-features --features secrets   # the same wit
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all --check
 bun install && bun test scripts               # the release and website tooling
+(cd ui && bun run test)                       # the window's own logic
 bun scripts/site.ts                           # the website, into dist-site/, every link checked
 ```
 

@@ -4,6 +4,7 @@
   import { KINDS, kindIcon, kindTitle } from "../assets";
   import Eyebrow from "../components/Eyebrow.svelte";
   import GitHubMark from "../components/GitHubMark.svelte";
+  import IconButton from "../components/IconButton.svelte";
   import NavItem from "../components/NavItem.svelte";
   import ProjectPicker from "../components/ProjectPicker.svelte";
   import StateDot from "../components/StateDot.svelte";
@@ -95,22 +96,25 @@
     {/each}
     <div class="flex-1"></div>
     <div class="mb-[6px]"><ProjectPicker /></div>
-    <NavItem
-      icon={Settings}
-      label={t("nav.settings")}
-      active={model.route.page === "settings"}
-      aria-current={model.route.page === "settings" ? "page" : undefined}
-      onclick={() => model.go("settings")}
-    />
-    {#if model.state?.repository}
-      {@const repo = model.state.repository}
+    <!-- Settings, GitHub and reporting an issue as icons in a row, named in their
+         tooltips; the version alone at the very bottom. -->
+    <div class="flex items-center gap-1 px-[6px]">
+      <IconButton
+        icon={Settings}
+        label={t("nav.settings")}
+        aria-current={model.route.page === "settings" ? "page" : undefined}
+        class={model.route.page === "settings" ? "bg-selected text-fg" : ""}
+        onclick={() => model.go("settings")}
+      />
+      {#if model.state?.repository}
+        {@const repo = model.state.repository}
+        <IconButton icon={GitHubMark} label={t("nav.github")} onclick={() => post({ type: "openUrl", url: repo })} />
+        <IconButton icon={CircleDot} label={t("nav.report")} onclick={() => post({ type: "openUrl", url: issueUrl(repo, model.state?.version ?? "") })} />
+      {/if}
+    </div>
+    {#if model.state?.version}
       {@const version = model.state.version}
-      <!-- The version as the asset rows show their counts: plain, faint, at the end. -->
-      {#snippet versionEnd()}
-        <span class="tabular shrink-0 text-xs text-faint" title={t("nav.versionTitle", { version })}>{t("nav.version", { version })}</span>
-      {/snippet}
-      <NavItem icon={GitHubMark} label={t("nav.github")} title={repo} onclick={() => post({ type: "openUrl", url: repo })} trailing={versionEnd} />
-      <NavItem icon={CircleDot} label={t("nav.report")} title={t("nav.reportTitle")} onclick={() => post({ type: "openUrl", url: issueUrl(repo, version) })} />
+      <div class="tabular px-[12px] pt-[6px] text-xs text-faint" title={t("nav.versionTitle", { version })}>{t("nav.version", { version })}</div>
     {/if}
   </div>
 </nav>

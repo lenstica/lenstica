@@ -1,10 +1,11 @@
 <script lang="ts">
   // A button that is only an icon: round, one height (h-control, or smaller
   // beside a line of text), named for screen readers and in its tooltip.
-  import type { Settings } from "@lucide/svelte";
+  import type { Component } from "svelte";
   import type { HTMLButtonAttributes } from "svelte/elements";
 
-  type Props = HTMLButtonAttributes & { icon: typeof Settings; label: string; small?: boolean };
+  // A Lucide icon, or one of ours drawn the same way (GitHubMark).
+  type Props = HTMLButtonAttributes & { icon: Component<{ size?: number }>; label: string; small?: boolean };
   let { icon: Icon, label, small = false, class: cls = "", ...rest }: Props = $props();
 </script>
 

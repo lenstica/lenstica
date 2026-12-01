@@ -106,7 +106,8 @@ impl Updates {
 /// replace. A debug build is not, nor a bare binary: on a Mac Tauri takes any
 /// build for an app bundle, so look for one around it.
 fn installed() -> bool {
-    if cfg!(debug_assertions) {
+    // A dev build never replaces itself with a release.
+    if cfg!(debug_assertions) || crate::flavor::DEV {
         return false;
     }
     if cfg!(target_os = "macos") {

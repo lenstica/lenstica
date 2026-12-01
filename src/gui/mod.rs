@@ -256,7 +256,7 @@ fn open_at(app: &AppHandle, page: Option<&str>) {
         None => "index.html".to_string(),
     };
     let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App(url.into()))
-        .title("Lenstica")
+        .title(crate::flavor::NAME)
         .theme(apply_appearance(app))
         .inner_size(1180.0, 780.0)
         .min_inner_size(880.0, 560.0);

@@ -56,7 +56,7 @@ pub fn create(app: &AppHandle) -> Result<()> {
     TrayIconBuilder::with_id(TRAY_ID)
         .icon(image(Glyph::Checking))
         .icon_as_template(Glyph::Checking.is_template())
-        .tooltip(t!("notify.title"))
+        .tooltip(crate::flavor::NAME)
         .menu(&menu)
         .show_menu_on_left_click(true)
         .on_menu_event(on_click)
@@ -602,6 +602,8 @@ fn set_icon(
         n if critical => t!("menu.tooltipCritical", count = n),
         n => t!("menu.tooltipNeed", count = n),
     };
+    // "Lenstica: …" is "Lenstica Dev: …" in the dev build.
+    let tooltip = tooltip.replacen("Lenstica", crate::flavor::NAME, 1);
     tray.set_icon_with_as_template(Some(image(glyph)), glyph.is_template())?;
     tray.set_tooltip(Some(tooltip))?;
     Ok(())

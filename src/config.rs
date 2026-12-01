@@ -34,7 +34,9 @@ pub fn path() -> PathBuf {
     if let Some(p) = std::env::var_os("LENSTICA_CONFIG").filter(|p| !p.is_empty()) {
         return PathBuf::from(p);
     }
-    paths::config_root().join("lenstica").join("lenstica.toml")
+    paths::config_root()
+        .join(crate::flavor::DIR)
+        .join("lenstica.toml")
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]

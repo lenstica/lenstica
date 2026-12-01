@@ -104,15 +104,15 @@ fn app_installed() -> bool {
     // Attribution is process-wide and can be set once.
     static APP: OnceLock<bool> = OnceLock::new();
     *APP.get_or_init(|| {
-        let found = mac_notification_sys::get_bundle_identifier("Lenstica");
+        let found = mac_notification_sys::get_bundle_identifier(crate::flavor::NAME);
         found.as_deref() == Some(BUNDLE_ID)
             && mac_notification_sys::set_application(BUNDLE_ID).is_ok()
     })
 }
 
-/// The bundle identifier in tauri.conf.json.
+/// The bundle identifier in tauri.conf.json (or tauri.dev.conf.json).
 #[cfg(target_os = "macos")]
-const BUNDLE_ID: &str = "com.lenstica.Lenstica";
+const BUNDLE_ID: &str = crate::flavor::BUNDLE_ID;
 
 /// Post as Lenstica.app; `Ok(false)` when the app is not installed.
 #[cfg(target_os = "macos")]
@@ -155,7 +155,7 @@ fn osascript(title: &str, body: &str) -> Result<()> {
 #[cfg(not(target_os = "macos"))]
 pub fn send_about(title: &str, body: &str, _opens: Option<Opens>) -> Result<()> {
     notify_rust::Notification::new()
-        .appname("Lenstica")
+        .appname(crate::flavor::NAME)
         .summary(title)
         .body(body)
         .show()?;

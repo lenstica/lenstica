@@ -305,6 +305,16 @@ describe("downloads", () => {
   });
 });
 
+/** A signature for every kind of install, its names starting with `stem`. */
+const everyPackage = (stem: string): Record<string, string> => ({
+  [`${stem}_macos_universal.app.tar.gz.sig`]: "s",
+  [`${stem}_windows_x64-setup.exe.sig`]: "s",
+  [`${stem}_windows_x64.msi.sig`]: "s",
+  [`${stem}_linux_amd64.AppImage.sig`]: "s",
+  [`${stem}_linux_amd64.deb.sig`]: "s",
+  [`${stem}_linux_x86_64.rpm.sig`]: "s",
+});
+
 describe("the update manifest", () => {
   test("names each kind of install's package, with its signature", () => {
     const m = manifestOf(
@@ -344,10 +354,22 @@ describe("the update manifest", () => {
     expect(() => manifestOf("0.2.0", { "notes.txt.sig": "x" })).toThrow();
   });
 
+  test("refuses a release missing any kind of install, so it isn't published half-built", () => {
+    const all = everyPackage("lenstica_0.2.0");
+    expect(() => manifestOf("0.2.0", all)).not.toThrow();
+    for (const name of Object.keys(all)) {
+      const { [name]: _, ...without } = all;
+      expect(() => manifestOf("0.2.0", without)).toThrow(/No signed update package for/);
+    }
+    // An alpha has no .rpm.
+    const { "lenstica_0.2.0_linux_x86_64.rpm.sig": _, ...alpha } = all;
+    expect(() => manifestOf("0.2.0-alpha.1", alpha)).not.toThrow();
+  });
+
   test("every URL is a download from the version's release, encoded", () => {
     fc.assert(
       fc.property(version, fc.stringMatching(/^[a-z0-9 _+.-]{1,20}$/), (v, stem) => {
-        const m = manifestOf(v, { [`${stem}.AppImage.sig`]: "s" });
+        const m = manifestOf(v, { ...everyPackage("x"), [`${stem}.AppImage.sig`]: "s" });
         const { url } = m.platforms["linux-x86_64-appimage"];
         expect(url.startsWith(`${REPO}/releases/download/v${v}/`)).toBe(true);
         expect(decodeURIComponent(url.split("/").at(-1)!)).toBe(`${stem}.AppImage`);

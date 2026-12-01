@@ -2,7 +2,7 @@
 // Examples, and properties over generated text (fast-check). `bun test scripts`.
 import { describe, expect, test } from "bun:test";
 import fc from "fast-check";
-import { escape, inline, render, slug } from "./markdown";
+import { escape, inline, render, safeUrl, slug } from "./markdown";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { brokenLinks, downloadsHtml, fingerprint, fingerprinted, headTags, page, repositoryLinks, roadmapHtml, sitemap, starCount, withDownloads, withStars, type GitHubRelease } from "./site";
@@ -364,5 +364,27 @@ describe("cache", () => {
   test("a link with a version still leads to its file", () => {
     const pages = new Map([["/", '<link href="/style.css?v=aaaa"><a href="/roadmap/?x=1#now">r</a>'], ["/roadmap/", '<h2 id="now"></h2>']]);
     expect(brokenLinks(pages, new Set(["/style.css"]))).toEqual([]);
+  });
+});
+
+describe("links", () => {
+  test("only web, mail and the site's own paths become links", () => {
+    for (const ok of ["https://lenstica.com", "http://x.io/a", "mailto:a@b.c", "/changelog/", "#now", "docs/releasing.md", "../SPEC.md#8", "./x.md", "a/b:c"]) {
+      expect(safeUrl(ok)).toBe(true);
+    }
+    for (const bad of ["javascript:alert(1)", " JavaScript:x", "data:text/html;base64,PHNjcmlwdD4=", "vbscript:msgbox", "file:///etc/passwd", "x:y"]) {
+      expect(safeUrl(bad)).toBe(false);
+      expect(inline(`[x](${bad.trim()})`)).not.toContain("<a ");
+    }
+  });
+
+  test("no scheme but http(s) and mailto ever becomes a link", () => {
+    fc.assert(
+      fc.property(fc.stringMatching(/^[a-z][a-z0-9+.-]{0,10}$/), fc.string(), (scheme, rest) => {
+        fc.pre(!["http", "https", "mailto"].includes(scheme));
+        const html = inline(`[x](${scheme}:${rest.replace(/[\s)]/g, "")})`);
+        expect(html).not.toContain("<a ");
+      }),
+    );
   });
 });

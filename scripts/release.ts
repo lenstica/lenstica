@@ -329,8 +329,15 @@ export function manifestOf(version: string, signatures: Record<string, string>, 
     const url = `${REPO}/releases/download/v${version}/${encodeURIComponent(file)}`;
     for (const target of targets(arch)) platforms[target] = { url, signature: signature.trim() };
   }
-  if (!Object.keys(platforms).length) throw new Error("No signed update packages");
+  const missing = expectedPlatforms(version).filter((p) => !platforms[p]);
+  if (missing.length) throw new Error(`No signed update package for ${missing.join(", ")}: a build is missing, so this release isn't published`);
   return { version, pub_date: now.toISOString(), platforms };
+}
+
+/** Every kind of install a release must update: an alpha has no .rpm, as an RPM's version can't hold "-". */
+export function expectedPlatforms(version: string): string[] {
+  const all = ["darwin-aarch64-app", "darwin-x86_64-app", "windows-x86_64-nsis", "windows-x86_64-msi", "linux-x86_64-appimage", "linux-x86_64-deb", "linux-x86_64-rpm"];
+  return version.includes("-") ? all.filter((p) => !p.endsWith("-rpm")) : all;
 }
 
 /** The system each download is for, by how its name ends. */

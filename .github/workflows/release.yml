@@ -9,11 +9,13 @@ on:
   push:
     branches: [main]
 
-permissions:
-  contents: write
+# Nothing by default; each job asks for what it needs.
+permissions: {}
 
+# Releases one at a time; every other push to main gets a group of its own, so it can't
+# cancel a release that's waiting (GitHub keeps one waiting run per group).
 concurrency:
-  group: release
+  group: "${{ startsWith(github.event.head_commit.message, 'chore(release): v') && 'release' || format('release-{0}', github.run_id) }}"
   cancel-in-progress: false
 
 env:
@@ -23,15 +25,33 @@ jobs:
   tag:
     if: "${{ startsWith(github.event.head_commit.message, 'chore(release): v') }}"
     runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: write
+      # To see this commit's checks.
+      actions: read
     outputs:
       version: ${{ steps.version.outputs.version }}
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The release is built from this commit only once its checks have passed on it
+      # (checks.yml runs on every push to main, this one included).
+      - name: Wait for this commit's checks
+        run: |
+          for _ in $(seq 1 60); do
+            id=$(gh run list --workflow checks.yml --commit "$GITHUB_SHA" --json databaseId --jq '.[0].databaseId')
+            [ -n "$id" ] && break
+            sleep 10
+          done
+          [ -n "$id" ] || { echo "::error::No checks ran on $GITHUB_SHA"; exit 1; }
+          gh run watch "$id" --exit-status > /dev/null || { echo "::error::The checks failed on $GITHUB_SHA: nothing is released"; exit 1; }
+      # No cache: a release is built only from what the lockfiles name.
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
+          no-cache: true
       - id: version
         run: echo "version=$(bun scripts/release.ts version)" >> "$GITHUB_OUTPUT"
       - name: Tag it, and draft its release with its notes
@@ -80,9 +100,15 @@ jobs:
             args: ""
             targets: ""
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    permissions:
+      contents: write
     env:
       GH_TOKEN: ${{ github.token }}
       VERSION: ${{ needs.tag.outputs.version }}
+      # Matrix values reach the shell as variables, never pasted into a script.
+      TARGETS: ${{ matrix.targets }}
+      ARGS: ${{ matrix.args }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -94,14 +120,15 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
+          no-cache: true
+      # No build cache: a release is built from the tagged sources alone, never from a cache
+      # another job on main could have written.
       - name: Rust
         shell: bash
         run: |
           rustup toolchain install stable --profile minimal && rustup default stable
-          for target in ${{ matrix.targets }}; do rustup target add "$target"; done
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          key: release
+          # shellcheck disable=SC2086 # TARGETS is a space-separated list
+          for target in $TARGETS; do rustup target add "$target"; done
       # The Tauri CLI, pinned in package.json and held to the 7-day cooldown like everything else.
       - run: bun install --frozen-lockfile
       # With a Developer ID certificate in the secrets the Mac app is signed with it, and notarized
@@ -143,9 +170,11 @@ jobs:
             more+=(--config "{\"bundle\":{\"windows\":{\"wix\":{\"version\":\"$msi\"}}}}")
           fi
           if [ "$RUNNER_OS" = Linux ] && [[ "$VERSION" == *-* ]]; then
+            # shellcheck disable=SC2054 # one argument: Tauri takes the bundles comma-separated
             more+=(--bundles deb,appimage)
           fi
-          bun run tauri build ${{ matrix.args }} --config '{"bundle":{"createUpdaterArtifacts":true}}' ${MAC_CONFIG:+--config "$MAC_CONFIG"} "${more[@]}"
+          # shellcheck disable=SC2086 # ARGS is empty or one option and its value
+          bun run tauri build $ARGS --config '{"bundle":{"createUpdaterArtifacts":true}}' ${MAC_CONFIG:+--config "$MAC_CONFIG"} "${more[@]}" -- --locked
         env:
           # The key whose public half is in tauri.conf.json; the apps install only what it signed.
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -168,7 +197,7 @@ jobs:
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
         run: |
           for dmg in target/*/release/bundle/dmg/*.dmg; do
-            xcrun notarytool submit "$dmg" --key "$RUNNER_TEMP/notarization-key.p8" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER" --wait
+            xcrun notarytool submit "$dmg" --key "$RUNNER_TEMP/notarization-key.p8" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER" --wait --timeout 30m
             xcrun stapler staple "$dmg"
           done
       - name: Signed with the Developer ID, and notarized if it could be
@@ -182,9 +211,12 @@ jobs:
       - name: Attach the installers and update packages to the release
         shell: bash
         run: |
-          find target -path '*/release/bundle/*' -type f \
-            \( -name '*.dmg' -o -name '*.msi' -o -name '*-setup.exe' -o -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.app.tar.gz' -o -name '*.sig' \) \
-            -print0 | xargs -0 gh release upload "v$VERSION" --clobber
+          files=()
+          while IFS= read -r -d '' f; do files+=("$f"); done < <(find target -path '*/release/bundle/*' -type f \
+            \( -name '*.dmg' -o -name '*.msi' -o -name '*-setup.exe' -o -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.app.tar.gz' -o -name '*.sig' \) -print0)
+          # A build that made nothing must fail here, not publish a release without this system.
+          [ "${#files[@]}" -gt 0 ] || { echo "::error::No installers or update packages were built"; exit 1; }
+          gh release upload "v$VERSION" "${files[@]}" --clobber
 
   # The CLI alone, for Linux servers and CI: `lenstica check` without the menu bar app or GTK.
   cli:
@@ -199,24 +231,26 @@ jobs:
           - os: ubuntu-22.04-arm
             arch: aarch64
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    permissions:
+      contents: write
     env:
       GH_TOKEN: ${{ github.token }}
       VERSION: ${{ needs.tag.outputs.version }}
+      ARCH: ${{ matrix.arch }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: v${{ needs.tag.outputs.version }}
           persist-credentials: false
+      # No build cache, as for the apps.
       - name: Rust
         run: rustup toolchain install stable --profile minimal && rustup default stable
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          key: cli
       - name: Build
         run: cargo build --release --locked --no-default-features --features secrets
       - name: Package and attach it, with its checksum
         run: |
-          name="lenstica-cli_${VERSION}_linux_${{ matrix.arch }}"
+          name="lenstica-cli_${VERSION}_linux_${ARCH}"
           mkdir "$name"
           cp target/release/lenstica LICENSE NOTICE README.md "$name/"
           tar -czf "$name.tar.gz" "$name"
@@ -227,6 +261,7 @@ jobs:
   publish:
     needs: [tag, app, cli]
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: write
       # To deploy the website again (website.yml).
@@ -242,6 +277,7 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
+          no-cache: true
       - name: Add the update manifest the apps check (latest.json)
         run: |
           gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --pattern '*.sig' --dir "$RUNNER_TEMP/signatures"

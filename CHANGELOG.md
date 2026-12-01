@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.1.0-alpha.3](https://github.com/lenstica/lenstica/compare/v0.1.0-alpha.2...v0.1.0-alpha.3) (2026-12-01)
+
+### Features
+
+- **window:** consistent controls, and motion for what opens and closes ([#168](https://github.com/lenstica/lenstica/pull/168))
+- **updates:** show an update in the menu, and open the window after one ([#147](https://github.com/lenstica/lenstica/pull/147))
+- **window:** the sidebar's links as icons, the version in Settings → About ([#146](https://github.com/lenstica/lenstica/pull/146))
+- **packages:** too-new packages in a section of their own ([#165](https://github.com/lenstica/lenstica/pull/165))
+- **site:** the sharing card says "Secure your dev machine." ([#148](https://github.com/lenstica/lenstica/pull/148))
+
 ## [0.1.0-alpha.2](https://github.com/lenstica/lenstica/compare/v0.1.0-alpha.1...v0.1.0-alpha.2) (2026-12-01)
 
 ### Features

@@ -10,7 +10,7 @@ use tauri::{AppHandle, Manager};
 
 use super::{AppState, Request};
 use crate::autostart::{self, Kind};
-use crate::config::{self, Config};
+use crate::config::{self, Config, ListSetting};
 use crate::i18n::t;
 use crate::prompt::FindingRef;
 use crate::system;
@@ -351,7 +351,7 @@ fn handle(app: &AppHandle, action: Action) -> Result<()> {
             crate::apps::open(crate::apps::Role::Editor, &config::ensure_exists()?)?;
         }
         Action::IgnorePackage { entry, lens } => {
-            config::add_to_list(&["audit", "ignore"], &entry)?;
+            config::add_to_list(ListSetting::AuditIgnore, &entry)?;
             super::toast(app, t!("toast.ignoredPackage", entry = entry), true);
             state.send(Request::Run {
                 lenses: vec![lens],
@@ -359,7 +359,7 @@ fn handle(app: &AppHandle, action: Action) -> Result<()> {
             })?;
         }
         Action::IgnoreAdvisory { id } => {
-            config::add_to_list(&["lenses", "vulnerabilities", "ignore_advisories"], &id)?;
+            config::add_to_list(ListSetting::IgnoredAdvisories, &id)?;
             super::toast(app, t!("toast.ignoredAdvisory", id = id), true);
             state.send(Request::Run {
                 lenses: vec!["vulnerabilities".to_string()],
@@ -367,7 +367,7 @@ fn handle(app: &AppHandle, action: Action) -> Result<()> {
             })?;
         }
         Action::IgnoreListener { entry } => {
-            config::add_to_list(&["lenses", crate::lenses::ports::ID, "ignore"], &entry)?;
+            config::add_to_list(ListSetting::PortsIgnore, &entry)?;
             super::toast(app, t!("toast.ignoredListener", entry = entry), true);
             state.send(Request::Run {
                 lenses: vec![crate::lenses::ports::ID.to_string()],
@@ -415,9 +415,9 @@ fn handle(app: &AppHandle, action: Action) -> Result<()> {
                 bail!("unknown package manager `{id}`");
             }
             if enabled {
-                config::remove_from_list(&["managers", "disabled"], &id)?;
+                config::remove_from_list(ListSetting::DisabledManagers, &id)?;
             } else {
-                config::add_to_list(&["managers", "disabled"], &id)?;
+                config::add_to_list(ListSetting::DisabledManagers, &id)?;
             }
             super::toast(
                 app,
@@ -434,12 +434,12 @@ fn handle(app: &AppHandle, action: Action) -> Result<()> {
             let shown = crate::paths::tilde(&path);
             let raw = path.to_string_lossy().into_owned();
             if excluded {
-                config::add_to_list(&["scan", "exclude"], &shown)?;
+                config::add_to_list(ListSetting::ScanExclude, &shown)?;
                 super::toast(app, t!("toast.leavingOut", path = shown), true);
             } else {
                 // The entry may be written either way; remove both spellings.
-                let a = config::remove_from_list(&["scan", "exclude"], &shown)?;
-                let b = config::remove_from_list(&["scan", "exclude"], &raw)?;
+                let a = config::remove_from_list(ListSetting::ScanExclude, &shown)?;
+                let b = config::remove_from_list(ListSetting::ScanExclude, &raw)?;
                 if !(a || b) {
                     bail!(
                         "{shown} is left out through a parent folder or a name in scan.exclude; edit that entry instead"

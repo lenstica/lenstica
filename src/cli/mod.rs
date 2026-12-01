@@ -30,6 +30,16 @@ pub(crate) fn main() -> ExitCode {
             no_run: false,
         },
     };
+    // The settings file is created on first run, and settings added since it
+    // was written are filled in. Not by `set`, which does that in its edit once
+    // the new value is known to be valid, nor `config`, which only creates the
+    // file so that a broken one still opens for repair.
+    if !matches!(command, Command::Set { .. } | Command::Config { .. })
+        && let Err(e) = config::prepare_file()
+    {
+        eprintln!("lenstica: {e:#}");
+        return ExitCode::from(2);
+    }
     // A command that prints dies quietly on a closed pipe (`lenstica findings
     // | head`) like other CLI tools, instead of panicking inside println!. One
     // that keeps running (the app, `watch`, the MCP server) gets an error from

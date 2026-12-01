@@ -11,7 +11,8 @@
   const shown = $derived(options.find((o) => o.value === value)?.label ?? value);
 </script>
 
-<Select.Root type="single" {value} onValueChange={(v) => v !== value && onchange(v)} items={options} {disabled}>
+<!-- Controlled: it shows `value` as given, so a choice the app refuses goes back. -->
+<Select.Root type="single" bind:value={() => value, (v) => v !== value && onchange(v)} items={options} {disabled}>
   <Select.Trigger aria-label={label} class="{trigger} min-w-28 justify-between {cls}">
     <span class="truncate">{shown}</span>
     <ChevronDown size={14} class={chevron} aria-hidden="true" />

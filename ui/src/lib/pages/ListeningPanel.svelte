@@ -23,19 +23,27 @@
 
   // Asking afresh; the refresh button spins meanwhile, as the others do.
   let loading = $state(false);
+  // Only the latest answer counts: an older one may arrive after it.
+  let asked = 0;
   function load() {
+    const mine = ++asked;
     loading = true;
     listListening()
       .then((l) => {
+        if (mine !== asked) return;
         list = l;
         error = null;
       })
-      .catch((e) => (error = String(e)))
-      .finally(() => (loading = false));
+      .catch((e) => {
+        if (mine === asked) error = String(e);
+      })
+      .finally(() => {
+        if (mine === asked) loading = false;
+      });
   }
   load();
   // Programs start and stop all the time: keep the list current while the page is open.
-  const timer = setInterval(() => document.hidden || load(), 10_000);
+  const timer = setInterval(() => document.hidden || loading || load(), 10_000);
   onDestroy(() => clearInterval(timer));
 
   const lens = $derived(model.state?.lenses.find((l) => l.id === LENS));
@@ -95,13 +103,13 @@
       <Card><Empty title={t("network.loading")} /></Card>
     {:else}
       <ListGroup heading={t("network.reachable")} count={reachable.length} note={t("network.reachableNote")}>
-        {#each reachable as l (`${l.process}|${l.port}`)}{@render row(l)}{:else}<Empty title={t("network.noneReachable")} />{/each}
+        {#each reachable as l (`${l.path}|${l.process}|${l.port}|${l.sockets}`)}{@render row(l)}{:else}<Empty title={t("network.noneReachable")} />{/each}
       </ListGroup>
       <div class="mt-3">
         <Disclosure summary={t("network.local", { count: local.length })}>
           <p class="mb-2 mt-1.5">{t("network.localNote")}</p>
           <ListGroup>
-            {#each local as l (`${l.process}|${l.port}`)}{@render row(l)}{:else}<Empty title={t("network.noneLocal")} />{/each}
+            {#each local as l (`${l.path}|${l.process}|${l.port}|${l.sockets}`)}{@render row(l)}{:else}<Empty title={t("network.noneLocal")} />{/each}
           </ListGroup>
         </Disclosure>
       </div>

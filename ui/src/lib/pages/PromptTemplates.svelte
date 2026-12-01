@@ -38,18 +38,26 @@
   const isDefault = $derived(drafts[kind] === defaults[kind]);
   const note = $derived(KINDS.find((k) => k.value === kind)!.note);
 
-  // The preview follows the drafts as you type.
+  // The preview follows the drafts as you type; an answer for older drafts,
+  // arriving late, is dropped.
   $effect(() => {
     const now = { finding: drafts.finding, findings: drafts.findings, item: drafts.item };
+    let stale = false;
     const timer = setTimeout(() => {
       previewPrompt(now)
         .then((p) => {
+          if (stale) return;
           preview = p;
           problem = null;
         })
-        .catch((e) => (problem = String(e)));
+        .catch((e) => {
+          if (!stale) problem = String(e);
+        });
     }, 250);
-    return () => clearTimeout(timer);
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
   });
 
   // Saving Lenstica's own text stores nothing, so later improvements to it still apply.

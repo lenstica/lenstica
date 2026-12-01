@@ -766,7 +766,10 @@ fn discover_one(ctx: &Ctx, kind: Kind) -> Discovery {
             .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
             .then_with(|| a.id.cmp(&b.id))
     });
-    assets.dedup_by(|a, b| a.id == b.id);
+    // One per id, wherever the sort put its copies (dedup_by only drops
+    // neighbours): the window keys its rows by id.
+    let mut ids = std::collections::HashSet::new();
+    assets.retain(|a| ids.insert(a.id.clone()));
     let startable = not_running
         .iter()
         .filter(|engine| engines::can_start(ctx, engine))

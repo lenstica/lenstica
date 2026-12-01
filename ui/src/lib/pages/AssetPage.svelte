@@ -120,7 +120,7 @@
   );
   const running = $derived(all.filter((a) => a.status === "running").length);
   // The lookup as a lens: running while it looks, failed when it could not, else clear.
-  const lensState = $derived<LensState>(looking ? "running" : model.assetsError && !found ? "failed" : found ? "clear" : "never");
+  const lensState = $derived<LensState>(looking ? "running" : model.assetsError[kind] && !found ? "failed" : found ? "clear" : "never");
   const lookStatus = $derived(
     looking
       ? t("assets.looking")
@@ -280,8 +280,8 @@
   <section class="mt-4 flex min-h-0 flex-1 flex-col">
     {#if !found}
       <Card>
-        {#if model.assetsError && !looking}
-          <Empty title={t("assets.loadError")}>{model.assetsError}</Empty>
+        {#if model.assetsError[kind] && !looking}
+          <Empty title={t("assets.loadError")}>{model.assetsError[kind]}</Empty>
         {:else}
           <Empty title={t("assets.looking")} />
         {/if}
@@ -329,7 +329,7 @@
                         <!-- Tags only where the name still fits beside them; the details show them all. -->
                         {#if tags.length}
                           <span class="hidden items-center gap-1.5 @[25rem]:flex">
-                            {#each tags.slice(0, 2) as tag (tag.key)}<Tag>{tagLabel(tag)}</Tag>{/each}
+                            {#each tags.slice(0, 2) as tag, n (n)}<Tag>{tagLabel(tag)}</Tag>{/each}
                           </span>
                         {/if}
                         <!-- How many permissions it holds; in the high colour when one is elevated. -->
@@ -371,7 +371,7 @@
             {@const alerts = findings.filter(model.isAlert)}
             <SectionHeading level={3} size="xl" title={current.name} />
 
-            {#each current.tags as tag (tag.key)}
+            {#each current.tags as tag, n (n)}
               {@const note = tOr(`assets.tagNotes.${tag.key}`, "")}
               {#if note}
                 <Callout tone={tag.key === "credentialsInFile" || tag.key === "allSites" ? "attention" : "neutral"} class="mt-3">{note}</Callout>
@@ -386,13 +386,13 @@
                 <dt class="text-muted">{t("assets.statusLabel")}</dt>
                 <dd class="m-0 flex items-center gap-1.5 self-center">{@render status(current)}{t(`assets.status.${current.status}`)}</dd>
               {/if}
-              {#each current.facts as f (f.key)}
+              {#each current.facts as f, n (n)}
                 <dt class="text-muted">{factLabel(f)}</dt>
                 <dd class="m-0 break-words">{f.value}</dd>
               {/each}
               {#if current.tags.length}
                 <dt class="text-muted">{t("assets.tagsLabel")}</dt>
-                <dd class="m-0 flex flex-wrap gap-1.5">{#each current.tags as tag (tag.key)}<Tag>{tagLabel(tag)}</Tag>{/each}</dd>
+                <dd class="m-0 flex flex-wrap gap-1.5">{#each current.tags as tag, n (n)}<Tag>{tagLabel(tag)}</Tag>{/each}</dd>
               {/if}
             </dl>
 

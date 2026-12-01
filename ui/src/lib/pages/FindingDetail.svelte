@@ -32,7 +32,7 @@
     return lines.map((m) => ({
       id: m![1],
       severity: m![2] as Severity,
-      ids: [m![1], ...(m![3] ? m![3].split(", ") : [])],
+      ids: [...new Set([m![1], ...(m![3] ? m![3].split(", ") : [])])],
       summary: m![4],
     }));
   });
@@ -44,7 +44,7 @@
         ? `https://nvd.nist.gov/vuln/detail/${id}`
         : `https://osv.dev/vulnerability/${id}`;
   // References not already one of the advisories' pages.
-  const references = $derived(item.links.filter((url) => !found.some((a) => a.ids.some((id) => url.includes(id)))));
+  const references = $derived([...new Set(item.links)].filter((url) => !found.some((a) => a.ids.some((id) => url.includes(id)))));
   /** The ways to ignore it: this version or the whole package, an advisory, a listening program or one of its ports. */
   const ignores = $derived.by(() => {
     const out: { label: string; run: () => void }[] = [];
@@ -106,7 +106,7 @@
 {#if found.length}
   <!-- One advisory each: its severity as a dot, what it is, and its ids, each opening its page. -->
   <ul class="m-0 mt-1.5 flex list-none flex-col gap-2.5 p-0">
-    {#each found as a (a.id)}
+    {#each found as a, n (n)}
       <li class="flex gap-2.5">
         <span class="flex h-[1lh] shrink-0 items-center text-base"><SeverityIcon severity={a.severity} size={12} /></span>
         <div class="min-w-0">

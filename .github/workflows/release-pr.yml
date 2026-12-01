@@ -21,6 +21,7 @@ concurrency:
 jobs:
   update:
     # A release's own commit is tagged by release.yml instead.
+    timeout-minutes: 20
     if: "${{ !startsWith(github.event.head_commit.message, 'chore(release): ') }}"
     runs-on: ubuntu-latest
     env:
@@ -33,6 +34,7 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
+          no-cache: true
       - name: Work out the next release
         id: next
         run: bun scripts/release.ts prepare >> "$GITHUB_OUTPUT"

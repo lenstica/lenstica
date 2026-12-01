@@ -11,32 +11,29 @@
   // group, each option with how many it leaves. The button names what it
   // filters by, highlighted, or just says Filter.
   import { DropdownMenu } from "bits-ui";
-  import { Check, ListFilter, X } from "@lucide/svelte";
+  import { Check, ChevronDown, ListFilter, X } from "@lucide/svelte";
   import { t } from "../i18n/index.svelte";
-  import { option, popover } from "../styles";
+  import { chevron, option, popover, popoverOffset, trigger } from "../styles";
+  import Eyebrow from "./Eyebrow.svelte";
 
   type Props = { groups: FilterGroup[]; active: string[]; onclear: () => void };
   let { groups, active, onclear }: Props = $props();
 
-  const heading = "px-2.5 pb-1 pt-1.5 text-2xs font-semibold uppercase tracking-wide text-faint";
 </script>
 
 <DropdownMenu.Root>
-  <DropdownMenu.Trigger
-    class="pill-text inline-flex h-control max-w-72 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-base font-medium text-fg shadow-card transition-colors {active.length
-      ? 'border-rim bg-glass-strong'
-      : 'border-line bg-panel hover:border-line-strong hover:bg-raised'}"
-  >
-    <ListFilter size={15} class="shrink-0" aria-hidden="true" />
+  <DropdownMenu.Trigger class="{trigger} max-w-72" data-active={active.length > 0}>
+    <ListFilter size={14} class="shrink-0" aria-hidden="true" />
     {#if active.length}<span class="sr-only">{t("filter.button")}:</span>{/if}
     <span class="truncate">{active.length ? active.join(" · ") : t("filter.button")}</span>
+    <ChevronDown size={14} class={chevron} aria-hidden="true" />
   </DropdownMenu.Trigger>
   <DropdownMenu.Portal>
-    <DropdownMenu.Content align="end" sideOffset={4} class="{popover} max-h-[26rem] w-72 overflow-auto p-1.5">
+    <DropdownMenu.Content align="end" sideOffset={popoverOffset} class="{popover} max-h-[26rem] w-72 overflow-auto p-1.5">
       {#each groups as g, n (g.heading)}
         {#if n}<DropdownMenu.Separator class="my-1 h-px bg-line" />{/if}
         <DropdownMenu.RadioGroup value={g.value} onValueChange={g.onchange}>
-          <DropdownMenu.GroupHeading class={heading}>{g.heading}</DropdownMenu.GroupHeading>
+          <DropdownMenu.GroupHeading class="px-2.5 pb-1 pt-1.5"><Eyebrow>{g.heading}</Eyebrow></DropdownMenu.GroupHeading>
           {#each g.options as o (o.value)}
             <DropdownMenu.RadioItem value={o.value} class="{option} justify-between gap-3">
               {#snippet children({ checked })}

@@ -58,11 +58,11 @@
 
 <Dialog.Root open={!!model.prompt} onOpenChange={(open) => !open && (model.prompt = null)}>
   <Dialog.Portal>
-    <Dialog.Overlay class="fixed inset-0 z-40 bg-scrim backdrop-blur-[2px]" />
+    <Dialog.Overlay class="fixed inset-0 z-40 bg-scrim backdrop-blur-[2px] animate-fade" />
     <Dialog.Content
       onkeydown={keys}
       onOpenAutoFocus={(e) => e.preventDefault()}
-      class="fixed left-1/2 top-1/2 z-50 flex max-h-[82vh] w-[min(760px,calc(100vw-48px))] -translate-x-1/2 -translate-y-1/2 flex-col rounded-xl border border-rim bg-panel shadow-card outline-none"
+      class="fixed left-1/2 top-1/2 z-50 flex max-h-[82vh] w-[min(760px,calc(100vw-48px))] -translate-x-1/2 -translate-y-1/2 flex-col rounded-xl border border-rim bg-panel shadow-card outline-none animate-pop"
     >
       <div class="flex items-start gap-3 border-b border-line px-5 py-4">
         <div class="min-w-0 flex-1">

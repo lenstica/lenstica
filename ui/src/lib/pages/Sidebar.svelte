@@ -38,7 +38,7 @@
     <span class="flex shrink-0 items-center gap-2 text-xs tabular" aria-hidden="true">
       {#if critical}
         <span class="flex items-center gap-1 font-semibold text-t-critical" title={t("nav.criticalTitle", { count: critical })}>
-          <span class="size-[7px] rounded-full bg-critical"></span>{critical}
+          <span class="size-2 rounded-full bg-critical"></span>{critical}
         </span>
       {/if}
       <span class="font-medium text-muted">{count}</span>
@@ -103,7 +103,7 @@
         icon={Settings}
         label={t("nav.settings")}
         aria-current={model.route.page === "settings" ? "page" : undefined}
-        class={model.route.page === "settings" ? "bg-selected text-fg" : ""}
+        class="border {model.route.page === 'settings' ? 'border-rim bg-selected text-fg hover:bg-selected' : 'border-transparent'}"
         onclick={() => model.go("settings")}
       />
       {#if model.state?.repository}

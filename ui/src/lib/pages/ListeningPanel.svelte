@@ -21,13 +21,17 @@
   let list = $state<Listening[] | null>(null);
   let error = $state<string | null>(null);
 
+  // Asking afresh; the refresh button spins meanwhile, as the others do.
+  let loading = $state(false);
   function load() {
+    loading = true;
     listListening()
       .then((l) => {
         list = l;
         error = null;
       })
-      .catch((e) => (error = String(e)));
+      .catch((e) => (error = String(e)))
+      .finally(() => (loading = false));
   }
   load();
   // Programs start and stop all the time: keep the list current while the page is open.
@@ -76,7 +80,12 @@
     <h2 class="m-0 text-sm font-semibold">{t("network.listening")}</h2>
     {#if list}<span class="text-sm text-faint">{t("network.count", { count: list.length })}</span>{/if}
     <span class="flex-1"></span>
-    <IconButton icon={RefreshCw} label={t("network.refresh")} onclick={refresh} />
+    <IconButton
+      icon={RefreshCw}
+      label={t("network.refresh")}
+      onclick={refresh}
+      class={loading ? "[&_svg]:animate-spin motion-reduce:[&_svg]:animate-none" : ""}
+    />
   </div>
   <p class="mb-2.5 mt-0 text-xs text-muted">{t("network.visibility")}</p>
   <div class="min-h-0 overflow-auto pr-1.5">

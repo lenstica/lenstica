@@ -13,7 +13,7 @@
   type="button"
   aria-label={label}
   title={label}
-  class="grid {small ? 'size-6' : 'size-control'} shrink-0 place-items-center rounded-full text-muted transition-colors enabled:hover:bg-glass enabled:hover:text-fg disabled:opacity-35 {cls}"
+  class="grid {small ? 'size-6' : 'size-control'} shrink-0 place-items-center rounded-full text-muted transition-colors enabled:hover:bg-glass enabled:hover:text-fg disabled:opacity-45 {cls}"
   {...rest}
 >
   <Icon size={small ? 14 : 17} />

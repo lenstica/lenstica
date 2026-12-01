@@ -6,7 +6,7 @@
   import { Check, ChevronsUpDown, FolderGit2, Laptop, Layers } from "@lucide/svelte";
   import { t } from "../i18n/index.svelte";
   import { ALL, MAC, model } from "../model.svelte";
-  import { listSearch, option, popover } from "../styles";
+  import { listSearch, option, popover, popoverOffset } from "../styles";
   import CountBadge from "./CountBadge.svelte";
   import Eyebrow from "./Eyebrow.svelte";
 
@@ -29,7 +29,7 @@
 {#snippet row(scope: string, Icon: typeof Laptop, name: string, note: string | null)}
   {@const count = model.alertCounts.get(scope) ?? 0}
   <Command.Item value={scope} keywords={[name, note ?? ""]} onSelect={() => pick(scope)} class="{option} py-1.5">
-    <Icon size={16} class="shrink-0 text-muted" />
+    <Icon size={14} class="shrink-0 text-muted" />
     <span class="min-w-0 flex-1">
       <span class="block truncate">{name}</span>
       {#if note}<span class="block truncate text-2xs text-faint">{note}</span>{/if}
@@ -38,7 +38,7 @@
       <CountBadge {count} tone="neutral" />
       <span class="sr-only">, {t("nav.needAttention", { count })}</span>
     {/if}
-    <Check size={15} class="shrink-0 {model.scope === scope ? 'opacity-100' : 'opacity-0'}" />
+    <Check size={14} class="shrink-0 {model.scope === scope ? 'opacity-100' : 'opacity-0'}" />
   </Command.Item>
 {/snippet}
 
@@ -54,10 +54,10 @@
     <ChevronsUpDown size={14} class="shrink-0 text-faint" />
   </Popover.Trigger>
   <Popover.Portal>
-    <Popover.Content side="top" align="start" sideOffset={6} class="{popover} w-80 overflow-hidden">
+    <Popover.Content side="top" align="start" sideOffset={popoverOffset} class="{popover} w-80 overflow-hidden">
       <Command.Root label={t("project.title")}>
         <Command.Input placeholder={t("project.find")} class={listSearch} />
-        <Command.List class="max-h-96 overflow-y-auto p-1">
+        <Command.List class="max-h-96 overflow-y-auto p-1.5">
           <Command.Viewport>
             <Command.Empty class="px-3 py-6 text-center text-sm text-muted">{t("project.noMatch")}</Command.Empty>
             <Command.Group>

@@ -17,9 +17,9 @@
 <button
   bind:this={ref}
   type="button"
-  class="grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 border-b border-line px-4 py-2.5 text-left last:border-0 {selected
-    ? 'bg-glass-strong'
-    : 'hover:bg-glass'}"
+  class="grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 border-b border-line px-4 py-2.5 text-left transition-colors last:border-0 focus-visible:outline-offset-[-2px] {selected
+    ? 'bg-selected'
+    : 'hover:bg-hover'}"
   {...rest}
 >
   <span class="row-span-2 self-start pt-px">{#if leading}{@render leading()}{/if}</span>

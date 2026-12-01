@@ -1,7 +1,8 @@
 <!doctype html>
-<!-- The picture shown when lenstica.com or the GitHub repository is shared (1280×640, Open Graph
-     and GitHub's social preview). `bun scripts/social-card.ts` renders it to site/social-card.png
-     with Chrome; upload that file in the repository's Settings → General → Social preview too. -->
+<!-- The picture shown when lenstica.com or the repository is shared (1280×640, Open Graph
+     and GitHub's social preview), saying what the site's hero says. `bun scripts/social-card.ts`
+     renders it to site/social-card.png with Chrome; upload that file in the repository's
+     Settings → General → Social preview too. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -11,33 +12,49 @@
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
     color: #f2f2f4;
     background:
-      radial-gradient(900px 520px at 18% 50%, rgb(255 255 255 / 0.07), transparent 70%),
-      linear-gradient(135deg, #232326, #161618);
-    display: flex; align-items: center; gap: 72px; padding: 0 96px; box-sizing: border-box;
+      radial-gradient(900px 520px at 50% 0%, rgb(255 255 255 / 0.07), transparent 70%),
+      linear-gradient(160deg, #232326, #161618);
+    display: flex; flex-direction: column; justify-content: center; padding: 0 104px; box-sizing: border-box;
     -webkit-font-smoothing: antialiased;
   }
-  img { width: 300px; height: 300px; flex: none; filter: drop-shadow(0 0 1px rgb(255 255 255 / 0.45)) drop-shadow(0 24px 48px rgb(0 0 0 / 0.6)); }
-  h1 { font-size: 104px; font-weight: 700; letter-spacing: -0.035em; margin: 0 0 8px; }
-  .tagline { font-size: 40px; line-height: 1.25; color: #d8d8de; margin: 0 0 36px; font-weight: 500; letter-spacing: -0.01em; }
-  .chips { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 40px; }
-  .chip { font-size: 24px; padding: 10px 20px; border-radius: 999px; background: rgb(255 255 255 / 0.07); border: 1px solid rgb(255 255 255 / 0.14); color: #e4e4e9; }
+  .brand { display: flex; align-items: center; gap: 22px; font-size: 46px; font-weight: 600; letter-spacing: -0.01em; margin-bottom: 44px; }
+  .mark { color: #f2f2f4; overflow: visible; flex: none; }
+  h1 { font-size: 108px; line-height: 1.02; font-weight: 700; letter-spacing: -0.04em; margin: 0 0 30px; }
+  .tagline { font-size: 34px; line-height: 1.35; color: #b2b2b9; margin: 0 0 44px; max-width: 1000px; letter-spacing: -0.01em; }
   .meta { font-size: 24px; color: #939399; }
   .meta b { color: #f2f2f4; font-weight: 600; }
 </style>
 </head>
 <body>
-  <img src="../../site/icon.svg" alt="">
-  <div>
-    <h1>Lenstica</h1>
-    <p class="tagline">Security monitoring for<br>your development machine</p>
-    <div class="chips">
-      <span class="chip">7-day package cooldown</span>
-      <span class="chip">Malware</span>
-      <span class="chip">Exposed secrets</span>
-      <span class="chip">AI-agent instructions</span>
-      <span class="chip">Open ports</span>
-    </div>
-    <div class="meta"><b>lenstica.com</b> · Free and open source · macOS, Linux, Windows</div>
-  </div>
+  <div class="brand"><svg class="mark" width="88" height="82" viewBox="232 250 560 524" aria-hidden="true" focusable="false">
+<defs>
+<linearGradient id="card-rim" x1="0" y1="0" x2="1" y2="1">
+<stop offset="0" stop-color="currentColor" stop-opacity="0.9"/>
+<stop offset="0.5" stop-color="currentColor" stop-opacity="0.2"/>
+<stop offset="1" stop-color="currentColor" stop-opacity="0.55"/>
+</linearGradient>
+<clipPath id="card-small"><path d="M344.1 347.0C398.8 347.0 443.1 420.9 443.1 512.0C443.1 603.1 398.8 677.0 344.1 677.0C289.5 677.0 245.1 603.1 245.1 512.0C245.1 420.9 289.5 347.0 344.1 347.0Z"/></clipPath>
+<clipPath id="card-middle"><path d="M471.9 304.5C540.6 304.5 596.4 397.4 596.4 512.0C596.4 626.6 540.6 719.5 471.9 719.5C403.1 719.5 347.4 626.6 347.4 512.0C347.4 397.4 403.1 304.5 471.9 304.5Z"/></clipPath>
+<clipPath id="card-large"><path d="M628.9 262.0C711.7 262.0 778.9 373.9 778.9 512.0C778.9 650.1 711.7 762.0 628.9 762.0C546.0 762.0 478.9 650.1 478.9 512.0C478.9 373.9 546.0 262.0 628.9 262.0Z"/></clipPath>
+</defs>
+<g class="lens back">
+<path d="M344.1 347.0C398.8 347.0 443.1 420.9 443.1 512.0C443.1 603.1 398.8 677.0 344.1 677.0C289.5 677.0 245.1 603.1 245.1 512.0C245.1 420.9 289.5 347.0 344.1 347.0Z" fill="currentColor" fill-opacity="0.16"/>
+<path d="M344.1 347.0C398.8 347.0 443.1 420.9 443.1 512.0C443.1 603.1 398.8 677.0 344.1 677.0C289.5 677.0 245.1 603.1 245.1 512.0C245.1 420.9 289.5 347.0 344.1 347.0Z" clip-path="url(#card-small)" fill="none" stroke="currentColor" stroke-opacity="0.08" stroke-width="24"/>
+<path d="M344.1 347.0C398.8 347.0 443.1 420.9 443.1 512.0C443.1 603.1 398.8 677.0 344.1 677.0C289.5 677.0 245.1 603.1 245.1 512.0C245.1 420.9 289.5 347.0 344.1 347.0Z" fill="none" stroke="url(#card-rim)" stroke-width="6" stroke-opacity="0.45"/>
+</g>
+<g class="lens middle">
+<path d="M471.9 304.5C540.6 304.5 596.4 397.4 596.4 512.0C596.4 626.6 540.6 719.5 471.9 719.5C403.1 719.5 347.4 626.6 347.4 512.0C347.4 397.4 403.1 304.5 471.9 304.5Z" fill="currentColor" fill-opacity="0.3"/>
+<path d="M471.9 304.5C540.6 304.5 596.4 397.4 596.4 512.0C596.4 626.6 540.6 719.5 471.9 719.5C403.1 719.5 347.4 626.6 347.4 512.0C347.4 397.4 403.1 304.5 471.9 304.5Z" clip-path="url(#card-middle)" fill="none" stroke="currentColor" stroke-opacity="0.12" stroke-width="24"/>
+<path d="M471.9 304.5C540.6 304.5 596.4 397.4 596.4 512.0C596.4 626.6 540.6 719.5 471.9 719.5C403.1 719.5 347.4 626.6 347.4 512.0C347.4 397.4 403.1 304.5 471.9 304.5Z" fill="none" stroke="url(#card-rim)" stroke-width="6" stroke-opacity="0.75"/>
+</g>
+<g class="lens front">
+<path d="M628.9 262.0C711.7 262.0 778.9 373.9 778.9 512.0C778.9 650.1 711.7 762.0 628.9 762.0C546.0 762.0 478.9 650.1 478.9 512.0C478.9 373.9 546.0 262.0 628.9 262.0Z" fill="currentColor" fill-opacity="0.55"/>
+<path d="M628.9 262.0C711.7 262.0 778.9 373.9 778.9 512.0C778.9 650.1 711.7 762.0 628.9 762.0C546.0 762.0 478.9 650.1 478.9 512.0C478.9 373.9 546.0 262.0 628.9 262.0Z" clip-path="url(#card-large)" fill="none" stroke="currentColor" stroke-opacity="0.18" stroke-width="24"/>
+<path d="M628.9 262.0C711.7 262.0 778.9 373.9 778.9 512.0C778.9 650.1 711.7 762.0 628.9 762.0C546.0 762.0 478.9 650.1 478.9 512.0C478.9 373.9 546.0 262.0 628.9 262.0Z" fill="none" stroke="url(#card-rim)" stroke-width="6"/>
+</g>
+</svg>Lenstica</div>
+  <h1>Secure your dev machine.</h1>
+  <p class="tagline">Set package cooldowns, find malicious packages, exposed secrets, poisoned AI-agent instructions, and more.</p>
+  <div class="meta"><b>lenstica.com</b> · Free and open source · macOS, Linux, Windows</div>
 </body>
 </html>

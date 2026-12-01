@@ -97,7 +97,7 @@
     <div class="flex-1"></div>
     <div class="mb-[6px]"><ProjectPicker /></div>
     <!-- Settings, GitHub and reporting an issue as icons in a row, named in their
-         tooltips; the version alone at the very bottom. -->
+         tooltips, the links out at the right; the version alone at the very bottom. -->
     <div class="flex items-center gap-1 px-[6px]">
       <IconButton
         icon={Settings}
@@ -108,6 +108,8 @@
       />
       {#if model.state?.repository}
         {@const repo = model.state.repository}
+        <!-- Settings at the left; the links out at the right. -->
+        <div class="flex-1"></div>
         <IconButton icon={GitHubMark} label={t("nav.github")} onclick={() => post({ type: "openUrl", url: repo })} />
         <IconButton icon={CircleDot} label={t("nav.report")} onclick={() => post({ type: "openUrl", url: issueUrl(repo, model.state?.version ?? "") })} />
       {/if}

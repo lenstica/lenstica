@@ -97,7 +97,7 @@
     <div class="flex-1"></div>
     <div class="mb-[6px]"><ProjectPicker /></div>
     <!-- Settings, GitHub and reporting an issue as icons in a row, named in their
-         tooltips, the links out at the right; the version alone at the very bottom. -->
+         tooltips, the links out at the right. The version is in Settings → About. -->
     <div class="flex items-center gap-1 px-[6px]">
       <IconButton
         icon={Settings}
@@ -114,9 +114,5 @@
         <IconButton icon={CircleDot} label={t("nav.report")} onclick={() => post({ type: "openUrl", url: issueUrl(repo, model.state?.version ?? "") })} />
       {/if}
     </div>
-    {#if model.state?.version}
-      {@const version = model.state.version}
-      <div class="tabular px-[12px] pt-[6px] text-xs text-faint" title={t("nav.versionTitle", { version })}>{t("nav.version", { version })}</div>
-    {/if}
   </div>
 </nav>

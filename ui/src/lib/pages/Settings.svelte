@@ -391,6 +391,18 @@
                 <SectionHeading level={3} title={t("settings.groups.prompts")} note={t("settings.groups.promptsNote")} class="mt-7" />
                 <PromptTemplates />
               </div>
+            {:else if section.id === "about"}
+              <Card>
+                <FieldRow label={t("settings.about.version", { version: s.version })} note={t("settings.about.alpha")}>
+                  <LinkButton tone="muted" onclick={() => post({ type: "openUrl", url: "https://lenstica.com/changelog/" })}>{t("settings.updates.whatsNew")}</LinkButton>
+                </FieldRow>
+                {#if s.repository}
+                  {@const repo = s.repository}
+                  <FieldRow label={t("settings.about.source")} note={t("settings.about.licence")}>
+                    <LinkButton tone="muted" onclick={() => post({ type: "openUrl", url: repo })}>{t("nav.github")}</LinkButton>
+                  </FieldRow>
+                {/if}
+              </Card>
             {/if}
           </div>
         </div>

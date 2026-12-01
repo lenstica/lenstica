@@ -15,8 +15,6 @@
     "categories": "Categories",
     "settings": "Settings",
     "github": "GitHub",
-    "version": "v{version}",
-    "versionTitle": "Lenstica {version} is an alpha: it will change, and some things may break.",
     "report": "Report an issue",
     "off": "Off",
     "offTitle": "No lens in this category is on",
@@ -665,7 +663,17 @@
       "agents": {
         "title": "AI agents",
         "about": "Let a coding agent read Lenstica's findings and fix them, and choose how prompts for agents are written."
+      },
+      "about": {
+        "title": "About",
+        "about": "Which Lenstica this is."
       }
+    },
+    "about": {
+      "version": "Lenstica {version}",
+      "alpha": "An alpha: it will change, and some things may break.",
+      "source": "Free and open source",
+      "licence": "Apache License 2.0"
     },
     "groups": {
       "cooldown": "Cooldown",

@@ -332,7 +332,10 @@ pub fn fix(cfg: &Config, lens_id: &str, key: &str) -> Result<(String, RunResult)
             finding.remedy
         );
     }
-    let done = with_context(cfg, lens_id, false, |cx| r.lens.fix(cx, &finding))?;
+    let done = with_context(cfg, lens_id, false, |cx| {
+        panic::catch_unwind(AssertUnwindSafe(|| r.lens.fix(cx, &finding)))
+            .unwrap_or_else(|_| Err(anyhow!("the fix crashed")))
+    })?;
     Ok((done, run(cfg, &r, false)))
 }
 

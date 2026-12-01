@@ -48,6 +48,35 @@ pub fn read_json<T: DeserializeOwned>(path: &Path) -> Option<T> {
     serde_json::from_str(&text).ok()
 }
 
+/// One of Lenstica's own state files: `Ok(None)` when there is none yet.
+/// One that can't be read or parsed (a hand edit, a disk error) is an `Err`,
+/// and is moved aside to `<name>.corrupt` first, so the next save can't
+/// silently replace what may still be recovered from it.
+pub fn read_state<T: DeserializeOwned>(path: &Path) -> Result<Option<T>> {
+    let Some(text) = read_optional(path)? else {
+        return Ok(None);
+    };
+    match serde_json::from_str(&text) {
+        Ok(value) => Ok(Some(value)),
+        Err(e) => {
+            let mut aside = path.as_os_str().to_os_string();
+            aside.push(".corrupt");
+            let _ = fs::rename(path, &aside);
+            Err(e).with_context(|| format!("cannot parse {}", path.display()))
+        }
+    }
+}
+
+/// [`read_state`], starting over (and saying why) when the file is broken.
+pub fn read_state_or_default<T: DeserializeOwned + Default>(path: &Path) -> T {
+    read_state(path)
+        .unwrap_or_else(|e| {
+            eprintln!("lenstica: {e:#}; starting over");
+            None
+        })
+        .unwrap_or_default()
+}
+
 fn backup_path(path: &Path) -> PathBuf {
     let mut name = path.file_name().unwrap_or_default().to_os_string();
     name.push(".lenstica-backup");
@@ -99,12 +128,39 @@ fn write_with(path: &Path, contents: &str, permissions: Option<fs::Permissions>)
     let mut tmp_name = path.file_name().unwrap_or_default().to_os_string();
     tmp_name.push(format!(".{}.lenstica-tmp", unique_suffix()));
     let tmp = path.with_file_name(tmp_name);
-    fs::write(&tmp, contents).with_context(|| format!("cannot write {}", tmp.display()))?;
+    let written = write_temp(&tmp, contents, permissions).and_then(|()| {
+        fs::rename(&tmp, path).with_context(|| format!("cannot replace {}", path.display()))
+    });
+    // A temp file left behind could hold a token (an .npmrc's): never leave one.
+    if written.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    written
+}
+
+/// The new contents in `tmp`: readable only by you from the start (the file
+/// may hold a token, and the original's permissions are set only once it's
+/// written), then flushed to disk, so a crash can't leave an empty file.
+fn write_temp(tmp: &Path, contents: &str, permissions: Option<fs::Permissions>) -> Result<()> {
+    use std::io::Write;
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options
+        .open(tmp)
+        .with_context(|| format!("cannot write {}", tmp.display()))?;
+    file.write_all(contents.as_bytes())
+        .and_then(|()| file.sync_all())
+        .with_context(|| format!("cannot write {}", tmp.display()))?;
     if let Some(p) = permissions {
-        fs::set_permissions(&tmp, p)
+        fs::set_permissions(tmp, p)
             .with_context(|| format!("cannot set permissions on {}", tmp.display()))?;
     }
-    fs::rename(&tmp, path).with_context(|| format!("cannot replace {}", path.display()))
+    Ok(())
 }
 
 // ---- JSON with comments ------------------------------------------------------
@@ -350,6 +406,30 @@ pub fn ini_get(src: &str, section: Option<&str>, key: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_broken_state_file_is_set_aside_not_overwritten() {
+        let dir = std::env::temp_dir().join(format!("lenstica-state-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("seen.json");
+        assert!(read_state::<Vec<String>>(&path).unwrap().is_none());
+
+        fs::write(&path, r#"["a"]"#).unwrap();
+        assert_eq!(
+            read_state::<Vec<String>>(&path).unwrap(),
+            Some(vec!["a".to_string()])
+        );
+
+        fs::write(&path, "{ not json").unwrap();
+        assert!(read_state::<Vec<String>>(&path).is_err());
+        assert!(!path.exists());
+        assert_eq!(
+            fs::read_to_string(dir.join("seen.json.corrupt")).unwrap(),
+            "{ not json"
+        );
+        assert!(read_state_or_default::<Vec<String>>(&path).is_empty());
+        fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn edits_keep_comments_inline_tables_and_line_endings() {

@@ -206,7 +206,12 @@ pub fn start(app: &AppHandle) {
             if Config::load().is_ok_and(|cfg| cfg.updates.automatic) {
                 check(&app, Look::Regular);
             }
-            std::thread::sleep(EVERY);
+            // By the wall clock, in short naps: `sleep` stops counting while the
+            // Mac sleeps, so six hours of it can take days on a laptop.
+            let next = std::time::SystemTime::now() + EVERY;
+            while std::time::SystemTime::now() < next {
+                std::thread::sleep(std::time::Duration::from_secs(60));
+            }
         }
     });
 }
@@ -218,8 +223,10 @@ pub fn check(app: &AppHandle, look: Look) {
     let download = look == Look::Now || cfg.updates.automatic;
     {
         let updates = app.state::<Updates>();
-        let status = updates.status();
+        let mut status = updates.status();
         // One look at a time; and once an update is ready, it is the one installed.
+        // Checking is claimed under the same lock that tested it, so two looks
+        // started together (a double click, the timer, the menu) can't both go.
         if matches!(
             *status,
             Status::Unsupported
@@ -229,9 +236,11 @@ pub fn check(app: &AppHandle, look: Look) {
         ) {
             return;
         }
+        *status = Status::Checking;
         drop(status);
         updates.wanted.store(download, Ordering::Relaxed);
     }
+    // Tell the window and the menu.
     set(app, Status::Checking);
     let wait = match look {
         Look::Now => Duration::zero(),

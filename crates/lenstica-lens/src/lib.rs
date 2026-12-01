@@ -548,8 +548,11 @@ fn env_dir(var: &str) -> Option<PathBuf> {
 /// Lenstica resolves it, so lenses read the same files it does.
 pub fn home_dir() -> PathBuf {
     let primary = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+    // Then the account database (a login item or launchd agent may start
+    // without HOME); `.` only when even that has none.
     env_dir(primary)
         .or_else(|| env_dir("HOME"))
+        .or_else(|| std::env::home_dir().filter(|p| p.is_absolute()))
         .unwrap_or_else(|| PathBuf::from("."))
 }
 

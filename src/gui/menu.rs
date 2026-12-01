@@ -3,6 +3,7 @@
 //! crate or external tool) shows up without changes here.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use anyhow::Result;
 use lenstica_lens::{Category, Finding, Severity};
@@ -520,15 +521,30 @@ impl Builder<'_> {
 }
 
 /// Rebuild the menu, icon, count and tooltip from the latest results.
+/// Rebuild the menu from the latest results, from any thread. Every rebuild
+/// runs on the main thread, one at a time: two at once could leave one's menu
+/// with the other's click table, so a click would act on the wrong finding.
+/// Asks that come while one is waiting are folded into it.
 pub fn refresh(app: &AppHandle) {
-    // Replacing the menu while it's open would close it under the pointer:
-    // the refresh is applied when it closes.
-    #[cfg(target_os = "macos")]
-    if super::menu_tracking::is_open() && super::menu_tracking::defer() {
+    static PENDING: AtomicBool = AtomicBool::new(false);
+    if PENDING.swap(true, Ordering::SeqCst) {
         return;
     }
-    if let Err(e) = try_refresh(app) {
-        eprintln!("lenstica: cannot update the menu: {e:#}");
+    let handle = app.clone();
+    let queued = app.run_on_main_thread(move || {
+        PENDING.store(false, Ordering::SeqCst);
+        // Replacing the menu while it's open would close it under the pointer:
+        // the refresh is applied when it closes.
+        #[cfg(target_os = "macos")]
+        if super::menu_tracking::is_open() && super::menu_tracking::defer() {
+            return;
+        }
+        if let Err(e) = try_refresh(&handle) {
+            eprintln!("lenstica: cannot update the menu: {e:#}");
+        }
+    });
+    if queued.is_err() {
+        PENDING.store(false, Ordering::SeqCst);
     }
 }
 
@@ -543,11 +559,11 @@ fn try_refresh(app: &AppHandle) -> Result<()> {
         (shared.results.clone(), shared.running.clone())
     };
     // Lenses turned off since their last run are not counted, as in their menus.
-    let enabled = lenses::enabled_ids(&cfg);
-    let alerts: Vec<Severity> = results
+    let live: Vec<&Finding> = lenses::live_results(&cfg, &results)
+        .flat_map(|r| &r.findings)
+        .collect();
+    let alerts: Vec<Severity> = live
         .iter()
-        .filter(|(id, _)| enabled.contains(*id))
-        .flat_map(|(_, r)| &r.findings)
         .filter(|f| lenses::is_alert(&cfg, f))
         .map(|f| f.severity)
         .collect();
@@ -560,12 +576,7 @@ fn try_refresh(app: &AppHandle) -> Result<()> {
     ]
     .into_iter()
     .map(|s| {
-        let n = results
-            .iter()
-            .filter(|(id, _)| enabled.contains(*id))
-            .flat_map(|(_, r)| &r.findings)
-            .filter(|f| f.severity == s)
-            .count();
+        let n = live.iter().filter(|f| f.severity == s).count();
         (s, n)
     })
     .filter(|&(_, n)| n > 0)

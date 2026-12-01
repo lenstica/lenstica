@@ -862,6 +862,7 @@
     "leavingOut": "Leaving out {path}",
     "searchingAgain": "Searching {path} again",
     "installedSkill": "Installed the skill at {path}",
+    "noScheduler": "Checks aren't running in this copy of Lenstica: another one is already monitoring this machine.",
     "lensBusy": "That lens is running; try again when it finishes",
     "applied": {
       "one": "{count} package manager set to {days} days",

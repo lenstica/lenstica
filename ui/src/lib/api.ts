@@ -19,8 +19,36 @@ export function reportErrorsTo(handler: (message: string) => void) {
   onError = handler;
 }
 
+/** What a setting holds: a switch, a number, a choice, or a list. */
+export type SettingValue = boolean | number | string | string[];
+
+/** What the window can ask the app for: `Action` in `src/gui/commands.rs`. */
+export type Action =
+  | { type: "rendered"; page: string }
+  | { type: "run"; lens?: string; lenses?: string[] }
+  | { type: "fix"; lens: string; key: string }
+  | { type: "open"; path: string; with?: string }
+  | { type: "openUrl"; url: string }
+  | { type: "checkUpdates"; now?: boolean }
+  | { type: "restartToUpdate" }
+  | { type: "openPermissionSettings"; key: string }
+  | { type: "openedFinding"; lens: string; key: string }
+  | { type: "openConfig" }
+  | { type: "ignorePackage"; entry: string; lens: string }
+  | { type: "ignoreAdvisory"; id: string }
+  | { type: "ignoreListener"; entry: string }
+  | { type: "setting"; path: string[]; value: SettingValue }
+  | { type: "toggleLens"; id: string; enabled: boolean }
+  | { type: "toggleManager"; id: string; enabled: boolean }
+  | { type: "toggleExclude"; path: string; excluded: boolean }
+  | { type: "autostart"; enabled: boolean }
+  | { type: "apply" }
+  | { type: "testNotification" }
+  | { type: "installSkill" }
+  | { type: "copyText"; text: string; toast?: string };
+
 /** Ask the app to do something; a failure is shown as a toast. */
-export function post(msg: Record<string, unknown>): Promise<void> {
+export function post(msg: Action): Promise<void> {
   return tauri()
     .core.invoke<void>("action", { msg })
     .catch((e) => onError(String(e)));

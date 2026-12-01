@@ -762,6 +762,13 @@ fn add_missing_settings(src: &str) -> Result<Option<String>> {
 /// Edit the settings file in place (comments and layout kept), refusing any
 /// edit that would leave it invalid.
 pub fn update(edit: impl FnOnce(&mut DocumentMut) -> Result<()>) -> Result<()> {
+    // One edit at a time, across the app's threads and any CLI command, so
+    // two changes made together can't both start from the same file.
+    static THREADS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _thread = THREADS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _process = crate::system::wait_named_lock("settings")?;
     Config::load()?;
     let path = path();
     let src = files::read_optional(&path)?.unwrap_or_default();

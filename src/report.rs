@@ -25,8 +25,12 @@ pub fn inspect_managers(cfg: &Config, ctx: &Ctx) -> (Vec<ManagerStatus>, Vec<&'s
             .iter()
             .map(|m| {
                 s.spawn(move || {
-                    let status =
-                        managers::locate(*m, ctx).map(|tool| managers::inspect(*m, &tool, ctx));
+                    let status = managers::locate(*m, ctx).map(|tool| {
+                        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                            managers::inspect(*m, &tool, ctx)
+                        }))
+                        .unwrap_or_else(|_| managers::crashed(*m, &tool, ctx))
+                    });
                     (m.name(), status)
                 })
             })

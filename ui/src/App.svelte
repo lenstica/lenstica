@@ -22,7 +22,9 @@
   // The language: the one picked in Settings, else the system's; the page says which.
   $effect(() => {
     i18n.choice = model.state?.settings.window?.language ?? "system";
-    if (model.state?.systemLanguages?.length) i18n.system = model.state.systemLanguages;
+    // A new list only when it changed: every state update brings a fresh copy.
+    const system = model.state?.systemLanguages;
+    if (system?.length && system.join() !== i18n.system.join()) i18n.system = system;
   });
   $effect(() => {
     document.documentElement.lang = i18n.locale;

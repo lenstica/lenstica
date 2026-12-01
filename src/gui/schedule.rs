@@ -4,12 +4,13 @@
 //! recorded by other processes (`lenstica check`) are picked up too.
 
 use std::collections::{BTreeMap, HashMap};
+use std::panic::{self, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread;
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
-use anyhow::Result;
+use anyhow::{Result, anyhow};
 use chrono::{DateTime, Utc};
 use tauri::{AppHandle, Manager};
 
@@ -72,7 +73,17 @@ pub fn start(app: AppHandle, inbox: Receiver<Request>) {
             }
         }
         super::refresh(&s.app);
-        s.run(inbox, done_rx);
+        // A panic in the loop must not leave every Run and Check button dead:
+        // report it and carry on with the same requests.
+        loop {
+            match panic::catch_unwind(AssertUnwindSafe(|| s.run(&inbox, &done_rx))) {
+                Ok(()) => break,
+                Err(_) => {
+                    super::notify_error("the scheduler stopped unexpectedly, and was restarted");
+                    thread::sleep(Duration::from_secs(5));
+                }
+            }
+        }
     });
 }
 
@@ -86,10 +97,11 @@ impl Scheduler {
         );
     }
 
-    fn run(&mut self, inbox: Receiver<Request>, done_rx: Receiver<RunResult>) {
+    fn run(&mut self, inbox: &Receiver<Request>, done_rx: &Receiver<RunResult>) {
         let store_path = paths::state_dir().join("findings.json");
         let mut store_mtime = mtime(&store_path);
         let mut config_mtime = mtime(&config::path());
+        let mut inputs = self.settings().map(|cfg| lens_inputs(&cfg));
         loop {
             match inbox.recv_timeout(Duration::from_secs(3)) {
                 Ok(request) => self.handle(request),
@@ -109,9 +121,12 @@ impl Scheduler {
                 self.pick_up_foreign_results();
             }
             let Some(cfg) = self.settings() else { continue };
-            let settings_changed = mtime(&config::path()) != config_mtime;
-            if settings_changed {
+            let mut settings_changed = false;
+            if mtime(&config::path()) != config_mtime {
                 config_mtime = mtime(&config::path());
+                let now = Some(lens_inputs(&cfg));
+                settings_changed = now != inputs;
+                inputs = now;
             }
             self.launch_due(&cfg, settings_changed);
         }
@@ -190,8 +205,21 @@ impl Scheduler {
             let (cfg, done) = (cfg.clone(), self.done_tx.clone());
             started.push(id);
             thread::spawn(move || {
-                let result = lenses::run(&cfg, &r, offline);
-                log(&lenses::store::notify_new(&cfg, &result));
+                // Whatever happens, a result goes back: without one the lens
+                // would stay "running" and never be scheduled again.
+                let started = Instant::now();
+                let result =
+                    panic::catch_unwind(AssertUnwindSafe(|| lenses::run(&cfg, &r, offline)))
+                        .unwrap_or_else(|_| {
+                            lenses::store::RunResult::new(
+                                &r,
+                                Err(anyhow!("the lens crashed")),
+                                started.elapsed(),
+                            )
+                        });
+                let _ = panic::catch_unwind(AssertUnwindSafe(|| {
+                    log(&lenses::store::notify_new(&cfg, &result));
+                }));
                 if let Some(e) = &result.error {
                     log(&[format!("{} failed: {e}", result.title)]);
                 }
@@ -239,7 +267,11 @@ impl Scheduler {
         });
         let (app, done_tx) = (self.app.clone(), self.done_tx.clone());
         thread::spawn(move || {
-            match Config::load().and_then(|cfg| lenses::fix(&cfg, &lens, &key)) {
+            let fixed = panic::catch_unwind(AssertUnwindSafe(|| {
+                Config::load().and_then(|cfg| lenses::fix(&cfg, &lens, &key))
+            }))
+            .unwrap_or_else(|_| Err(anyhow!("the fix crashed")));
+            match fixed {
                 Ok((done, result)) => {
                     log(std::slice::from_ref(&done));
                     super::toast(&app, done, true);
@@ -277,4 +309,41 @@ fn apply_all() -> Result<(String, Vec<String>)> {
         crate::i18n::t!("toast.applied", count = changed, days = cfg.min_days),
         failed,
     ))
+}
+
+/// The settings that change what lenses find: saving the theme, the editor,
+/// how often to check or which severities notify doesn't rerun every lens.
+fn lens_inputs(cfg: &Config) -> String {
+    let mut c = cfg.clone();
+    c.window = config::Window {
+        language: c.window.language,
+        ..Default::default()
+    };
+    c.updates = Default::default();
+    c.apps = Default::default();
+    c.prompts = Default::default();
+    c.monitor = config::Monitor {
+        auto_apply: c.monitor.auto_apply,
+        ..Default::default()
+    };
+    serde_json::to_string(&c).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_settings_lenses_use_rerun_them() {
+        let cfg = Config::default();
+        let mut display = cfg.clone();
+        display.window.appearance = config::Appearance::Dark;
+        display.monitor.interval_minutes += 5;
+        display.monitor.notify = !display.monitor.notify;
+        assert_eq!(lens_inputs(&cfg), lens_inputs(&display));
+
+        let mut lens = cfg.clone();
+        lens.min_days += 1;
+        assert_ne!(lens_inputs(&cfg), lens_inputs(&lens));
+    }
 }

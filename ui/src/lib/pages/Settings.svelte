@@ -4,7 +4,7 @@
   // are turned on and off in their category.
   import { Tabs } from "bits-ui";
   import { Bot, Check, ClipboardCopy, FileText, RefreshCw, Wrench } from "@lucide/svelte";
-  import { post } from "../api";
+  import { post, type SettingValue } from "../api";
   import Button from "../components/Button.svelte";
   import Card from "../components/Card.svelte";
   import FieldRow from "../components/FieldRow.svelte";
@@ -37,10 +37,21 @@
 
   const s = $derived(model.state!);
   const get = (path: string[]) => path.reduce<any>((v, k) => (v == null ? v : v[k]), s.settings);
-  const save = (path: string[], value: unknown) =>
+  const save = (path: string[], value: SettingValue) =>
     post({ type: "setting", path, value }).then(() => {
       if (path[0] === "scan") model.loadRepos();
     });
+  /** A whole number within the setting's bounds; anything else puts back what was there. */
+  function saveNumber(set: Setting, input: HTMLInputElement, previous: unknown) {
+    const n = input.value.trim() === "" ? NaN : Number(input.value);
+    if (!Number.isInteger(n)) {
+      input.value = String(previous ?? "");
+      return;
+    }
+    const bounded = Math.min(set.max ?? Infinity, Math.max(set.min ?? -Infinity, n));
+    input.value = String(bounded);
+    save(set.path, bounded);
+  }
   const severities = ["low", "medium", "high", "critical"];
   const severityOptions = (values: string[]) => values.map((v) => ({ value: v, label: t(`severity.${v}` as Key) }));
 
@@ -141,7 +152,7 @@
       min={set.min}
       max={set.max}
       aria-label={label}
-      onchange={(e) => save(set.path, parseInt(e.currentTarget.value, 10))}
+      onchange={(e) => saveNumber(set, e.currentTarget, v)}
       class="w-24"
     />
   {:else if set.type === "select"}
@@ -168,7 +179,7 @@
           {#if get(set.path) === set.recommended}
             <span title={set.why ? t(set.why) : undefined}><Tag><Check size={11} class="mr-1 text-t-clear" />{t("settings.recommended")}</Tag></span>
           {:else}
-            <Button title={set.why ? t(set.why) : undefined} onclick={() => save(set.path, set.recommended)}>
+            <Button title={set.why ? t(set.why) : undefined} onclick={() => save(set.path, set.recommended!)}>
               {t("settings.useRecommended", { value: set.recommended })}
             </Button>
           {/if}

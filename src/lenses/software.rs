@@ -35,7 +35,8 @@ use serde_json::Value;
 use super::shared::{self, plural};
 use crate::audit;
 use crate::audit::lockfiles::{Ecosystem, Package};
-use crate::audit::registry::{Cache as RegistryCache, RETRY_AFTER_SECS, Want};
+use crate::audit::publish_times::PublishTimes;
+use crate::audit::registry::{Cache as RegistryCache, Want};
 use crate::config::Config;
 use crate::duration::humanize;
 use crate::exec;
@@ -102,8 +103,8 @@ impl Item {
 /// Publish times of things the package registries do not cover.
 #[derive(Default, Serialize, Deserialize)]
 struct Cache {
-    published: BTreeMap<String, String>,
-    failed: BTreeMap<String, i64>,
+    #[serde(flatten)]
+    times: PublishTimes,
     /// Casks whose app updates itself, so the installed cask version is not
     /// what runs: their age cannot be judged from Homebrew.
     #[serde(default)]
@@ -125,31 +126,19 @@ impl Cache {
     }
 
     fn get(&self, key: &str) -> Option<DateTime<Utc>> {
-        parse_time(self.published.get(key)?)
+        self.times.get(key)
     }
 
     fn wants(&self, key: &str, now: i64) -> bool {
-        !self.published.contains_key(key)
+        self.times.wants(key, now)
             && !key
                 .strip_prefix("cask:")
                 .and_then(|k| k.rsplit_once('@'))
                 .is_some_and(|(token, _)| self.self_updating.contains(token))
-            && self
-                .failed
-                .get(key)
-                .is_none_or(|t| now - t >= RETRY_AFTER_SECS)
     }
 
     fn record(&mut self, key: String, time: Option<DateTime<Utc>>, now: i64) {
-        match time {
-            Some(t) => {
-                self.failed.remove(&key);
-                self.published.insert(key, t.to_rfc3339());
-            }
-            None => {
-                self.failed.insert(key, now);
-            }
-        }
+        self.times.record(key, time, now);
     }
 }
 

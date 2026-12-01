@@ -17,28 +17,24 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use super::lockfiles::{Ecosystem, Package};
+use super::publish_times::PublishTimes;
 use crate::config::Audit;
-use crate::duration::{DAY, WEEK};
+use crate::duration::WEEK;
 use crate::files;
 use crate::http;
 use crate::paths;
 
-/// Don't re-ask a registry about a version it could not date for this long
-/// (private and unpublished packages would otherwise be re-requested every pass).
-/// How long a failed lookup waits before it is tried again.
-pub const RETRY_AFTER_SECS: i64 = DAY;
 /// How old a deprecated/yanked answer may be before it is refreshed.
 const STATUS_TTL_SECS: i64 = WEEK;
 const BATCH: usize = 64;
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Cache {
-    /// `npm:react@19.0.0` -> RFC 3339 publish time.
-    published: BTreeMap<String, String>,
-    /// `npm:react@19.0.0` -> unix time of the last lookup that could not date it.
-    /// Tracked per version: one npm document answers every version of a name,
-    /// but only the versions wanted at the time are kept.
-    fetched: BTreeMap<String, i64>,
+    /// Keyed `npm:react@19.0.0`. Tracked per version: one npm document
+    /// answers every version of a name, but only the versions wanted at the
+    /// time are kept.
+    #[serde(flatten)]
+    times: PublishTimes,
     /// `npm:inflight@1.0.6` -> "" (fine), "deprecated: <message>" or "yanked: <reason>".
     #[serde(default)]
     status: BTreeMap<String, String>,
@@ -94,12 +90,7 @@ impl Cache {
 
     fn merge_into_disk(&self) -> Result<()> {
         let mut merged = Self::load();
-        merged
-            .published
-            .extend(self.published.iter().map(|(k, v)| (k.clone(), v.clone())));
-        merged
-            .fetched
-            .extend(self.fetched.iter().map(|(k, v)| (k.clone(), *v)));
+        merged.times.merge(&self.times);
         merged
             .status
             .extend(self.status.iter().map(|(k, v)| (k.clone(), v.clone())));
@@ -107,17 +98,12 @@ impl Cache {
             let entry = merged.status_checked.entry(k.clone()).or_insert(*v);
             *entry = (*entry).max(*v);
         }
-        let published = &merged.published;
-        merged.fetched.retain(|k, _| !published.contains_key(k));
         files::write_state(&Self::path(), &serde_json::to_string(&merged)?)
             .context("cannot save the publish-time cache")
     }
 
     pub fn lookup(&self, pkg: &Package) -> Option<DateTime<Utc>> {
-        let raw = self.published.get(&pkg.to_string())?;
-        DateTime::parse_from_rfc3339(raw)
-            .ok()
-            .map(|t| t.with_timezone(&Utc))
+        self.times.get(&pkg.to_string())
     }
 
     /// `None` when never checked.
@@ -128,10 +114,7 @@ impl Cache {
     fn needs_fetch(&self, pkg: &Package, now: i64, want: Want) -> bool {
         let key = pkg.to_string();
         // A name or version the registry did not know waits a day either way.
-        let backing_off = self
-            .fetched
-            .get(&key)
-            .is_some_and(|t| now - t < RETRY_AFTER_SECS);
+        let backing_off = !self.times.retry_due(&key, now);
         let undated = self.lookup(pkg).is_none() && !backing_off;
         let stale_status = want == Want::DatesAndStatus
             && !backing_off
@@ -214,11 +197,8 @@ impl Cache {
                     self.absorb(job, &body, now_ts);
                 }
                 for p in &job.pkgs {
-                    let key = p.to_string();
                     if self.lookup(p).is_none() {
-                        self.fetched.insert(key, now_ts);
-                    } else {
-                        self.fetched.remove(&key);
+                        self.times.record(p.to_string(), None, now_ts);
                     }
                 }
             }
@@ -243,8 +223,8 @@ impl Cache {
                         continue;
                     };
                     let key = p.to_string();
-                    if let Some(t) = &entry.pubtime {
-                        self.published.insert(key.clone(), t.clone());
+                    if let Some(t) = entry.pubtime.as_deref().and_then(rfc3339) {
+                        self.times.insert(key.clone(), t);
                     }
                     let status = if entry.yanked {
                         "yanked: yanked on crates.io".to_string()
@@ -261,8 +241,8 @@ impl Cache {
                 };
                 for p in &job.pkgs {
                     let key = p.to_string();
-                    if let Some(t) = doc.time.get(&p.version) {
-                        self.published.insert(key.clone(), t.clone());
+                    if let Some(t) = doc.time.get(&p.version).and_then(|t| rfc3339(t)) {
+                        self.times.insert(key.clone(), t);
                     }
                     if let Some(v) = doc.versions.get(&p.version) {
                         let status = match &v.deprecated {
@@ -284,11 +264,10 @@ impl Cache {
                 let earliest = doc
                     .urls
                     .iter()
-                    .filter_map(|u| DateTime::parse_from_rfc3339(&u.upload_time_iso_8601).ok())
+                    .filter_map(|u| rfc3339(&u.upload_time_iso_8601))
                     .min();
                 if let Some(t) = earliest {
-                    self.published
-                        .insert(key.clone(), t.with_timezone(&Utc).to_rfc3339());
+                    self.times.insert(key.clone(), t);
                 }
                 let status = if doc.info.yanked {
                     let reason = doc.info.yanked_reason.unwrap_or_default();
@@ -309,6 +288,12 @@ impl Cache {
             _ => {}
         }
     }
+}
+
+fn rfc3339(raw: &str) -> Option<DateTime<Utc>> {
+    DateTime::parse_from_rfc3339(raw)
+        .ok()
+        .map(|t| t.with_timezone(&Utc))
 }
 
 struct Job {
@@ -350,7 +335,28 @@ struct IndexLine {
 
 #[cfg(test)]
 mod tests {
-    use super::crate_index_path;
+    use super::{Cache, Ecosystem, Package, Status, crate_index_path};
+
+    /// The cache's file from before PublishTimes reads whole.
+    #[test]
+    fn an_earlier_cache_file_loads() {
+        let old = r#"{"published":{"npm:inflight@1.0.6":"2016-10-07T20:57:00.000Z"},
+            "fetched":{"npm:private@1.0.0":1790000000},
+            "status":{"npm:inflight@1.0.6":"deprecated: leaks memory"},
+            "status_checked":{"npm:inflight@1.0.6":1790000000}}"#;
+        let cache: Cache = serde_json::from_str(old).unwrap();
+        let inflight = Package {
+            ecosystem: Ecosystem::Npm,
+            name: "inflight".into(),
+            version: "1.0.6".into(),
+        };
+        assert!(cache.lookup(&inflight).is_some());
+        assert_eq!(
+            cache.status(&inflight),
+            Some(Status::Deprecated("leaks memory"))
+        );
+        assert!(!cache.times.retry_due("npm:private@1.0.0", 1_790_000_001));
+    }
 
     #[test]
     fn sparse_index_paths() {

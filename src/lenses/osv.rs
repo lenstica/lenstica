@@ -64,9 +64,46 @@ struct Settings {
 struct Cache {
     #[serde(default)]
     version: u32,
-    /// `npm:lodash@4.17.15` -> (checked at, [(advisory id, modified)]).
-    packages: BTreeMap<String, (i64, Vec<(String, String)>)>,
+    /// Keyed `npm:lodash@4.17.15`.
+    packages: BTreeMap<String, Checked>,
     advisories: BTreeMap<String, Advisory>,
+}
+
+/// What OSV.dev listed for one package version, and when it was asked.
+/// Kept as a pair on disk: smaller, and the files from before still read.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(
+    from = "(i64, Vec<(String, String)>)",
+    into = "(i64, Vec<(String, String)>)"
+)]
+struct Checked {
+    /// Unix time.
+    at: i64,
+    advisories: Vec<Listed>,
+}
+
+/// An advisory as a query lists it: its id, and when it last changed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Listed {
+    id: String,
+    modified: String,
+}
+
+impl From<(i64, Vec<(String, String)>)> for Checked {
+    fn from((at, listed): (i64, Vec<(String, String)>)) -> Self {
+        let advisories = listed
+            .into_iter()
+            .map(|(id, modified)| Listed { id, modified })
+            .collect();
+        Self { at, advisories }
+    }
+}
+
+impl From<Checked> for (i64, Vec<(String, String)>) {
+    fn from(c: Checked) -> Self {
+        let listed = c.advisories.into_iter().map(|l| (l.id, l.modified));
+        (c.at, listed.collect())
+    }
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -219,14 +256,12 @@ fn query_batch(queries: Vec<Value>, cx: &Context) -> Result<Vec<Value>> {
     }
 }
 
-/// The (id, modified) pairs in one query result, and the token for its next page.
-fn vulns_of(result: &Value) -> (Vec<(String, String)>, Option<String>) {
+/// The advisories one query result lists, and the token for its next page.
+fn vulns_of(result: &Value) -> (Vec<Listed>, Option<String>) {
     let vulns = array(result, "vulns")
-        .map(|x| {
-            (
-                str_at(x, "id").to_string(),
-                str_at(x, "modified").to_string(),
-            )
+        .map(|x| Listed {
+            id: str_at(x, "id").to_string(),
+            modified: str_at(x, "modified").to_string(),
         })
         .collect();
     let next = result
@@ -253,12 +288,12 @@ fn refresh_packages(
             cache
                 .packages
                 .get(&p.to_string())
-                .is_none_or(|(t, _)| now - t >= refresh_secs)
+                .is_none_or(|c| now - c.at >= refresh_secs)
         })
         .collect();
     for chunk in stale.chunks(QUERY_BATCH) {
         let results = query_batch(chunk.iter().map(|p| query_of(p, None)).collect(), cx)?;
-        let mut found: Vec<Vec<(String, String)>> = Vec::with_capacity(chunk.len());
+        let mut found: Vec<Vec<Listed>> = Vec::with_capacity(chunk.len());
         let mut pages: Vec<(usize, String)> = Vec::new();
         for (i, result) in results.iter().enumerate().take(chunk.len()) {
             let (vulns, next) = vulns_of(result);
@@ -282,8 +317,12 @@ fn refresh_packages(
             }
             pages = next_pages;
         }
-        for (p, vulns) in chunk.iter().zip(found) {
-            cache.packages.insert(p.to_string(), (now, vulns));
+        for (p, advisories) in chunk.iter().zip(found) {
+            let checked = Checked {
+                at: now,
+                advisories,
+            };
+            cache.packages.insert(p.to_string(), checked);
         }
         cache.save(&cx.state_dir)?;
     }
@@ -589,7 +628,8 @@ impl Lens for Vulnerabilities {
             let wanted: BTreeMap<String, String> = packages
                 .iter()
                 .filter_map(|p| cache.packages.get(&p.to_string()))
-                .flat_map(|(_, v)| v.iter().cloned())
+                .flat_map(|c| &c.advisories)
+                .map(|l| (l.id.clone(), l.modified.clone()))
                 .collect();
             if let Err(e) = refresh_advisories(&mut cache, &wanted, cx) {
                 problems.push(format!("OSV.dev advisories: {e:#}"));
@@ -599,14 +639,15 @@ impl Lens for Vulnerabilities {
         let mut findings = Vec::new();
         let mut checked = 0;
         for pkg in &packages {
-            let Some((_, ids)) = cache.packages.get(&pkg.to_string()) else {
+            let Some(listed) = cache.packages.get(&pkg.to_string()) else {
                 continue;
             };
             checked += 1;
-            let advisories: Vec<&Advisory> = ids
+            let advisories: Vec<&Advisory> = listed
+                .advisories
                 .iter()
-                .filter(|(id, _)| !ignore_advisories.contains(id))
-                .filter_map(|(id, _)| cache.advisories.get(id))
+                .filter(|l| !ignore_advisories.contains(&l.id))
+                .filter_map(|l| cache.advisories.get(&l.id))
                 .filter(|a| !a.aliases.iter().any(|x| ignore_advisories.contains(x)))
                 .collect();
             let advisories = dedupe(advisories);
@@ -649,6 +690,20 @@ impl Lens for Vulnerabilities {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The cache's file keeps the shape it had, so an update does not ask
+    /// OSV.dev about every package again.
+    #[test]
+    fn checked_packages_read_and_write_as_before() {
+        let old = r#"{"version":2,"packages":{"npm:lodash@4.17.15":[1790000000,[["GHSA-aaaa","2025-01-01T00:00:00Z"]]]},"advisories":{}}"#;
+        let cache: Cache = serde_json::from_str(old).unwrap();
+        let c = &cache.packages["npm:lodash@4.17.15"];
+        assert_eq!(
+            (c.at, c.advisories[0].id.as_str()),
+            (1_790_000_000, "GHSA-aaaa")
+        );
+        assert_eq!(serde_json::to_string(&cache).unwrap(), old);
+    }
 
     #[test]
     fn advisory_summaries_drop_the_package_name() {

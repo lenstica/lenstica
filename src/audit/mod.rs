@@ -15,6 +15,7 @@
 
 pub mod global;
 pub mod lockfiles;
+pub mod publish_times;
 pub mod registry;
 
 use std::collections::{BTreeMap, BTreeSet};

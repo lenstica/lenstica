@@ -67,7 +67,7 @@ impl Lens for PackageAge {
                     severity,
                     Category::Packages,
                     title,
-                ).topic(topic::COOLDOWN)
+                ).topic(topic::TOO_NEW)
                 .listed(format!("{} {}", f.name, f.version), aside)
                 .detail(format!(
                     "{} package published {} UTC. Found in {}.",

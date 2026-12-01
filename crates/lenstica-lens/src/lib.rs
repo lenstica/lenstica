@@ -173,8 +173,11 @@ impl Category {
                 (RULES_VIOLATIONS, "Rules violations"),
                 (MCP, "MCP servers"),
             ],
+            // Cooldown: the package managers' settings; Too new: packages
+            // published within it.
             Category::Packages => &[
                 (COOLDOWN, "Cooldown"),
+                (TOO_NEW, "Too new"),
                 (INSTALL_SCRIPTS, "Install scripts"),
                 (VULNERABILITIES, "Vulnerabilities"),
                 (DEPRECATED, "Deprecated"),

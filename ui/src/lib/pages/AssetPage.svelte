@@ -74,7 +74,7 @@
   });
 
   const title = $derived(kindTitle(kind));
-  const purpose = $derived(tOr(`assets.kinds.${kind}.description`, ""));
+  const purpose = $derived(t(`assets.kinds.${kind}.description`));
   const found = $derived(discovery.found[kind]);
   const looking = $derived(discovery.loading.includes(kind));
   const all = $derived(found?.assets ?? []);
@@ -294,7 +294,7 @@
     {:else if !found.supported}
       <Card><Empty title={t("assets.unsupported")} /></Card>
     {:else if !all.length}
-      <Card><Empty title={tOr(`assets.kinds.${kind}.empty`, t("assets.noMatchTitle"))} /></Card>
+      <Card><Empty title={t(`assets.kinds.${kind}.empty`)} /></Card>
     {:else}
       <!-- The search and filters head the list; the details beside it are only as tall as they need. -->
       <div class="grid min-h-[240px] flex-1 grid-cols-[minmax(300px,42%)_1fr] gap-3">

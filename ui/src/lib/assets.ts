@@ -22,7 +22,7 @@ import {
   Terminal,
 } from "@lucide/svelte";
 import type { LucideIcon } from "@lucide/svelte";
-import { tOr } from "./i18n/index.svelte";
+import { t, tOr } from "./i18n/index.svelte";
 import type { Asset, AssetKind, Permission } from "./types";
 
 export const KINDS: AssetKind[] = ["identities", "repositories", "applications", "containers", "virtual-machines", "extensions"];
@@ -38,7 +38,7 @@ const ICONS = {
 
 export const isKind = (id: string | null): id is AssetKind => KINDS.includes(id as AssetKind);
 export const kindIcon = (kind: AssetKind) => ICONS[kind];
-export const kindTitle = (kind: AssetKind) => tOr(`assets.kinds.${kind}.title`, kind);
+export const kindTitle = (kind: AssetKind) => t(`assets.kinds.${kind}.title`);
 /**
  * Each source's icon and tint, so a list reads at a glance: a cloud for a
  * cloud account, a key for SSH, a package for a registry. Not brand logos;

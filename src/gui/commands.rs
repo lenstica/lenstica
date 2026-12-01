@@ -4,8 +4,9 @@
 use std::path::PathBuf;
 
 use anyhow::{Context, Result, bail};
+use serde::Deserialize;
 use serde_json::Value;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Manager};
 
 use super::{AppState, Request};
 use crate::autostart::{self, Kind};
@@ -184,22 +185,98 @@ pub async fn start_engine(engine: String) -> Result<(), String> {
         .map_err(|e| format!("{e:#}"))
 }
 
-#[tauri::command]
-pub async fn action(app: AppHandle, msg: Value) -> Result<(), String> {
-    blocking(move || action_now(app, msg)).await
+/// What the window asks for: `{"type": "<action>", ...fields}`, as `post`
+/// in `ui/src/lib/api.ts` sends it.
+#[derive(Debug, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+enum Action {
+    /// A page was drawn (only traced).
+    Rendered,
+    /// One lens, several (a category's), or every enabled lens.
+    Run {
+        lens: Option<String>,
+        #[serde(default)]
+        lenses: Vec<String>,
+    },
+    Fix {
+        lens: String,
+        key: String,
+    },
+    /// In the editor, the file manager or a terminal, with the app picked in Settings.
+    Open {
+        path: PathBuf,
+        with: Option<String>,
+    },
+    OpenUrl {
+        url: String,
+    },
+    /// Check for Updates, or Install Now (`now`): a newer release however new.
+    CheckUpdates {
+        #[serde(default)]
+        now: bool,
+    },
+    RestartToUpdate,
+    /// The System Settings pane where a permission is changed (Full Disk
+    /// Access, Camera…); `privacy` is Privacy & Security itself.
+    OpenPermissionSettings {
+        key: String,
+    },
+    /// A finding opened in the window: no longer new.
+    OpenedFinding {
+        lens: String,
+        key: String,
+    },
+    OpenConfig,
+    IgnorePackage {
+        entry: String,
+        lens: String,
+    },
+    IgnoreAdvisory {
+        id: String,
+    },
+    IgnoreListener {
+        entry: String,
+    },
+    Setting {
+        path: Vec<String>,
+        value: Value,
+    },
+    ToggleLens {
+        id: String,
+        enabled: bool,
+    },
+    ToggleManager {
+        id: String,
+        enabled: bool,
+    },
+    ToggleExclude {
+        path: PathBuf,
+        excluded: bool,
+    },
+    Autostart {
+        enabled: bool,
+    },
+    Apply,
+    TestNotification,
+    InstallSkill,
+    CopyText {
+        text: String,
+        toast: Option<String>,
+    },
 }
 
-fn action_now(app: AppHandle, msg: Value) -> Result<(), String> {
+#[tauri::command]
+pub async fn action(app: AppHandle, msg: Value) -> Result<(), String> {
+    blocking(move || action_now(&app, msg)).await
+}
+
+fn action_now(app: &AppHandle, msg: Value) -> Result<(), String> {
     if super::debug() {
         eprintln!("lenstica window: {msg}");
     }
-    handle(&app, &msg).map_err(|e| format!("{e:#}"))
-}
-
-fn str_field<'a>(v: &'a Value, key: &str) -> Result<&'a str> {
-    v.get(key)
-        .and_then(Value::as_str)
-        .with_context(|| format!("missing `{key}`"))
+    let action: Action =
+        serde_json::from_value(msg).map_err(|e| format!("not an action the app knows: {e}"))?;
+    handle(app, action).map_err(|e| format!("{e:#}"))
 }
 
 fn toml_value(v: &Value) -> Result<toml_edit::Value> {
@@ -221,38 +298,20 @@ fn toml_value(v: &Value) -> Result<toml_edit::Value> {
     })
 }
 
-fn handle(app: &AppHandle, msg: &Value) -> Result<()> {
+fn handle(app: &AppHandle, action: Action) -> Result<()> {
     let state = app.state::<AppState>();
-    match str_field(msg, "type")? {
-        "rendered" => {}
-        "ready" | "refresh" => {
-            let _ = app.emit("state", super::state(app));
-        }
-        // One lens, several (a category's), or every enabled lens.
-        "run" => {
-            let ids: Vec<String> = match (msg.get("lens"), msg.get("lenses")) {
-                (Some(id), _) => vec![id.as_str().context("`lens` is text")?.to_string()],
-                (None, Some(list)) => list
-                    .as_array()
-                    .context("`lenses` is a list")?
-                    .iter()
-                    .filter_map(|v| v.as_str().map(String::from))
-                    .collect(),
-                (None, None) => Vec::new(),
-            };
+    match action {
+        Action::Rendered => {}
+        Action::Run { lens, lenses } => {
+            let ids: Vec<String> = lens.map_or(lenses, |id| vec![id]);
             if ids.is_empty() {
                 state.send(Request::CheckAll)?;
             } else {
                 state.send(Request::Run(ids, false))?;
             }
         }
-        "fix" => state.send(Request::Fix {
-            lens: str_field(msg, "lens")?.to_string(),
-            key: str_field(msg, "key")?.to_string(),
-        })?,
-        // In the editor, the file manager or a terminal, with the app picked in Settings.
-        "open" => {
-            let path = PathBuf::from(str_field(msg, "path")?);
+        Action::Fix { lens, key } => state.send(Request::Fix { lens, key })?,
+        Action::Open { path, with } => {
             // Only a place that exists, named in full: nothing a tool could
             // read as an option, nothing relative to wherever the app runs.
             if !path.is_absolute() || !path.exists() {
@@ -261,20 +320,16 @@ fn handle(app: &AppHandle, msg: &Value) -> Result<()> {
                     path.display()
                 );
             }
-            let role = match msg.get("with").and_then(Value::as_str) {
+            let role = match with.as_deref() {
                 Some(with) => crate::apps::Role::parse(with)
                     .with_context(|| format!("cannot open with `{with}`"))?,
-                None if msg.get("reveal").and_then(Value::as_bool) == Some(true) => {
-                    crate::apps::Role::Files
-                }
                 None => crate::apps::Role::Editor,
             };
             crate::apps::open(role, &path)?;
         }
-        "openUrl" => system::open_url(str_field(msg, "url")?)?,
-        // Check for Updates, or Install Now (`now`): a newer release however new.
-        "checkUpdates" => {
-            let look = if msg.get("now").and_then(Value::as_bool) == Some(true) {
+        Action::OpenUrl { url } => system::open_url(&url)?,
+        Action::CheckUpdates { now } => {
+            let look = if now {
                 super::updates::Look::Now
             } else {
                 super::updates::Look::Regular
@@ -282,65 +337,43 @@ fn handle(app: &AppHandle, msg: &Value) -> Result<()> {
             let app = app.clone();
             std::thread::spawn(move || super::updates::check(&app, look));
         }
-        "restartToUpdate" => {
+        Action::RestartToUpdate => {
             let app = app.clone();
             std::thread::spawn(move || super::updates::restart(&app));
         }
-        // The System Settings pane where a permission is changed (Full Disk Access, Camera…).
-        "openPermissionSettings" => {
-            let key = str_field(msg, "key")?;
-            // `privacy`: Privacy & Security itself.
+        Action::OpenPermissionSettings { key } => {
             let pane = if key == "privacy" {
                 "Privacy"
             } else {
-                crate::assets::settings_pane(key)
+                crate::assets::settings_pane(&key)
                     .with_context(|| format!("no System Settings pane for `{key}`"))?
             };
             system::open_settings_pane(pane)?;
         }
-        // A finding opened in the window: no longer new.
-        "openedFinding" => {
-            super::menu::opened(app, str_field(msg, "lens")?, str_field(msg, "key")?);
+        Action::OpenedFinding { lens, key } => super::menu::opened(app, &lens, &key),
+        Action::OpenConfig => {
+            crate::apps::open(crate::apps::Role::Editor, &config::ensure_exists()?)?;
         }
-        "openConfig" => crate::apps::open(crate::apps::Role::Editor, &config::ensure_exists()?)?,
-        "ignorePackage" => {
-            let entry = str_field(msg, "entry")?;
-            config::add_to_list(&["audit", "ignore"], entry)?;
+        Action::IgnorePackage { entry, lens } => {
+            config::add_to_list(&["audit", "ignore"], &entry)?;
             super::toast(app, t!("toast.ignoredPackage", entry = entry), true);
-            state.send(Request::Run(
-                vec![str_field(msg, "lens")?.to_string()],
-                true,
-            ))?;
+            state.send(Request::Run(vec![lens], true))?;
         }
-        "ignoreAdvisory" => {
-            let id = str_field(msg, "id")?;
-            config::add_to_list(&["lenses", "vulnerabilities", "ignore_advisories"], id)?;
+        Action::IgnoreAdvisory { id } => {
+            config::add_to_list(&["lenses", "vulnerabilities", "ignore_advisories"], &id)?;
             super::toast(app, t!("toast.ignoredAdvisory", id = id), true);
             state.send(Request::Run(vec!["vulnerabilities".to_string()], true))?;
         }
-        "ignoreListener" => {
-            let entry = str_field(msg, "entry")?;
-            config::add_to_list(&["lenses", crate::lenses::ports::ID, "ignore"], entry)?;
+        Action::IgnoreListener { entry } => {
+            config::add_to_list(&["lenses", crate::lenses::ports::ID, "ignore"], &entry)?;
             super::toast(app, t!("toast.ignoredListener", entry = entry), true);
             state.send(Request::Run(
                 vec![crate::lenses::ports::ID.to_string()],
                 true,
             ))?;
         }
-        "setting" => {
-            let path: Vec<String> = msg
-                .get("path")
-                .and_then(Value::as_array)
-                .context("missing `path`")?
-                .iter()
-                .map(|p| {
-                    p.as_str()
-                        .map(String::from)
-                        .context("`path` holds text only")
-                })
-                .collect::<Result<_>>()?;
+        Action::Setting { path, value } => {
             let keys: Vec<&str> = path.iter().map(String::as_str).collect();
-            let value = msg.get("value").context("missing `value`")?;
             // The apps Lenstica opens things with are run as programs: from the
             // window, only the system's own or one of those installed here.
             // (A custom one can still be written into the settings file by hand.)
@@ -357,11 +390,11 @@ fn handle(app: &AppHandle, msg: &Value) -> Result<()> {
                     bail!("`{choice}` isn't an app Lenstica found here");
                 }
             }
-            config::set_value(&keys, toml_value(value)?)?;
+            config::set_value(&keys, toml_value(&value)?)?;
             super::toast(app, t!("toast.saved", setting = path.join(".")), true);
             super::refresh(app);
             if keys == ["updates", "automatic"] {
-                if msg.get("value").and_then(Value::as_bool) == Some(true) {
+                if value.as_bool() == Some(true) {
                     let app = app.clone();
                     std::thread::spawn(move || {
                         super::updates::check(&app, super::updates::Look::Regular)
@@ -371,28 +404,22 @@ fn handle(app: &AppHandle, msg: &Value) -> Result<()> {
                 }
             }
         }
-        "toggleLens" => {
-            let on = msg
-                .get("enabled")
-                .and_then(Value::as_bool)
-                .context("missing `enabled`")?;
-            config::set_value(&["lenses", str_field(msg, "id")?, "enabled"], on.into())?;
+        Action::ToggleLens { id, enabled } => {
+            config::set_value(&["lenses", &id, "enabled"], enabled.into())?;
             super::refresh(app);
         }
-        "toggleManager" => {
-            let id = str_field(msg, "id")?;
-            if crate::managers::by_id(id).is_none() {
+        Action::ToggleManager { id, enabled } => {
+            if crate::managers::by_id(&id).is_none() {
                 bail!("unknown package manager `{id}`");
             }
-            let on = msg.get("enabled").and_then(Value::as_bool) == Some(true);
-            if on {
-                config::remove_from_list(&["managers", "disabled"], id)?;
+            if enabled {
+                config::remove_from_list(&["managers", "disabled"], &id)?;
             } else {
-                config::add_to_list(&["managers", "disabled"], id)?;
+                config::add_to_list(&["managers", "disabled"], &id)?;
             }
             super::toast(
                 app,
-                if on {
+                if enabled {
                     t!("toast.manage", name = id)
                 } else {
                     t!("toast.leaveAlone", name = id)
@@ -401,11 +428,10 @@ fn handle(app: &AppHandle, msg: &Value) -> Result<()> {
             );
             super::refresh(app);
         }
-        "toggleExclude" => {
-            let path = PathBuf::from(str_field(msg, "path")?);
+        Action::ToggleExclude { path, excluded } => {
             let shown = crate::paths::tilde(&path);
             let raw = path.to_string_lossy().into_owned();
-            if msg.get("excluded").and_then(Value::as_bool) == Some(true) {
+            if excluded {
                 config::add_to_list(&["scan", "exclude"], &shown)?;
                 super::toast(app, t!("toast.leavingOut", path = shown), true);
             } else {
@@ -421,8 +447,8 @@ fn handle(app: &AppHandle, msg: &Value) -> Result<()> {
             }
             super::refresh(app);
         }
-        "autostart" => {
-            if msg.get("enabled").and_then(Value::as_bool) == Some(true) {
+        Action::Autostart { enabled } => {
+            if enabled {
                 autostart::install(Kind::Tray, false)?;
             } else {
                 // Not stopped: the running app is the one whose switch was turned off.
@@ -430,26 +456,11 @@ fn handle(app: &AppHandle, msg: &Value) -> Result<()> {
             }
             super::refresh(app);
         }
-        "apply" => state.send(Request::ApplyAll)?,
-        "copyPrompt" => {
-            let items: Vec<(String, Option<String>)> = msg
-                .get("items")
-                .and_then(Value::as_array)
-                .context("missing `items`")?
-                .iter()
-                .filter_map(|i| {
-                    Some((
-                        i.get("lens")?.as_str()?.to_string(),
-                        i.get("key").and_then(Value::as_str).map(String::from),
-                    ))
-                })
-                .collect();
-            super::copy_prompt(app, &items)?;
-        }
-        "testNotification" => {
+        Action::Apply => state.send(Request::ApplyAll)?,
+        Action::TestNotification => {
             crate::notify::send(&t!("notify.title"), &t!("notify.test"))?;
         }
-        "installSkill" => {
+        Action::InstallSkill => {
             let path = crate::agent::install_skill(None)?;
             super::toast(
                 app,
@@ -457,18 +468,58 @@ fn handle(app: &AppHandle, msg: &Value) -> Result<()> {
                 true,
             );
         }
-        "copyText" => {
+        Action::CopyText { text, toast } => {
             use tauri_plugin_clipboard_manager::ClipboardExt;
             app.clipboard()
-                .write_text(str_field(msg, "text")?.to_string())
+                .write_text(text)
                 .map_err(|e| anyhow::anyhow!("cannot copy: {e}"))?;
-            let said = msg
-                .get("toast")
-                .and_then(Value::as_str)
-                .map_or_else(|| t!("toast.copied"), String::from);
-            super::toast(app, said, true);
+            super::toast(app, toast.unwrap_or_else(|| t!("toast.copied")), true);
         }
-        other => bail!("unknown action `{other}`"),
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// One of each message `ui/src` posts.
+    #[test]
+    fn every_message_the_window_sends_parses() {
+        let sent = [
+            json!({"type": "rendered", "page": "overview"}),
+            json!({"type": "run"}),
+            json!({"type": "run", "lens": "secrets"}),
+            json!({"type": "run", "lenses": ["secrets", "ports"]}),
+            json!({"type": "fix", "lens": "npm", "key": "k"}),
+            json!({"type": "open", "path": "/tmp", "with": "terminal"}),
+            json!({"type": "openUrl", "url": "https://lenstica.com"}),
+            json!({"type": "checkUpdates"}),
+            json!({"type": "checkUpdates", "now": true}),
+            json!({"type": "restartToUpdate"}),
+            json!({"type": "openPermissionSettings", "key": "privacy"}),
+            json!({"type": "openedFinding", "lens": "npm", "key": "k"}),
+            json!({"type": "openConfig"}),
+            json!({"type": "ignorePackage", "entry": "left-pad", "lens": "packages"}),
+            json!({"type": "ignoreAdvisory", "id": "GHSA-1"}),
+            json!({"type": "ignoreListener", "entry": "node"}),
+            json!({"type": "setting", "path": ["monitor", "notify"], "value": true}),
+            json!({"type": "toggleLens", "id": "secrets", "enabled": false}),
+            json!({"type": "toggleManager", "id": "npm", "enabled": true}),
+            json!({"type": "toggleExclude", "path": "/tmp", "excluded": true}),
+            json!({"type": "autostart", "enabled": true}),
+            json!({"type": "apply"}),
+            json!({"type": "testNotification"}),
+            json!({"type": "installSkill"}),
+            json!({"type": "copyText", "text": "x"}),
+            json!({"type": "copyText", "text": "x", "toast": "Copied"}),
+        ];
+        for msg in sent {
+            let parsed = serde_json::from_value::<Action>(msg.clone());
+            assert!(parsed.is_ok(), "{msg}: {parsed:?}");
+        }
+        assert!(serde_json::from_value::<Action>(json!({"type": "format"})).is_err());
+        assert!(serde_json::from_value::<Action>(json!({"type": "fix", "lens": "npm"})).is_err());
+    }
 }

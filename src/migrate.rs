@@ -49,10 +49,8 @@ fn settings() -> anyhow::Result<()> {
         return Ok(());
     }
     let src = std::fs::read_to_string(&old)?;
-    if let Some(dir) = new.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    std::fs::write(&new, rewrite_settings(&src))?;
+    // Whole or not at all: a half-written file would stop the move being retried.
+    crate::files::write_state(&new, &rewrite_settings(&src))?;
     // Kept, renamed, so nothing reads it by mistake and nothing is lost.
     std::fs::rename(&old, old.with_extension("toml.moved-to-lenstica"))?;
     eprintln!(

@@ -274,7 +274,8 @@ pub fn locate(m: &dyn Manager, ctx: &Ctx) -> Option<Tool> {
     })
 }
 
-pub fn inspect(m: &dyn Manager, tool: &Tool, ctx: &Ctx) -> ManagerStatus {
+/// A manager's status before its setting is read: found, and `Ok` so far.
+fn blank(m: &dyn Manager, tool: &Tool, ctx: &Ctx) -> ManagerStatus {
     let mut status = ManagerStatus {
         id: m.id(),
         name: m.name(),
@@ -292,6 +293,19 @@ pub fn inspect(m: &dyn Manager, tool: &Tool, ctx: &Ctx) -> ManagerStatus {
         note: None,
     };
     status.location = tilde(&status.path);
+    status
+}
+
+/// What is shown for a manager whose check crashed: an error, not nothing.
+pub fn crashed(m: &dyn Manager, tool: &Tool, ctx: &Ctx) -> ManagerStatus {
+    let mut status = blank(m, tool, ctx);
+    status.state = State::Error;
+    status.detail = Some("the check crashed".to_string());
+    status
+}
+
+pub fn inspect(m: &dyn Manager, tool: &Tool, ctx: &Ctx) -> ManagerStatus {
+    let mut status = blank(m, tool, ctx);
     match m.gate(tool.version) {
         Gate::TooOld => {
             status.state = State::Outdated;

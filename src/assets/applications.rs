@@ -14,6 +14,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use lenstica_lens::locations;
+
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use super::permissions;
 use super::permissions::{Extension, Grant};
@@ -106,7 +108,7 @@ fn apps_in(root: &Path) -> Vec<PathBuf> {
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn cask_apps() -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
-    for prefix in crate::lenses::software::brew_prefixes() {
+    for prefix in locations::brew_prefixes() {
         for cask in subdirs(&prefix.join("Caskroom")) {
             let receipt = cask.join(".metadata/INSTALL_RECEIPT.json");
             let Some(doc) = crate::files::read_json::<serde_json::Value>(&receipt) else {

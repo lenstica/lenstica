@@ -31,7 +31,8 @@ use std::time::Duration;
 use anyhow::Result;
 use chrono::{DateTime, Utc};
 use lenstica_lens::{
-    Category, Context, Ecosystem, Finding, Lens, Location, Report, Severity, capitalise, topic,
+    Category, Context, Ecosystem, Finding, Lens, Location, Report, Severity, capitalise, locations,
+    topic,
 };
 
 use super::shared::{self, plural};
@@ -42,7 +43,6 @@ use crate::config::Config;
 use crate::duration::humanize;
 use crate::paths::tilde;
 use dating::Cache;
-pub(crate) use installed::brew_prefixes;
 
 pub struct SoftwareAge {
     cfg: Arc<Config>,
@@ -184,7 +184,7 @@ impl Lens for SoftwareAge {
         let mut items: Vec<Item> = Vec::new();
         let mut watch = Vec::new();
         let (mut other_taps, mut latest, mut prerelease) = (0, 0, 0);
-        let prefixes = brew_prefixes();
+        let prefixes = locations::brew_prefixes();
         for prefix in &prefixes {
             if sw.homebrew {
                 items.extend(installed::formulae(prefix, &mut other_taps));
@@ -197,7 +197,7 @@ impl Lens for SoftwareAge {
         }
         if sw.rust_toolchains {
             items.extend(installed::rust_toolchains(&mut prerelease));
-            watch.push(installed::rustup_home().join("toolchains"));
+            watch.push(locations::rustup_home().join("toolchains"));
         }
         items.extend(installed::tools(
             cfg,

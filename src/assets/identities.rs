@@ -5,53 +5,32 @@
 
 use std::path::{Path, PathBuf};
 
+use lenstica_lens::locations;
 use serde_json::Value;
 
 use super::{Asset, Ctx, Found, file_name, ini_sections, ini_value, without_credentials};
-use crate::paths::{self, home};
+use crate::paths::home;
 
 pub(super) fn discover(ctx: &Ctx, found: &mut Found) {
     let h = home();
     git(ctx, found);
     ssh(&h.join(".ssh"), found);
-    let gh = std::env::var_os("GH_CONFIG_DIR").map_or_else(
-        || {
-            if cfg!(windows) {
-                paths::appdata().join("GitHub CLI")
-            } else {
-                paths::config_root().join("gh")
-            }
-        },
-        PathBuf::from,
-    );
-    read(&gh.join("hosts.yml"), found, github);
+    read(&locations::gh_dir().join("hosts.yml"), found, github);
     aws(found);
-    let gcloud = std::env::var_os("CLOUDSDK_CONFIG").map_or_else(
-        || {
-            if cfg!(windows) {
-                paths::appdata().join("gcloud")
-            } else {
-                paths::config_root().join("gcloud")
-            }
-        },
-        PathBuf::from,
-    );
-    google_cloud(&gcloud, found);
+    google_cloud(&locations::gcloud_dir(), found);
     read(&h.join(".azure/azureProfile.json"), found, azure);
-    read(&h.join(".kube/config"), found, kubernetes);
-    read(&h.join(".docker/config.json"), found, docker);
-    read(&h.join(".npmrc"), found, npm);
+    for config in locations::kube_configs() {
+        read(&config, found, kubernetes);
+    }
+    read(&locations::docker_dir().join("config.json"), found, docker);
+    read(&locations::npmrc(), found, npm);
     read(&h.join(".pypirc"), found, pypi);
-    let cargo = std::env::var_os("CARGO_HOME").map_or_else(|| h.join(".cargo"), PathBuf::from);
+    let cargo = locations::cargo_home();
     for name in ["credentials.toml", "credentials"] {
         read(&cargo.join(name), found, crates);
     }
     read(&h.join(".netrc"), found, netrc);
-    let claude = std::env::var_os("CLAUDE_CONFIG_DIR").map_or_else(
-        || h.join(".claude.json"),
-        |d| PathBuf::from(d).join(".claude.json"),
-    );
-    read(&claude, found, claude_code);
+    read(&locations::claude_json(), found, claude_code);
     read(&h.join(".codex/auth.json"), found, codex);
 }
 
@@ -336,10 +315,7 @@ fn github(text: &str, path: &Path) -> Vec<Asset> {
 // ---- cloud providers ---------------------------------------------------------------
 
 fn aws(found: &mut Found) {
-    let config = std::env::var_os("AWS_CONFIG_FILE")
-        .map_or_else(|| home().join(".aws/config"), PathBuf::from);
-    let credentials = std::env::var_os("AWS_SHARED_CREDENTIALS_FILE")
-        .map_or_else(|| home().join(".aws/credentials"), PathBuf::from);
+    let (config, credentials) = (locations::aws_config(), locations::aws_credentials());
     let config_text = std::fs::read_to_string(&config).unwrap_or_default();
     let credentials_text = std::fs::read_to_string(&credentials).unwrap_or_default();
     for a in aws_profiles(&config_text, &config, &credentials_text, &credentials) {

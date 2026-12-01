@@ -316,6 +316,13 @@ impl Sandbox {
         path
     }
 
+    /// Write a file under the sandbox's `XDG_CONFIG_HOME`, creating its folders.
+    pub fn write_config_home(&self, rel: &str, contents: &str) -> PathBuf {
+        let path = self.config_home.join(rel);
+        write(&path, contents);
+        path
+    }
+
     /// Put a fake `fake` that reports `version` on the sandbox's PATH,
     /// replacing any earlier one.
     pub fn fake(&self, fake: Fake, version: &str) {

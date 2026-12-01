@@ -34,6 +34,8 @@ use serde::{Deserialize, Serialize};
 
 pub use anyhow::{Error, Result};
 
+pub mod locations;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Severity {
@@ -681,21 +683,14 @@ pub trait Lens: Send + Sync {
     }
 }
 
-fn env_dir(var: &str) -> Option<PathBuf> {
-    std::env::var_os(var)
-        .filter(|v| !v.is_empty())
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-}
-
 /// The user's home directory (`HOME`, or `USERPROFILE` on Windows), the way
 /// Lenstica resolves it, so lenses read the same files it does.
 pub fn home_dir() -> PathBuf {
     let primary = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
     // Then the account database (a login item or launchd agent may start
     // without HOME); `.` only when even that has none.
-    env_dir(primary)
-        .or_else(|| env_dir("HOME"))
+    locations::env_path(primary)
+        .or_else(|| locations::env_path("HOME"))
         .or_else(|| std::env::home_dir().filter(|p| p.is_absolute()))
         .unwrap_or_else(|| PathBuf::from("."))
 }

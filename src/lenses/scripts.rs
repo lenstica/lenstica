@@ -6,7 +6,9 @@ use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, bail};
-use lenstica_lens::{Category, Context, Finding, Lens, Location, Report, Severity, topic};
+use lenstica_lens::{
+    Category, Context, Finding, Lens, Location, Report, Severity, locations, topic,
+};
 
 use crate::config::Config;
 use crate::exec;
@@ -29,11 +31,6 @@ impl InstallScripts {
 
 fn yarnrc() -> PathBuf {
     paths::home().join(".yarnrc.yml")
-}
-
-fn npmrc() -> PathBuf {
-    std::env::var_os("NPM_CONFIG_USERCONFIG")
-        .map_or_else(|| paths::home().join(".npmrc"), PathBuf::from)
 }
 
 /// A manager that runs dependency install scripts, and how to stop it.
@@ -107,7 +104,7 @@ impl Lens for InstallScripts {
                     id: "npm",
                     name: "npm",
                     setting: "ignore-scripts=true",
-                    path: npmrc(),
+                    path: locations::npmrc(),
                     error: None,
                 });
             } else {
@@ -206,7 +203,7 @@ impl Lens for InstallScripts {
             .summary(summary)
             .passing(passing)
             .actions(actions)
-            .watch(vec![npmrc(), yarnrc()]))
+            .watch(vec![locations::npmrc(), yarnrc()]))
     }
 
     fn fix(&self, cx: &Context, finding: &Finding) -> Result<String> {

@@ -32,12 +32,6 @@ pub(crate) fn at(path: &Path) -> Location {
     Location::file(tilde(path), path)
 }
 
-pub(crate) fn env_path(var: &str, default: PathBuf) -> PathBuf {
-    std::env::var_os(var)
-        .filter(|v| !v.is_empty())
-        .map_or(default, PathBuf::from)
-}
-
 // ---- value classification (in memory only) -------------------------------------
 
 pub(crate) fn list(names: &BTreeSet<String>, max: usize) -> String {

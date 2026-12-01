@@ -8,15 +8,12 @@ use lenstica_lens::{Category, Finding, Severity, tilde, topic};
 use serde_json::Value;
 
 use crate::Out;
-use crate::util::{at, env_path, ini_sections, json_files, list, parse_expiry, read};
+use crate::util::{at, ini_sections, json_files, list, parse_expiry, read};
 
-pub(crate) fn aws(home: &Path, out: &mut Out) {
-    let path = env_path(
-        "AWS_SHARED_CREDENTIALS_FILE",
-        home.join(".aws").join("credentials"),
-    );
-    let Some(src) = read(&path) else {
-        out.passing.push(format!("AWS: no {} file", tilde(&path)));
+/// The AWS CLI's credentials file at `path`.
+pub(crate) fn aws(path: &Path, out: &mut Out) {
+    let Some(src) = read(path) else {
+        out.passing.push(format!("AWS: no {} file", tilde(path)));
         return;
     };
     let (mut long_lived, mut temporary) = (BTreeSet::new(), BTreeSet::new());
@@ -36,24 +33,24 @@ pub(crate) fn aws(home: &Path, out: &mut Out) {
             Finding::new(format!("aws-keys|{}", list(&long_lived, 50)), Severity::High, Category::Secrets, "Long-lived AWS access keys on disk").topic(topic::EXPOSED)
                 .detail(format!(
                     "Profiles with permanent access keys (AKIA…) in {}: {}. They work from anywhere until someone rotates them.",
-                    tilde(&path),
+                    tilde(path),
                     list(&long_lived, 10)
                 ))
                 .remedy("Delete them and deactivate them in IAM; sign in with IAM Identity Center (`aws sso login`) or aws-vault, which keep only short-lived credentials.")
-                .at(at(&path)),
+                .at(at(path)),
         );
     }
     if !temporary.is_empty() {
         out.findings.push(
-            Finding::new("aws-temporary", Severity::Low, Category::Secrets, format!("Temporary AWS credentials stored in {}", tilde(&path))).topic(topic::EXPOSED)
+            Finding::new("aws-temporary", Severity::Low, Category::Secrets, format!("Temporary AWS credentials stored in {}", tilde(path))).topic(topic::EXPOSED)
                 .detail(format!("Profiles: {}. They expire, but anything running as you can use them until then.", list(&temporary, 10)))
                 .remedy("Prefer `aws sso login` profiles or aws-vault over writing session keys into the credentials file.")
-                .at(at(&path)),
+                .at(at(path)),
         );
     }
     if long_lived.is_empty() && temporary.is_empty() {
         out.passing
-            .push(format!("AWS: no access keys in {}", tilde(&path)));
+            .push(format!("AWS: no access keys in {}", tilde(path)));
     }
 }
 

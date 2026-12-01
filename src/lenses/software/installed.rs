@@ -4,6 +4,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use lenstica_lens::locations;
 use serde_json::Value;
 
 use super::dating::end_of_day;
@@ -13,31 +14,7 @@ use crate::config::Config;
 use crate::exec;
 use crate::files;
 use crate::managers::{self, Ctx};
-use crate::paths;
 use crate::version::Version;
-
-/// Homebrew prefixes with a Cellar: Apple Silicon, Intel and Linux installs.
-pub(crate) fn brew_prefixes() -> Vec<PathBuf> {
-    let mut out: Vec<PathBuf> = Vec::new();
-    let candidates = std::env::var_os("HOMEBREW_PREFIX")
-        .filter(|v| !v.is_empty())
-        .map(PathBuf::from)
-        .into_iter()
-        .chain([
-            PathBuf::from("/opt/homebrew"),
-            PathBuf::from("/usr/local"),
-            PathBuf::from("/home/linuxbrew/.linuxbrew"),
-            paths::home().join(".linuxbrew"),
-        ]);
-    for prefix in candidates {
-        if (prefix.join("Cellar").is_dir() || prefix.join("Caskroom").is_dir())
-            && !out.contains(&prefix)
-        {
-            out.push(prefix);
-        }
-    }
-    out
-}
 
 fn is_from_homebrew(bin: &Path) -> bool {
     fs::canonicalize(bin)
@@ -140,18 +117,12 @@ pub fn casks(prefix: &Path, skipped: &mut usize) -> Vec<Item> {
     out
 }
 
-pub fn rustup_home() -> PathBuf {
-    std::env::var_os("RUSTUP_HOME")
-        .filter(|v| !v.is_empty())
-        .map_or_else(|| paths::home().join(".rustup"), PathBuf::from)
-}
-
 /// Stable toolchains installed with rustup, dated by their local release
 /// manifest (no network). Nightly and beta toolchains are new by design and
 /// are counted in `skipped`.
 pub fn rust_toolchains(skipped: &mut usize) -> Vec<Item> {
     let mut out = Vec::new();
-    for dir in subdirs(&rustup_home().join("toolchains")) {
+    for dir in subdirs(&locations::rustup_home().join("toolchains")) {
         let manifest = dir.join("lib/rustlib/multirust-channel-manifest.toml");
         let Some(src) = files::read_optional(&manifest).ok().flatten() else {
             continue;

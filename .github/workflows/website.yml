@@ -2,7 +2,10 @@
 # changelog and roadmap pages from CHANGELOG.md and ROADMAP.md) and publishes it to GitHub Pages on
 # every push to main, after each release (release.yml) for its downloads, and daily for the
 # header's GitHub star count. site/CNAME holds the
-# domain; the repository's Settings → Pages has Source set to "GitHub Actions".
+# domain; the repository's Settings → Pages has Source set to "GitHub Actions". After a deploy
+# (not the daily one, which changes only the star count) it tells search engines that take IndexNow
+# (Bing, and through it DuckDuckGo and others; Yandex; Seznam; Naver) to read the sitemap's pages
+# again. site/<key>.txt holds the key, which is public by design: it proves the ping is from us.
 name: Website
 
 on:
@@ -54,3 +57,16 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+      - name: Tell search engines through IndexNow
+        if: github.event_name != 'schedule'
+        # A failed ping only delays a recrawl; it doesn't fail the deploy.
+        continue-on-error: true
+        env:
+          KEY: 8a61e84d42d62f599ad6ea0686b0c0cf
+        run: |
+          urls=$(curl -fsS https://lenstica.com/sitemap.xml | grep -o '<loc>[^<]*' | sed 's/<loc>//' | jq -R . | jq -sc .)
+          jq -n --arg key "$KEY" --argjson urls "$urls" \
+            '{host: "lenstica.com", key: $key, keyLocation: "https://lenstica.com/\($key).txt", urlList: $urls}' |
+            curl -fsS -X POST https://api.indexnow.org/indexnow \
+              -H 'Content-Type: application/json; charset=utf-8' --data-binary @- -w 'IndexNow: HTTP %{http_code}\n'

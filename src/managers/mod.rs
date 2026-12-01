@@ -12,11 +12,13 @@ mod uv;
 mod yarn;
 
 use std::ffi::OsString;
+use std::fmt;
 use std::path::{Path, PathBuf};
+use std::str::FromStr;
 
 use anyhow::{Result, bail};
 use chrono::{DateTime, Utc};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::config::Config;
 use crate::duration::{DAY, humanize, parse_age};
@@ -38,11 +40,104 @@ impl Ctx {
             now: Utc::now(),
         }
     }
+}
 
-    /// The cooldown in seconds.
-    pub fn target_secs(&self) -> i64 {
-        i64::from(self.days) * DAY
+/// A package manager Lenstica configures, as settings and commands name it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase", try_from = "String")]
+pub enum ManagerId {
+    Npm,
+    Pnpm,
+    Yarn,
+    Bun,
+    Uv,
+    Pip,
+    Poetry,
+    Cargo,
+}
+
+impl ManagerId {
+    /// Every one, in the order they are listed and applied.
+    pub const ALL: [ManagerId; 8] = [
+        ManagerId::Npm,
+        ManagerId::Pnpm,
+        ManagerId::Yarn,
+        ManagerId::Bun,
+        ManagerId::Uv,
+        ManagerId::Pip,
+        ManagerId::Poetry,
+        ManagerId::Cargo,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ManagerId::Npm => "npm",
+            ManagerId::Pnpm => "pnpm",
+            ManagerId::Yarn => "yarn",
+            ManagerId::Bun => "bun",
+            ManagerId::Uv => "uv",
+            ManagerId::Pip => "pip",
+            ManagerId::Poetry => "poetry",
+            ManagerId::Cargo => "cargo",
+        }
     }
+}
+
+impl fmt::Display for ManagerId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl FromStr for ManagerId {
+    type Err = UnknownManager;
+
+    fn from_str(s: &str) -> Result<Self, UnknownManager> {
+        ManagerId::ALL
+            .into_iter()
+            .find(|id| id.as_str() == s)
+            .ok_or_else(|| UnknownManager(s.to_string()))
+    }
+}
+
+impl TryFrom<String> for ManagerId {
+    type Error = UnknownManager;
+
+    fn try_from(s: String) -> Result<Self, UnknownManager> {
+        s.parse()
+    }
+}
+
+/// A name that is not a package manager Lenstica configures.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UnknownManager(String);
+
+impl fmt::Display for UnknownManager {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let known: Vec<&str> = ManagerId::ALL.iter().map(|id| id.as_str()).collect();
+        write!(
+            f,
+            "unknown package manager `{}` (known: {})",
+            self.0,
+            known.join(", ")
+        )
+    }
+}
+
+impl std::error::Error for UnknownManager {}
+
+/// What Lenstica knows of a package manager without running it.
+pub struct Spec {
+    pub id: ManagerId,
+    pub name: &'static str,
+    /// Its programs, in the order they are looked for.
+    pub binaries: &'static [&'static str],
+    /// The first release that understands the setting.
+    pub min_version: Version,
+    /// The setting's name as the package manager spells it.
+    pub setting: &'static str,
+    /// Seconds per unit of a bare number in the setting.
+    pub bare_unit: i64,
 }
 
 pub struct Tool {
@@ -60,18 +155,11 @@ pub enum Gate {
 }
 
 pub trait Manager: Send + Sync {
-    fn id(&self) -> &'static str;
-    fn name(&self) -> &'static str;
-    fn binaries(&self) -> &'static [&'static str];
-    fn min_version(&self) -> Version;
-    /// The setting's name as the package manager spells it.
-    fn setting(&self) -> &'static str;
-    /// Seconds per unit of a bare number in this manager's setting.
-    fn bare_unit(&self) -> i64;
+    fn spec(&self) -> &'static Spec;
     /// The value that enforces `days`, in this manager's syntax: by default
-    /// a bare number of [`Self::bare_unit`]s.
+    /// a bare number of [`Spec::bare_unit`]s.
     fn target(&self, days: u32) -> String {
-        (i64::from(days) * DAY / self.bare_unit()).to_string()
+        (i64::from(days) * DAY / self.spec().bare_unit).to_string()
     }
     /// Whether the manager itself understands `raw`. By default only a bare
     /// whole number does; Lenstica's own parser reads far more, and a value
@@ -85,7 +173,7 @@ pub trait Manager: Send + Sync {
     fn write(&self, tool: &Tool, value: &str, ctx: &Ctx) -> Result<()>;
 
     fn gate(&self, version: Option<Version>) -> Gate {
-        default_gate(self.min_version(), version)
+        default_gate(self.spec().min_version, version)
     }
 }
 
@@ -98,25 +186,21 @@ pub(crate) fn default_gate(min_version: Version, version: Option<Version>) -> Ga
     }
 }
 
+pub fn get(id: ManagerId) -> &'static dyn Manager {
+    match id {
+        ManagerId::Npm => &npm::Npm,
+        ManagerId::Pnpm => &pnpm::Pnpm,
+        ManagerId::Yarn => &yarn::Yarn,
+        ManagerId::Bun => &bun::Bun,
+        ManagerId::Uv => &uv::Uv,
+        ManagerId::Pip => &pip::Pip,
+        ManagerId::Poetry => &poetry::Poetry,
+        ManagerId::Cargo => &cargo::Cargo,
+    }
+}
+
 pub fn all() -> [&'static dyn Manager; 8] {
-    [
-        &npm::Npm,
-        &pnpm::Pnpm,
-        &yarn::Yarn,
-        &bun::Bun,
-        &uv::Uv,
-        &pip::Pip,
-        &poetry::Poetry,
-        &cargo::Cargo,
-    ]
-}
-
-pub fn ids() -> Vec<&'static str> {
-    all().iter().map(|m| m.id()).collect()
-}
-
-pub fn by_id(id: &str) -> Option<&'static dyn Manager> {
-    all().into_iter().find(|m| m.id() == id)
+    ManagerId::ALL.map(get)
 }
 
 /// Package managers Lenstica can detect but not configure.
@@ -243,7 +327,7 @@ impl State {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct ManagerStatus {
-    pub id: &'static str,
+    pub id: ManagerId,
     pub name: &'static str,
     pub binary: String,
     pub version: Option<String>,
@@ -261,11 +345,16 @@ pub struct ManagerStatus {
     pub note: Option<String>,
 }
 
-pub fn locate(m: &dyn Manager, ctx: &Ctx) -> Option<Tool> {
-    let bin = m
-        .binaries()
+/// The manager's program: the first of its names on the search path.
+pub fn binary(spec: &Spec, ctx: &Ctx) -> Option<PathBuf> {
+    spec.binaries
         .iter()
-        .find_map(|b| exec::find(b, &ctx.search))?;
+        .find_map(|b| exec::find(b, &ctx.search))
+}
+
+/// The manager's program, and its version.
+pub fn locate(m: &dyn Manager, ctx: &Ctx) -> Option<Tool> {
+    let bin = binary(m.spec(), ctx)?;
     let (version, version_text) = exec::version_text_of(&bin, &ctx.search).unzip();
     Some(Tool {
         bin,
@@ -276,13 +365,14 @@ pub fn locate(m: &dyn Manager, ctx: &Ctx) -> Option<Tool> {
 
 /// A manager's status before its setting is read: found, and `Ok` so far.
 fn blank(m: &dyn Manager, tool: &Tool, ctx: &Ctx) -> ManagerStatus {
+    let spec = m.spec();
     let mut status = ManagerStatus {
-        id: m.id(),
-        name: m.name(),
+        id: spec.id,
+        name: spec.name,
         binary: tilde(&tool.bin),
         version: tool.version.map(|v| v.to_string()),
-        min_version: m.min_version().to_string(),
-        setting: m.setting(),
+        min_version: spec.min_version.to_string(),
+        setting: spec.setting,
         location: String::new(),
         path: m.location(tool),
         current: None,
@@ -305,11 +395,13 @@ pub fn crashed(m: &dyn Manager, tool: &Tool, ctx: &Ctx) -> ManagerStatus {
 }
 
 pub fn inspect(m: &dyn Manager, tool: &Tool, ctx: &Ctx) -> ManagerStatus {
+    let spec = m.spec();
+    let target_secs = i64::from(ctx.days) * DAY;
     let mut status = blank(m, tool, ctx);
     match m.gate(tool.version) {
         Gate::TooOld => {
             status.state = State::Outdated;
-            status.detail = Some(format!("needs {} {} or newer", m.name(), m.min_version()));
+            status.detail = Some(format!("needs {} {} or newer", spec.name, spec.min_version));
             return status;
         }
         Gate::Note(note) => status.note = Some(note),
@@ -322,7 +414,7 @@ pub fn inspect(m: &dyn Manager, tool: &Tool, ctx: &Ctx) -> ManagerStatus {
         }
         Ok(None) => status.state = State::Missing,
         Ok(Some(raw)) => {
-            let secs = parse_age(&raw, m.bare_unit(), ctx.now);
+            let secs = parse_age(&raw, spec.bare_unit, ctx.now);
             status.current_age = secs.map(humanize);
             status.current = Some(raw);
             status.state = match secs {
@@ -333,14 +425,14 @@ pub fn inspect(m: &dyn Manager, tool: &Tool, ctx: &Ctx) -> ManagerStatus {
                 Some(_) if !m.accepts(status.current.as_deref().unwrap_or_default()) => {
                     status.detail = Some(format!(
                         "{} does not understand this value; it expects {}",
-                        m.name(),
+                        spec.name,
                         m.target(ctx.days)
                     ));
                     State::Error
                 }
                 Some(0) => State::Missing,
-                Some(s) if s < ctx.target_secs() => State::Weaker,
-                Some(s) if s > ctx.target_secs() => State::Stronger,
+                Some(s) if s < target_secs => State::Weaker,
+                Some(s) if s > target_secs => State::Stronger,
                 Some(_) => State::Ok,
             };
         }
@@ -368,7 +460,7 @@ pub enum Action {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Outcome {
-    pub id: &'static str,
+    pub id: ManagerId,
     pub name: &'static str,
     pub location: String,
     #[serde(flatten)]
@@ -406,7 +498,7 @@ pub fn apply(m: &dyn Manager, ctx: &Ctx, mode: Mode, dry_run: bool) -> Option<Ou
                     Action::Failed {
                         error: format!(
                             "wrote {target}, but {} now reports {}",
-                            m.name(),
+                            m.spec().name,
                             after.current.as_deref().unwrap_or("nothing")
                         ),
                     }
@@ -430,14 +522,14 @@ fn outcome(status: &ManagerStatus, action: Action) -> Outcome {
 pub fn apply_all(
     cfg: &Config,
     ctx: &Ctx,
-    only: &[String],
+    only: &[ManagerId],
     mode: Mode,
     dry_run: bool,
 ) -> Vec<Outcome> {
     let selected: Vec<&'static dyn Manager> = all()
         .into_iter()
-        .filter(|m| cfg.is_enabled(m.id()))
-        .filter(|m| only.is_empty() || only.iter().any(|o| o == m.id()))
+        .filter(|m| cfg.is_enabled(m.spec().id))
+        .filter(|m| only.is_empty() || only.contains(&m.spec().id))
         .collect();
     std::thread::scope(|s| {
         let handles: Vec<_> = selected
@@ -450,8 +542,8 @@ pub fn apply_all(
                 // A manager whose thread panicked is reported, not dropped.
                 h.join().unwrap_or_else(|_| {
                     Some(Outcome {
-                        id: m.id(),
-                        name: m.name(),
+                        id: m.spec().id,
+                        name: m.spec().name,
                         location: String::new(),
                         action: Action::Failed {
                             error: "crashed while applying the setting".to_string(),

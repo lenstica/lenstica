@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use anyhow::{Context, Result};
 use toml_edit::Value;
 
-use super::{Ctx, Manager, Tool, toml_file_get, toml_file_set};
+use super::{Ctx, Manager, ManagerId, Spec, Tool, toml_file_get, toml_file_set};
 use crate::paths;
 use crate::version::Version;
 
@@ -20,24 +20,18 @@ fn global_bunfig() -> PathBuf {
         .join(".bunfig.toml")
 }
 
+const SPEC: Spec = Spec {
+    id: ManagerId::Bun,
+    name: "Bun",
+    binaries: &["bun"],
+    min_version: Version::new(1, 3, 0),
+    setting: "install.minimumReleaseAge",
+    bare_unit: 1,
+};
+
 impl Manager for Bun {
-    fn id(&self) -> &'static str {
-        "bun"
-    }
-    fn name(&self) -> &'static str {
-        "Bun"
-    }
-    fn binaries(&self) -> &'static [&'static str] {
-        &["bun"]
-    }
-    fn min_version(&self) -> Version {
-        Version::new(1, 3, 0)
-    }
-    fn setting(&self) -> &'static str {
-        "install.minimumReleaseAge"
-    }
-    fn bare_unit(&self) -> i64 {
-        1
+    fn spec(&self) -> &'static Spec {
+        &SPEC
     }
     fn location(&self, _tool: &Tool) -> PathBuf {
         global_bunfig()

@@ -12,6 +12,7 @@ use super::{AppState, Request, settings};
 use crate::autostart::{self, Kind};
 use crate::config::{self, ListSetting};
 use crate::i18n::t;
+use crate::managers::ManagerId;
 use crate::prompt::FindingRef;
 use crate::system;
 
@@ -239,7 +240,7 @@ enum Action {
         enabled: bool,
     },
     ToggleManager {
-        id: String,
+        id: ManagerId,
         enabled: bool,
     },
     ToggleExclude {
@@ -414,13 +415,10 @@ fn handle(app: &AppHandle, action: Action) -> Result<()> {
             super::refresh(app);
         }
         Action::ToggleManager { id, enabled } => {
-            if crate::managers::by_id(&id).is_none() {
-                bail!("unknown package manager `{id}`");
-            }
             if enabled {
-                config::remove_from_list(ListSetting::DisabledManagers, &id)?;
+                config::remove_from_list(ListSetting::DisabledManagers, id.as_str())?;
             } else {
-                config::add_to_list(ListSetting::DisabledManagers, &id)?;
+                config::add_to_list(ListSetting::DisabledManagers, id.as_str())?;
             }
             super::toast(
                 app,

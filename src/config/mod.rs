@@ -17,6 +17,7 @@ use lenstica_lens::{Category, Exclude, Severity};
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 
 use crate::duration::DAY;
+use crate::managers::ManagerId;
 use crate::{files, paths};
 
 pub use edit::set_min_days;
@@ -278,7 +279,7 @@ fn write_optional_severity<S: Serializer>(sev: &Option<Severity>, s: S) -> Resul
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Managers {
-    pub disabled: Vec<String>,
+    pub disabled: Vec<ManagerId>,
     pub extra_path: Vec<String>,
 }
 
@@ -395,8 +396,8 @@ impl Config {
         Duration::from_secs(self.audit.interval_minutes.saturating_mul(60))
     }
 
-    pub fn is_enabled(&self, id: &str) -> bool {
-        !self.managers.disabled.iter().any(|d| d == id)
+    pub fn is_enabled(&self, id: ManagerId) -> bool {
+        !self.managers.disabled.contains(&id)
     }
 
     pub fn extra_path(&self) -> Vec<PathBuf> {
@@ -419,6 +420,15 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_unknown_package_manager_does_not_read() {
+        let err = toml::from_str::<Config>("[managers]\ndisabled = [\"nmp\"]").unwrap_err();
+        assert!(
+            err.to_string().contains("unknown package manager `nmp`"),
+            "{err}"
+        );
+    }
 
     #[test]
     fn appearance_is_system_light_or_dark() {
@@ -510,7 +520,7 @@ mod tests {
                     prop::option::of(severity()),
                 ),
                 (
-                    prop::sample::subsequence(crate::managers::ids(), 0..3),
+                    prop::sample::subsequence(ManagerId::ALL.to_vec(), 0..3),
                     prop::collection::vec(any::<String>(), 0..3),
                     prop::collection::vec(any::<String>(), 0..3),
                     prop::collection::vec(any::<String>(), 0..3),
@@ -546,7 +556,7 @@ mod tests {
                     cfg.monitor.alert_severity = alert;
                     cfg.monitor.notify_severity = notify_at;
                     let (disabled, extra_path, roots, exclude, worktrees, depth) = scan;
-                    cfg.managers.disabled = disabled.into_iter().map(str::to_string).collect();
+                    cfg.managers.disabled = disabled;
                     cfg.managers.extra_path = extra_path;
                     cfg.scan.roots = roots;
                     cfg.scan.exclude = exclude;

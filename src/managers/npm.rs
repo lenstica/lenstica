@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use anyhow::Result;
 
-use super::{Ctx, Manager, Tool, cli_get, cli_set};
+use super::{Ctx, Manager, ManagerId, Spec, Tool, cli_get, cli_set};
 use crate::duration::DAY;
 use crate::paths;
 use crate::version::Version;
@@ -12,24 +12,18 @@ pub struct Npm;
 
 const KEY: &str = "min-release-age";
 
+const SPEC: Spec = Spec {
+    id: ManagerId::Npm,
+    name: "npm",
+    binaries: &["npm"],
+    min_version: Version::new(11, 10, 0),
+    setting: KEY,
+    bare_unit: DAY,
+};
+
 impl Manager for Npm {
-    fn id(&self) -> &'static str {
-        "npm"
-    }
-    fn name(&self) -> &'static str {
-        "npm"
-    }
-    fn binaries(&self) -> &'static [&'static str] {
-        &["npm"]
-    }
-    fn min_version(&self) -> Version {
-        Version::new(11, 10, 0)
-    }
-    fn setting(&self) -> &'static str {
-        KEY
-    }
-    fn bare_unit(&self) -> i64 {
-        DAY
+    fn spec(&self) -> &'static Spec {
+        &SPEC
     }
     fn location(&self, _tool: &Tool) -> PathBuf {
         ["NPM_CONFIG_USERCONFIG", "npm_config_userconfig"]

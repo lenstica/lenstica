@@ -356,12 +356,12 @@ fn tools(cfg: &Config, ctx: &Ctx, by_brew: bool, by_rustup: bool) -> Vec<Item> {
     if cfg.software.package_managers {
         for m in managers::all()
             .into_iter()
-            .filter(|m| cfg.is_enabled(m.id()))
+            .filter(|m| cfg.is_enabled(m.spec().id))
         {
             if let Some(tool) = managers::locate(m, ctx)
                 && let (Some(v), Some(text)) = (tool.version, tool.version_text)
             {
-                found.push((m.id(), m.name(), tool.bin, v, text));
+                found.push((m.spec().id.as_str(), m.spec().name, tool.bin, v, text));
             }
         }
         if let Some(bin) = exec::find("deno", &ctx.search)

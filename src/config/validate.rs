@@ -7,7 +7,7 @@ use anyhow::{Result, bail};
 use lenstica_lens::Category;
 
 use super::{Config, MAX_DAYS};
-use crate::{lenses, managers, prompt};
+use crate::{lenses, prompt};
 
 impl Config {
     /// Whether these settings make sense, and which one does not.
@@ -70,15 +70,6 @@ impl Config {
         if self.monitor.interval_minutes == 0 {
             bail!("monitor.interval_minutes must be at least 1");
         }
-        let known = managers::ids();
-        for id in &self.managers.disabled {
-            if !known.contains(&id.as_str()) {
-                bail!(
-                    "managers.disabled: unknown package manager `{id}` (known: {})",
-                    known.join(", ")
-                );
-            }
-        }
         Ok(())
     }
 }
@@ -116,8 +107,6 @@ mod tests {
     #[test]
     fn rejects_bad_values() {
         let cfg: Config = toml::from_str("min_days = 0").unwrap();
-        assert!(cfg.validate().is_err());
-        let cfg: Config = toml::from_str("[managers]\ndisabled = [\"nmp\"]").unwrap();
         assert!(cfg.validate().is_err());
     }
 }

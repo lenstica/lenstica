@@ -259,11 +259,12 @@ pub(crate) fn print_managers() {
     let s = Style::detect();
     println!("{}", s.bold("Configured by Lenstica:"));
     for m in managers::all() {
+        let spec = m.spec();
         println!(
             "  {:<7} {:<26} {}  {}",
-            m.id(),
-            m.setting(),
-            s.dim(&format!("needs ≥ {}", m.min_version())),
+            spec.id.as_str(),
+            spec.setting,
+            s.dim(&format!("needs ≥ {}", spec.min_version)),
             s.dim(&format!("{EXAMPLE_DAYS} days = {}", m.target(EXAMPLE_DAYS)))
         );
     }

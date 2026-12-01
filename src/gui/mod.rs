@@ -393,7 +393,10 @@ fn state(app: &AppHandle) -> Value {
         .collect();
     let managers: Vec<Value> = crate::managers::all()
         .iter()
-        .map(|m| json!({ "id": m.id(), "name": m.name(), "enabled": cfg.is_enabled(m.id()) }))
+        .map(|m| {
+            let spec = m.spec();
+            json!({ "id": spec.id, "name": spec.name, "enabled": cfg.is_enabled(spec.id) })
+        })
         .collect();
     // Every category with its topics; the window shows those some lens covers.
     let categories: Vec<Value> = Category::ALL

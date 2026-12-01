@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use anyhow::Result;
 
-use super::{Ctx, Manager, Tool, cli_get, cli_set};
+use super::{Ctx, Manager, ManagerId, Spec, Tool, cli_get, cli_set};
 use crate::duration::DAY;
 use crate::paths;
 use crate::version::Version;
@@ -14,24 +14,18 @@ pub struct Pip;
 
 const KEY: &str = "install.uploaded-prior-to";
 
+const SPEC: Spec = Spec {
+    id: ManagerId::Pip,
+    name: "pip",
+    binaries: &["pip3", "pip"],
+    min_version: Version::new(26, 1, 0),
+    setting: KEY,
+    bare_unit: DAY,
+};
+
 impl Manager for Pip {
-    fn id(&self) -> &'static str {
-        "pip"
-    }
-    fn name(&self) -> &'static str {
-        "pip"
-    }
-    fn binaries(&self) -> &'static [&'static str] {
-        &["pip3", "pip"]
-    }
-    fn min_version(&self) -> Version {
-        Version::new(26, 1, 0)
-    }
-    fn setting(&self) -> &'static str {
-        KEY
-    }
-    fn bare_unit(&self) -> i64 {
-        DAY
+    fn spec(&self) -> &'static Spec {
+        &SPEC
     }
     fn target(&self, days: u32) -> String {
         format!("P{days}D")

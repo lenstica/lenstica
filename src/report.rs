@@ -18,7 +18,7 @@ pub struct Detected {
 pub fn inspect_managers(cfg: &Config, ctx: &Ctx) -> (Vec<ManagerStatus>, Vec<&'static str>) {
     let enabled: Vec<_> = managers::all()
         .into_iter()
-        .filter(|m| cfg.is_enabled(m.id()))
+        .filter(|m| cfg.is_enabled(m.spec().id))
         .collect();
     let results: Vec<(&'static str, Option<ManagerStatus>)> = std::thread::scope(|s| {
         let handles: Vec<_> = enabled
@@ -31,7 +31,7 @@ pub fn inspect_managers(cfg: &Config, ctx: &Ctx) -> (Vec<ManagerStatus>, Vec<&'s
                         }))
                         .unwrap_or_else(|_| managers::crashed(*m, &tool, ctx))
                     });
-                    (m.name(), status)
+                    (m.spec().name, status)
                 })
             })
             .collect();

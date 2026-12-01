@@ -8,7 +8,7 @@ use lenstica_lens::{Category, Context, Finding, Lens, Location, Report, Severity
 
 use crate::config::Config;
 use crate::files;
-use crate::managers::{self, Action, Ctx, ManagerStatus, Mode, State};
+use crate::managers::{self, Action, Ctx, ManagerId, ManagerStatus, Mode, State};
 use crate::report::{self, describe};
 
 pub struct Managers;
@@ -222,19 +222,13 @@ impl Lens for Managers {
     }
 
     fn fix(&self, _cx: &Context, finding: &Finding) -> Result<String> {
-        let id = finding
-            .key
-            .split('|')
-            .next()
-            .unwrap_or_default()
-            .to_string();
+        let id: ManagerId = finding.key.split('|').next().unwrap_or_default().parse()?;
         let cfg = Config::load()?;
         let ctx = Ctx::new(&cfg);
-        let outcome =
-            managers::apply_all(&cfg, &ctx, std::slice::from_ref(&id), Mode::Exact, false)
-                .into_iter()
-                .next()
-                .with_context(|| format!("{id} is not installed"))?;
+        let outcome = managers::apply_all(&cfg, &ctx, &[id], Mode::Exact, false)
+            .into_iter()
+            .next()
+            .with_context(|| format!("{id} is not installed"))?;
         match outcome.action {
             Action::Changed { to, .. } => Ok(format!("Set {} to {to}", outcome.name)),
             Action::Unchanged => Ok(format!("{} was already set", outcome.name)),

@@ -243,11 +243,11 @@ pub fn classify(sources: &[Source], cache: &Cache, cfg: &Config, ctx: &Ctx) -> C
                 continue;
             };
             let age_now = (ctx.now - published).num_seconds();
-            let (kind, age_secs) = if age_now < ctx.target_secs() {
+            let (kind, age_secs) = if age_now < cfg.target_secs() {
                 (Kind::TooNew, age_now.max(0))
             } else if let Some(at) = locked_at {
                 let age_then = (at - published).num_seconds();
-                if age_then >= ctx.target_secs() {
+                if age_then >= cfg.target_secs() {
                     continue;
                 }
                 (Kind::LockedWhileTooNew, age_then.max(0))

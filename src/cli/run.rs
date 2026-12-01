@@ -17,7 +17,7 @@ use super::output::{
 };
 use crate::config::Config;
 use crate::lenses::store::RunResult;
-use crate::managers::{Action, Ctx, Mode};
+use crate::managers::{Action, Ctx, ManagerId, Mode};
 use crate::paths::tilde;
 use crate::prompt::FindingRef;
 use crate::{agent, config, i18n, lenses, managers, mcp, notify, prompt, system};
@@ -183,16 +183,8 @@ fn fix(lens: &str, key: &str) -> Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
-fn apply(only: &[String], dry_run: bool, json: bool) -> Result<ExitCode> {
+fn apply(only: &[ManagerId], dry_run: bool, json: bool) -> Result<ExitCode> {
     let cfg = Config::load()?;
-    for id in only {
-        if managers::by_id(id).is_none() {
-            bail!(
-                "unknown package manager `{id}` (known: {})",
-                managers::ids().join(", ")
-            );
-        }
-    }
     let ctx = Ctx::new(&cfg);
     let outcomes = managers::apply_all(&cfg, &ctx, only, Mode::Exact, dry_run);
     if json {

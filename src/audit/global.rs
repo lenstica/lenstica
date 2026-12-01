@@ -1,11 +1,13 @@
 //! Globally installed packages: `npm -g`, `pnpm -g`, uv tools, `pip --user`.
 
+use std::path::Path;
+
 use serde_json::Value;
 
 use super::Source;
 use super::lockfiles::{Ecosystem, Locked, Pkg};
 use crate::exec;
-use crate::managers::{self, Ctx};
+use crate::managers::{self, Ctx, ManagerId};
 
 fn locked(eco: Ecosystem, name: &str, version: &str) -> Option<Locked> {
     let version = version.trim().trim_start_matches('v');
@@ -101,14 +103,8 @@ pub fn collect(ctx: &Ctx, errors: &mut Vec<String>) -> Vec<Source> {
         }
     }
     // The same pip the package-manager check uses.
-    let pip = managers::by_id("pip")
-        .and_then(|m| {
-            m.binaries()
-                .iter()
-                .copied()
-                .find(|b| exec::find(b, &ctx.search).is_some())
-        })
-        .unwrap_or("pip");
+    let pip = managers::binary(managers::get(ManagerId::Pip).spec(), ctx);
+    let pip = pip.as_deref().and_then(Path::to_str).unwrap_or("pip");
     if let Some(Value::Array(items)) =
         run_json(pip, &["list", "--user", "--format=json"], ctx, errors)
     {

@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use clap::{Parser, Subcommand};
 
 use crate::assets;
+use crate::managers::ManagerId;
 
 #[derive(Parser)]
 #[command(
@@ -67,7 +68,7 @@ pub(crate) enum Command {
     /// Write the cooldown into every detected package manager's user-level config
     Apply {
         /// Only these package managers (ids: npm, pnpm, yarn, bun, uv, pip, poetry, cargo)
-        managers: Vec<String>,
+        managers: Vec<ManagerId>,
         /// Show what would change without writing anything
         #[arg(long, short = 'n')]
         dry_run: bool,

@@ -101,6 +101,7 @@ impl Scheduler {
         let store_path = paths::state_dir().join("findings.json");
         let mut store_mtime = mtime(&store_path);
         let mut config_mtime = mtime(&config::path());
+        let mut inputs = self.settings().map(|cfg| lens_inputs(&cfg));
         loop {
             match inbox.recv_timeout(Duration::from_secs(3)) {
                 Ok(request) => self.handle(request),
@@ -120,9 +121,12 @@ impl Scheduler {
                 self.pick_up_foreign_results();
             }
             let Some(cfg) = self.settings() else { continue };
-            let settings_changed = mtime(&config::path()) != config_mtime;
-            if settings_changed {
+            let mut settings_changed = false;
+            if mtime(&config::path()) != config_mtime {
                 config_mtime = mtime(&config::path());
+                let now = Some(lens_inputs(&cfg));
+                settings_changed = now != inputs;
+                inputs = now;
             }
             self.launch_due(&cfg, settings_changed);
         }
@@ -305,4 +309,41 @@ fn apply_all() -> Result<(String, Vec<String>)> {
         crate::i18n::t!("toast.applied", count = changed, days = cfg.min_days),
         failed,
     ))
+}
+
+/// The settings that change what lenses find: saving the theme, the editor,
+/// how often to check or which severities notify doesn't rerun every lens.
+fn lens_inputs(cfg: &Config) -> String {
+    let mut c = cfg.clone();
+    c.window = config::Window {
+        language: c.window.language,
+        ..Default::default()
+    };
+    c.updates = Default::default();
+    c.apps = Default::default();
+    c.prompts = Default::default();
+    c.monitor = config::Monitor {
+        auto_apply: c.monitor.auto_apply,
+        ..Default::default()
+    };
+    serde_json::to_string(&c).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_settings_lenses_use_rerun_them() {
+        let cfg = Config::default();
+        let mut display = cfg.clone();
+        display.window.appearance = config::Appearance::Dark;
+        display.monitor.interval_minutes += 5;
+        display.monitor.notify = !display.monitor.notify;
+        assert_eq!(lens_inputs(&cfg), lens_inputs(&display));
+
+        let mut lens = cfg.clone();
+        lens.min_days += 1;
+        assert_ne!(lens_inputs(&cfg), lens_inputs(&lens));
+    }
 }

@@ -67,7 +67,7 @@ fn package_key(p: &Package) -> String {
 
 impl Cache {
     fn load(dir: &Path) -> Self {
-        let mut cache: Self = files::read_json(&dir.join("osv.json")).unwrap_or_default();
+        let mut cache: Self = files::read_state_or_default(&dir.join("osv.json"));
         if cache.version != CACHE_VERSION {
             cache.advisories.clear();
             cache.version = CACHE_VERSION;

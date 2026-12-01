@@ -95,7 +95,7 @@ fn path() -> PathBuf {
 }
 
 pub fn load() -> BTreeMap<String, RunResult> {
-    let mut all: BTreeMap<String, RunResult> = files::read_json(&path()).unwrap_or_default();
+    let mut all: BTreeMap<String, RunResult> = files::read_state_or_default(&path());
     // Results saved before there were categories name an older one.
     for r in super::registry(&Config::default()) {
         if let Some(result) = all.get_mut(r.id()) {
@@ -168,7 +168,7 @@ fn notified_path() -> PathBuf {
 fn unseen<'a>(result: &RunResult, problems: &[&'a Finding]) -> Result<Vec<&'a Finding>> {
     files::with_state_lock(|| {
         let mut seen: BTreeMap<String, BTreeSet<String>> =
-            files::read_json(&notified_path()).unwrap_or_default();
+            files::read_state_or_default(&notified_path());
         let previous = seen.remove(&result.id).unwrap_or_default();
         let fresh = problems
             .iter()

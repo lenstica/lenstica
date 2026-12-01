@@ -83,7 +83,7 @@ fn describe_fix(
 /// Announce package managers that appeared since the last run.
 fn new_arrivals(cx: &Context, present: &[(String, String)]) -> Vec<String> {
     let path = cx.state_dir.join("seen.json");
-    let seen: Option<BTreeSet<String>> = files::read_json(&path);
+    let seen: Option<BTreeSet<String>> = files::read_state(&path).ok().flatten();
     let now: BTreeSet<String> = present.iter().map(|(id, _)| id.clone()).collect();
     if let Ok(json) = serde_json::to_string(&now) {
         let _ = files::write_state(&path, &json);

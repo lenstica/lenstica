@@ -64,6 +64,47 @@ fn run_checked(cmd: &mut Command) -> Result<()> {
     Ok(())
 }
 
+/// One argument of a desktop entry's `Exec`, quoted: `"`, `` ` ``, `$` and `\`
+/// are backslash-escaped inside the quotes, then every backslash is escaped
+/// again as the file's string rules require, and `%` (a field code) doubled.
+#[cfg(any(test, all(unix, not(target_os = "macos"))))]
+fn desktop_exec_arg(s: &str) -> String {
+    let mut out = String::from("\"");
+    for c in s.chars() {
+        match c {
+            '\\' => out.push_str(r"\\\\"),
+            '"' | '`' | '$' => {
+                out.push_str(r"\\");
+                out.push(c);
+            }
+            '%' => out.push_str("%%"),
+            _ => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+/// A double-quoted systemd value: `\` and `"` escaped, `%` (a specifier)
+/// doubled, and in a command line `$` (a variable) doubled too.
+#[cfg(any(test, all(unix, not(target_os = "macos"))))]
+fn systemd_arg(s: &str, command: bool) -> String {
+    let mut out = String::from("\"");
+    for c in s.chars() {
+        match c {
+            '\\' | '"' => {
+                out.push('\\');
+                out.push(c);
+            }
+            '%' => out.push_str("%%"),
+            '$' if command => out.push_str("$$"),
+            _ => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
 // ---- macOS ------------------------------------------------------------------
 
 #[cfg(target_os = "macos")]
@@ -294,7 +335,10 @@ pub fn uninstall(stop: bool) -> Result<Vec<PathBuf>> {
         // The app it started; not this command (its arguments differ).
         let exe = removed[0].join("Contents/MacOS/lenstica");
         let _ = Command::new("pkill")
-            .args(["-f", &format!("^{}( tray)?$", exe.display())])
+            .args([
+                "-f",
+                &format!("^{}( tray)?$", regex::escape(&exe.to_string_lossy())),
+            ])
             .output();
     }
     removed.extend(agent);
@@ -477,6 +521,12 @@ fn remove_desktop_entry() -> Result<Option<PathBuf>> {
 pub fn install(kind: Kind, start_now: bool) -> Result<PathBuf> {
     let exe = executable()?;
     let exe_str = exe.to_string_lossy();
+    if exe_str.chars().any(char::is_control) {
+        bail!(
+            "cannot start {} at login: its path has a control character",
+            exe.display()
+        );
+    }
     match kind {
         Kind::Tray => remove_unit(start_now)?,
         Kind::Headless => remove_desktop_entry()?,
@@ -485,7 +535,8 @@ pub fn install(kind: Kind, start_now: bool) -> Result<PathBuf> {
         Kind::Tray => {
             let path = desktop_path();
             let entry = format!(
-                "[Desktop Entry]\nType=Application\nName=Lenstica\nComment=Lenstica security monitor\nExec=\"{exe_str}\" {sub}\nNoDisplay=true\nX-GNOME-Autostart-enabled=true\n",
+                "[Desktop Entry]\nType=Application\nName=Lenstica\nComment=Lenstica security monitor\nExec={exe} {sub}\nNoDisplay=true\nX-GNOME-Autostart-enabled=true\n",
+                exe = desktop_exec_arg(&exe_str),
                 sub = kind.subcommand()
             );
             files::write_state(&path, &entry)?;
@@ -504,7 +555,9 @@ pub fn install(kind: Kind, start_now: bool) -> Result<PathBuf> {
             let path = unit_path();
             let path_env = std::env::var("PATH").unwrap_or_default();
             let unit = format!(
-                "[Unit]\nDescription=Lenstica security monitor\n\n[Service]\nExecStart=\"{exe_str}\" {sub}\nEnvironment=\"PATH={path_env}\"\nRestart=on-failure\n\n[Install]\nWantedBy=default.target\n",
+                "[Unit]\nDescription=Lenstica security monitor\n\n[Service]\nExecStart={exe} {sub}\nEnvironment={path}\nRestart=on-failure\n\n[Install]\nWantedBy=default.target\n",
+                exe = systemd_arg(&exe_str, true),
+                path = systemd_arg(&format!("PATH={path_env}"), false),
                 sub = kind.subcommand()
             );
             files::write_state(&path, &unit)?;
@@ -584,4 +637,25 @@ pub fn installed() -> Option<PathBuf> {
         .output()
         .is_ok_and(|o| o.status.success());
     ok.then(|| PathBuf::from(format!(r"{RUN_KEY}\Lenstica")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn login_entries_keep_an_odd_path_one_argument() {
+        assert_eq!(
+            desktop_exec_arg(r#"/opt/a b/$x`y"z\w 100%/lenstica"#),
+            r#""/opt/a b/\\$x\\`y\\"z\\\\w 100%%/lenstica""#
+        );
+        assert_eq!(
+            systemd_arg(r#"/opt/a b/$x"z\w 100%/lenstica"#, true),
+            r#""/opt/a b/$$x\"z\\w 100%%/lenstica""#
+        );
+        assert_eq!(
+            systemd_arg("PATH=/bin:$HOME", false),
+            r#""PATH=/bin:$HOME""#
+        );
+    }
 }

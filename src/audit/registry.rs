@@ -82,7 +82,7 @@ impl Cache {
     }
 
     pub fn load() -> Self {
-        files::read_json(&Self::path()).unwrap_or_default()
+        files::read_state_or_default(&Self::path())
     }
 
     /// Merge into what is on disk first: several lenses, the menu bar app

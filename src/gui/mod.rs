@@ -196,7 +196,10 @@ pub fn run(open_window: Option<String>) -> Result<()> {
                 // `lenstica watch` is monitoring; this instance only shows results.
                 None => eprintln!("lenstica: another monitor is running; showing its results only"),
             }
-            if let Some(page) = &open_window {
+            // The first start of a new version opens the window where the update is told.
+            if updates::after_update(app.handle()) {
+                show_page(app.handle(), "settings");
+            } else if let Some(page) = &open_window {
                 show_page(app.handle(), page);
             }
             Ok(())

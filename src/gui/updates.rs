@@ -62,6 +62,11 @@ pub enum Status {
     Failed {
         error: String,
     },
+    /// This start is the first of a new version: `from` is the one it replaced.
+    Updated {
+        version: String,
+        from: String,
+    },
 }
 
 struct Downloaded {
@@ -125,16 +130,56 @@ pub fn status(app: &AppHandle) -> Status {
 }
 
 fn set(app: &AppHandle, status: Status) {
-    let was_ready = matches!(
-        std::mem::replace(&mut *app.state::<Updates>().status(), status.clone()),
-        Status::Ready { .. }
-    );
-    let is_ready = matches!(status, Status::Ready { .. });
+    let was = std::mem::replace(&mut *app.state::<Updates>().status(), status.clone());
     let _ = app.emit(EVENT, &status);
-    // The menu offers Restart to Update while one is ready.
-    if was_ready != is_ready {
+    // The menu shows an update that is out, downloading or ready: rebuilt when
+    // that changes, not for each step of a download's progress.
+    if std::mem::discriminant(&was) != std::mem::discriminant(&status) {
         super::menu::refresh(app);
     }
+}
+
+/// Where the version being replaced is noted as an update is installed, so
+/// the next start can say it worked.
+fn updating_from() -> PathBuf {
+    crate::paths::state_dir().join("updating-from")
+}
+
+/// Note this version as the one an update is replacing.
+fn note_updating() {
+    let noted = crate::files::write_state(&updating_from(), env!("CARGO_PKG_VERSION"));
+    if let Err(e) = noted {
+        eprintln!("lenstica: cannot note the version being updated: {e:#}");
+    }
+}
+
+/// The first start after an update: says so in the window's Updates section
+/// and returns true, so the window opens there. Otherwise false.
+pub fn after_update(app: &AppHandle) -> bool {
+    let path = updating_from();
+    let Ok(from) = std::fs::read_to_string(&path) else {
+        return false;
+    };
+    let _ = std::fs::remove_file(&path);
+    let version = env!("CARGO_PKG_VERSION");
+    let Some(from) = replaced(&from, version) else {
+        return false;
+    };
+    set(
+        app,
+        Status::Updated {
+            version: version.to_string(),
+            from,
+        },
+    );
+    true
+}
+
+/// The version an update replaced, from what was noted before installing it;
+/// none when it's this version still (the update failed, or was put back).
+fn replaced(noted: &str, current: &str) -> Option<String> {
+    let from = noted.trim();
+    (!from.is_empty() && from != current).then(|| from.to_string())
 }
 
 /// What a look for updates is for.
@@ -294,6 +339,7 @@ fn clean_up(app: &AppHandle) {
 /// over and Lenstica exits (starting again after if `relaunch`); elsewhere
 /// the new version opens next time.
 fn install(downloaded: Downloaded, relaunch: bool) -> Result<()> {
+    note_updating();
     let bytes = std::fs::read(&downloaded.package)?;
     let _ = std::fs::remove_file(&downloaded.package);
     downloaded
@@ -422,6 +468,30 @@ fn choose(releases: Vec<Release>, current: &Version, wait: Duration, now: DateTi
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_first_start_of_a_new_version_says_what_it_replaced() {
+        assert_eq!(
+            replaced("0.1.0-alpha.1\n", "0.1.0-alpha.2").as_deref(),
+            Some("0.1.0-alpha.1")
+        );
+        // Still the same version: the update didn't happen.
+        assert_eq!(replaced("0.1.0-alpha.2", "0.1.0-alpha.2"), None);
+        assert_eq!(replaced("  ", "0.1.0-alpha.2"), None);
+    }
+
+    #[test]
+    fn the_window_is_told_of_an_update_as_updated() {
+        let told = serde_json::to_value(Status::Updated {
+            version: "2".into(),
+            from: "1".into(),
+        })
+        .unwrap();
+        assert_eq!(
+            told,
+            serde_json::json!({ "kind": "updated", "version": "2", "from": "1" })
+        );
+    }
     use proptest::prelude::*;
 
     fn now() -> DateTime<Utc> {

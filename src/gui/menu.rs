@@ -39,6 +39,8 @@ pub enum Click {
     OpenSettings,
     /// Install the update that is ready and start again.
     RestartToUpdate,
+    /// Download and install the newer version that is out, however new.
+    InstallUpdate,
     Quit,
 }
 
@@ -89,6 +91,11 @@ fn on_click(app: &AppHandle, event: MenuEvent) {
         }
         Some(Click::OpenSettings) => {
             super::show_page(app, "settings");
+            Ok(())
+        }
+        Some(Click::InstallUpdate) => {
+            let app = app.clone();
+            std::thread::spawn(move || super::updates::check(&app, super::updates::Look::Now));
             Ok(())
         }
         Some(Click::RestartToUpdate) => {
@@ -422,6 +429,31 @@ impl Builder<'_> {
         let app = self.app;
         let mut items: Vec<Box<dyn IsMenuItem<Wry>>> = Vec::new();
         let registry = lenses::registry(cfg);
+        // A newer version, first: out, downloading or ready to install.
+        let update = match super::updates::status(app) {
+            super::updates::Status::Available { version, .. } => Some((
+                t!("menu.updateTo", version = version),
+                Some(Click::InstallUpdate),
+            )),
+            super::updates::Status::Downloading { version, .. } => {
+                Some((t!("menu.downloadingUpdate", version = version), None))
+            }
+            super::updates::Status::Ready { version } => Some((
+                t!("menu.restartToUpdate", version = version),
+                Some(Click::RestartToUpdate),
+            )),
+            _ => None,
+        };
+        if let Some((text, click)) = update {
+            let enabled = click.is_some();
+            items.push(Box::new(self.item(
+                "update".to_string(),
+                &text,
+                enabled,
+                click,
+            )?));
+            items.push(Box::new(PredefinedMenuItem::separator(app)?));
+        }
         if self.results.is_empty() {
             items.push(Box::new(self.icon_item(
                 "headline".into(),
@@ -473,14 +505,6 @@ impl Builder<'_> {
             Click::OpenSettings,
         )?));
         items.push(Box::new(PredefinedMenuItem::separator(app)?));
-        if let super::updates::Status::Ready { version } = super::updates::status(app) {
-            items.push(Box::new(self.item(
-                "update".to_string(),
-                &t!("menu.restartToUpdate", version = version),
-                true,
-                Some(Click::RestartToUpdate),
-            )?));
-        }
         items.push(Box::new(self.shortcut(
             "quit",
             &t!("menu.quit"),

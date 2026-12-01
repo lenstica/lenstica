@@ -3,13 +3,13 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
-use lenstica_lens::{Category, Exclude, Finding, Severity, tilde, topic};
+use lenstica_lens::{Category, Exclude, Finding, Severity, capitalise, tilde, topic};
 use serde_json::Value;
 use walkdir::WalkDir;
 
 use crate::Out;
 use crate::rules::{env_name, is_secret, token_kind};
-use crate::util::{at, capitalized, cut, list, read, short};
+use crate::util::{at, cut, list, read, short};
 
 pub(crate) const SKIP_DIRS: &[&str] = &[
     "node_modules",
@@ -342,7 +342,7 @@ pub(crate) fn project_files(roots: &[PathBuf], exclude: &Exclude, max_depth: usi
             format!(" ({})", context.join(", "))
         };
         let title = match &found {
-            Found::WholeFile(what) => format!("{} in {place}{context}", capitalized(what)),
+            Found::WholeFile(what) => format!("{} in {place}{context}", capitalise(what)),
             Found::Names(names) => format!(
                 "{} {} in {place}{context}",
                 names.len(),

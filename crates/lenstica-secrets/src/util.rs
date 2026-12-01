@@ -123,15 +123,6 @@ pub(crate) fn cut(part: &str, max: usize) -> String {
     }
 }
 
-/// "private key" -> "Private key".
-pub(crate) fn capitalized(text: &str) -> String {
-    let mut chars = text.chars();
-    chars
-        .next()
-        .map(|c| c.to_uppercase().chain(chars).collect())
-        .unwrap_or_default()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

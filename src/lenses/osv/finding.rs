@@ -1,6 +1,6 @@
 //! The finding for one package: what its advisories say together.
 
-use lenstica_lens::{Category, Finding, Package, Severity, Source, topic};
+use lenstica_lens::{Category, Finding, Package, Severity, Source, capitalise, topic};
 
 use super::advisory::Advisory;
 use crate::lenses::shared::MALWARE_REMEDY;
@@ -43,11 +43,10 @@ pub(super) fn about(package: &str, summary: &str) -> String {
             }
         }
     }
-    let mut chars = rest.chars();
-    match chars.next() {
-        Some(c) => c.to_uppercase().chain(chars).collect(),
-        None => summary.to_string(),
+    if rest.is_empty() {
+        return summary.to_string();
     }
+    capitalise(rest)
 }
 
 pub(super) fn finding(

@@ -21,7 +21,7 @@ use std::time::Duration;
 
 use anyhow::Result;
 use lenstica_lens::{
-    Category, Context, Finding, Lens, Location, Report, Severity, key_part, topic,
+    Category, Context, Finding, Lens, Location, Report, Severity, capitalise, key_part, topic,
 };
 use serde::Deserialize;
 
@@ -447,14 +447,6 @@ fn program_finding(kind: &Kind, group: &[&Listening]) -> Finding {
         f = f.at(location(l));
     }
     f
-}
-
-fn capitalise(s: &str) -> String {
-    let mut chars = s.chars();
-    match chars.next() {
-        Some(c) => c.to_uppercase().chain(chars).collect(),
-        None => String::new(),
-    }
 }
 
 fn report(list: &[Listening], ignore: &Ignore) -> Report {

@@ -709,6 +709,16 @@ pub fn tilde(path: &Path) -> String {
     }
 }
 
+/// Text with its first letter in upper case, for the start of a sentence:
+/// "private key" -> "Private key".
+pub fn capitalise(text: &str) -> String {
+    let mut chars = text.chars();
+    chars
+        .next()
+        .map(|c| c.to_uppercase().chain(chars).collect())
+        .unwrap_or_default()
+}
+
 /// Characters that make a reasonable stable key out of free text.
 pub fn key_part(text: &str) -> String {
     text.chars()

@@ -1,6 +1,7 @@
 name: Something is wrong
 description: A bug, a crash, or a finding that is wrong
-labels: [bug]
+type: Bug
+labels: [status/needs-triage]
 body:
   - type: textarea
     id: what

@@ -15,7 +15,7 @@ e.g. fix(menu): keep the counts right-aligned. See CONTRIBUTING.md.
 
 - [ ] `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo fmt --check` pass
 - [ ] Tests for the change: a unit test, a property where an invariant holds, an integration test (`tests/`) for CLI behaviour
-- [ ] After changing `ui/`: `cd ui && bun run check && bun run build`, and the build in `assets/ui` committed
+- [ ] After changing `ui/`: `cd ui && bun run check && bun run test && bun run build`, and the build in `assets/ui` committed
 - [ ] Text the app shows is in `i18n/en.json`
 - [ ] No secret value printed, logged or stored, even in tests
 - [ ] New dependencies pinned to a release at least 7 days old

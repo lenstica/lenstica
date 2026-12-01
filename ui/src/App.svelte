@@ -9,23 +9,18 @@
   import Toasts from "./lib/components/Toasts.svelte";
   import { i18n, t } from "./lib/i18n/index.svelte";
   import { model } from "./lib/model.svelte";
+  import { back, forward, router } from "./lib/router.svelte";
   import AssetPage from "./lib/pages/AssetPage.svelte";
   import CategoryPage from "./lib/pages/CategoryPage.svelte";
   import Overview from "./lib/pages/Overview.svelte";
   import Settings from "./lib/pages/Settings.svelte";
   import Sidebar from "./lib/pages/Sidebar.svelte";
 
-  const category = $derived(model.state?.categories.find((c) => c.id === model.route.page));
-  const kind = $derived(model.route.page === "assets" ? (isKind(model.route.sub) ? model.route.sub : "identities") : null);
+  const category = $derived(model.state?.categories.find((c) => c.id === router.route.page));
+  const kind = $derived(router.route.page === "assets" ? (isKind(router.route.sub) ? router.route.sub : "identities") : null);
   let main: HTMLElement | undefined = $state();
 
-  // The language: the one picked in Settings, else the system's; the page says which.
-  $effect(() => {
-    i18n.choice = model.state?.settings.window?.language ?? "system";
-    // A new list only when it changed: every state update brings a fresh copy.
-    const system = model.state?.systemLanguages;
-    if (system?.length && system.join() !== i18n.system.join()) i18n.system = system;
-  });
+  // The page says which language it is in.
   $effect(() => {
     document.documentElement.lang = i18n.locale;
   });
@@ -33,8 +28,8 @@
   // ⌘[ and ⌘] (Ctrl elsewhere) go back and forward, as in a browser.
   function keys(e: KeyboardEvent) {
     if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
-    if (e.key === "[") model.back();
-    else if (e.key === "]") model.forward();
+    if (e.key === "[") back();
+    else if (e.key === "]") forward();
     else return;
     e.preventDefault();
   }
@@ -46,10 +41,10 @@
     if (!field && !window.getSelection()?.toString()) e.preventDefault();
   }
 
-  // A new page, a new section of Settings or a new kind of asset starts at the top.
+  // Every page shown starts at the top: a new one, a new section of Settings
+  // or kind of asset, and the same one asked for again (each is a new route).
   $effect(() => {
-    if (model.route.page === "settings" || model.route.page === "assets") model.route.sub;
-    else model.route.page;
+    void router.route;
     main?.scrollTo({ top: 0 });
   });
 </script>
@@ -82,7 +77,7 @@
             </Callout>
           </div>
         {/if}
-        {#if model.route.page === "settings"}
+        {#if router.route.page === "settings"}
           <Settings />
         {:else if kind}
           {#key kind}<AssetPage {kind} />{/key}

@@ -9,10 +9,10 @@
 // `bun scripts/social-card.ts [path to Chrome]`; CHROME works too.
 
 import { existsSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 
-const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const root = join(import.meta.dir, "..");
 const candidates = [
   process.argv[2],
   process.env.CHROME,

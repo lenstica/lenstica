@@ -5,7 +5,7 @@
   import Card from "../components/Card.svelte";
   import Disclosure from "../components/Disclosure.svelte";
   import IconButton from "../components/IconButton.svelte";
-  import StateDot from "../components/StateDot.svelte";
+  import LensHeader from "../components/LensHeader.svelte";
   import Switch from "../components/Switch.svelte";
   import Tag from "../components/Tag.svelte";
   import { ago, t } from "../i18n/index.svelte";
@@ -31,25 +31,26 @@
 </script>
 
 <Card class="flex flex-col gap-2 p-4">
-  <div class="flex items-center gap-2.5">
-    <StateDot state={model.lensState(lens)} />
-    <h3 class="m-0 min-w-0 truncate text-base font-semibold">{lens.title}</h3>
-    {#if lens.thirdParty}<Tag title={lens.thirdParty}>{t("lens.thirdParty")}</Tag>{/if}
-    {#if lens.origin !== "built-in"}<Tag>{lens.origin}</Tag>{/if}
-    <span class="flex-1"></span>
-    <IconButton
-      icon={RefreshCw}
-      label={t("lens.runTitle", { lens: lens.title })}
-      disabled={lens.running || !lens.enabled}
-      class={lens.running ? "[&_svg]:animate-spin motion-reduce:[&_svg]:animate-none" : ""}
-      onclick={() => post({ type: "run", lens: lens.id })}
-    />
-    <Switch
-      checked={lens.enabled}
-      label={lens.enabled ? t("lens.turnOff", { lens: lens.title }) : t("lens.turnOn", { lens: lens.title })}
-      onchange={(on) => post({ type: "toggleLens", id: lens.id, enabled: on })}
-    />
-  </div>
+  <LensHeader state={model.lensState(lens)} title={lens.title}>
+    {#snippet tags()}
+      {#if lens.thirdParty}<Tag title={lens.thirdParty}>{t("lens.thirdParty")}</Tag>{/if}
+      {#if lens.origin !== "built-in"}<Tag>{lens.origin}</Tag>{/if}
+    {/snippet}
+    {#snippet actions()}
+      <IconButton
+        icon={RefreshCw}
+        label={t("lens.runTitle", { lens: lens.title })}
+        disabled={lens.running || !lens.enabled}
+        busy={lens.running}
+        onclick={() => post({ type: "run", lens: lens.id })}
+      />
+      <Switch
+        checked={lens.enabled}
+        label={lens.enabled ? t("lens.turnOff", { lens: lens.title }) : t("lens.turnOn", { lens: lens.title })}
+        onchange={(on) => post({ type: "toggleLens", id: lens.id, enabled: on })}
+      />
+    {/snippet}
+  </LensHeader>
   <p class="m-0 line-clamp-2 text-sm text-muted" title={lens.description}>{lens.description}</p>
   {#if lens.thirdParty && !lens.enabled}
     <Callout class="text-xs text-muted"><span class="font-semibold text-fg">{t("lens.offUntil")}</span> {lens.thirdParty}</Callout>

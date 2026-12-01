@@ -2,7 +2,7 @@
   // How many findings there are at each severity, most severe first, leaving
   // out the severities with none: "20 medium · 1 low".
   import { t } from "../i18n/index.svelte";
-  import { SEVERITIES } from "../model.svelte";
+  import { SEVERITIES } from "../findings";
   import type { Item } from "../types";
   import SeverityIcon from "./SeverityIcon.svelte";
 

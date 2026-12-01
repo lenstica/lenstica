@@ -15,11 +15,12 @@
   import Tag from "../components/Tag.svelte";
   import Tile from "../components/Tile.svelte";
   import { ago, t } from "../i18n/index.svelte";
-  import { categoryIcon } from "../icons";
-  import { categoryTitle, model, topicTitle } from "../model.svelte";
+  import { categoryIcon, categoryTitle, topicTitle } from "../categories";
+  import { model } from "../model.svelte";
+  import { repos } from "../repos.svelte";
+  import { go } from "../router.svelte";
 
   const s = $derived(model.state!);
-  const alerts = $derived(model.scoped.filter(model.isAlert));
   const running = $derived(s.lenses.filter((l) => l.running).length);
   const lastRun = $derived(
     s.lenses
@@ -28,11 +29,11 @@
       .sort()
       .pop(),
   );
-  const ok = $derived(alerts.length === 0);
+  const ok = $derived(model.alerts.length === 0);
   const severity = $derived(t(`severity.${s.alertSeverity}`).toLowerCase());
 </script>
 
-{#snippet meta()}<span class="text-muted">{t("overview.checked", { scope: model.scopeTitle, when: ago(lastRun, model.now) })}</span>{/snippet}
+{#snippet meta()}<span class="text-muted">{t("overview.checked", { scope: repos.scopeTitle, when: ago(lastRun, model.now) })}</span>{/snippet}
 
 <Page>
   <PageHeader title={t("overview.title")} {meta} />
@@ -42,12 +43,12 @@
       {#if ok}<ShieldCheck size={28} aria-hidden="true" />{:else}<ShieldAlert size={28} aria-hidden="true" />{/if}
     </div>
     <div class="min-w-0 flex-1">
-      <div class="text-lg font-semibold">{ok ? t("overview.nothing") : t("overview.needAttention", { count: alerts.length })}</div>
+      <div class="text-lg font-semibold">{ok ? t("overview.nothing") : t("overview.needAttention", { count: model.alerts.length })}</div>
       <div class="text-sm text-muted">{t("overview.policy", { days: s.settings.min_days, severity })}</div>
       <div class="mt-2.5"><SeverityCounts items={model.scoped} /></div>
     </div>
-    <Button disabled={running > 0} onclick={() => post({ type: "run" })}>
-      <RefreshCw size={14} class={running ? "animate-spin motion-reduce:animate-none" : ""} />
+    <Button disabled={running > 0} busy={running > 0} onclick={() => post({ type: "run" })}>
+      <RefreshCw size={14} />
       {running ? t("overview.checking", { count: running }) : t("overview.checkEverything")}
     </Button>
   </Card>
@@ -59,9 +60,9 @@
       {@const lenses = model.lensesIn(c.id)}
       {@const on = lenses.filter((l) => l.enabled).length}
       {@const found = model.itemsIn(c.id)}
-      {@const needs = found.filter(model.isAlert).length}
+      {@const needs = found.filter((i) => model.isAlert(i)).length}
       {@const status = model.categoryState(c.id)}
-      <Tile onclick={() => model.go(c.id)}>
+      <Tile onclick={() => go(c.id)}>
         <span class="flex items-center gap-2.5">
           <Icon size={18} strokeWidth={1.9} class="text-muted" />
           <span class="flex-1 text-md font-semibold">{categoryTitle(c)}</span>
@@ -90,7 +91,7 @@
 
   <SectionHeading title={t("overview.needsAttention")} class="mt-8" />
   <Card>
-    {#each alerts.slice(0, 10) as i (i.id)}
+    {#each model.alerts.slice(0, 10) as i (i.id)}
       {@const c = model.categories.find((k) => k.id === i.category)}
       {#snippet icon()}<SeverityIcon severity={i.severity} />{/snippet}
       {#snippet where()}{c ? categoryTitle(c) : i.category}{/snippet}
@@ -99,13 +100,13 @@
         subtitle={i.lensTitle + (i.locations[0] ? ` · ${i.locations[0].label}` : "")}
         leading={icon}
         trailing={where}
-        onclick={() => model.go(i.category, i.id)}
+        onclick={() => go(i.category, i.id)}
       />
     {:else}
-      <Empty title={t("overview.nothing")} clear>{t("overview.noneBody", { severity, scope: model.scopeTitle })}</Empty>
+      <Empty title={t("overview.nothing")} clear>{t("overview.noneBody", { severity, scope: repos.scopeTitle })}</Empty>
     {/each}
-    {#if alerts.length > 10}
-      <div class="px-4 py-2.5 text-xs text-faint">{t("overview.more", { count: alerts.length - 10 })}</div>
+    {#if model.alerts.length > 10}
+      <div class="px-4 py-2.5 text-xs text-faint">{t("overview.more", { count: model.alerts.length - 10 })}</div>
     {/if}
   </Card>
 </Page>

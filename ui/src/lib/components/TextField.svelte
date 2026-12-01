@@ -1,10 +1,10 @@
 <script lang="ts">
   // A one-line field (text, search, number), one height (h-control), with an
   // optional icon in front. Its label is the `aria-label`, or a visible label beside it.
-  import type { Settings } from "@lucide/svelte";
+  import type { LucideIcon } from "@lucide/svelte";
   import type { HTMLInputAttributes } from "svelte/elements";
 
-  type Props = Omit<HTMLInputAttributes, "value"> & { value?: string | number | null; icon?: typeof Settings };
+  type Props = Omit<HTMLInputAttributes, "value"> & { value?: string | number | null; icon?: LucideIcon };
   let { value = $bindable(), icon: Icon, class: cls = "", ...rest }: Props = $props();
 </script>
 

@@ -1,6 +1,7 @@
 name: Idea
 description: Something Lenstica should check, do or show
-labels: [enhancement]
+type: Feature
+labels: [status/needs-triage]
 body:
   - type: textarea
     id: idea

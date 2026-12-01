@@ -1,0 +1,27 @@
+# New issues start in triage: one opened without a status/ label (a blank issue, or one opened
+# through the API) gets status/needs-triage, as the issue templates give theirs. CONTRIBUTING.md
+# has the labels.
+name: Triage
+
+on:
+  issues:
+    types: [opened]
+
+permissions: {}
+
+jobs:
+  needs-triage:
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Label it status/needs-triage unless it has a status
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number }}
+          LABELS: ${{ toJSON(github.event.issue.labels.*.name) }}
+        run: |
+          if ! jq -e 'any(.[]; startswith("status/"))' <<<"$LABELS" >/dev/null; then
+            gh issue edit "$NUMBER" --add-label status/needs-triage
+          fi

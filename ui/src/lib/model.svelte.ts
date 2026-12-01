@@ -69,7 +69,10 @@ class Model {
   /** When each kind was last looked for, and which are being looked for now. */
   assetsAt = $state<Partial<Record<AssetKind, number>>>({});
   assetsLoading = $state<AssetKind[]>([]);
-  assetsError = $state<string | null>(null);
+  /** Why the last look for a kind failed. */
+  assetsError = $state<Partial<Record<AssetKind, string>>>({});
+  /** The latest repository listing asked for: an older answer arriving after it is dropped. */
+  private reposAsked = 0;
 
   threshold = $derived(rank(this.state?.alertSeverity ?? "medium"));
 
@@ -100,11 +103,16 @@ class Model {
   /** Every finding of every lens that is on. */
   items = $derived.by<Item[]>(() => {
     const out: Item[] = [];
+    // A finding is its lens and key: a lens that repeats one shows it once.
+    const ids = new Set<string>();
     for (const lens of this.state?.lenses ?? []) {
       if (!lens.enabled || !lens.result) continue;
       for (const f of lens.result.findings) {
+        const id = `${f.lens}|${f.key}`;
+        if (ids.has(id)) continue;
+        ids.add(id);
         const scopes = new Set(f.locations.length ? f.locations.map((l) => this.scopeOf(l)) : [MAC]);
-        out.push({ ...f, id: `${f.lens}|${f.key}`, lensTitle: lens.title, scopes });
+        out.push({ ...f, id, lensTitle: lens.title, scopes });
       }
     }
     return out.sort((a, b) => rank(b.severity) - rank(a.severity) || a.title.localeCompare(b.title));
@@ -236,9 +244,11 @@ class Model {
   }
 
   loadRepos() {
+    const asked = ++this.reposAsked;
     this.reposStatus = "loading";
     listRepos()
       .then((repos) => {
+        if (asked !== this.reposAsked) return;
         // One entry per path, whatever reached it twice.
         this.repos = [...new Map(repos.map((r) => [norm(r.path), r])).values()];
         this.reposStatus = "done";
@@ -247,6 +257,7 @@ class Model {
         if (!known) this.setScope(ALL);
       })
       .catch((e) => {
+        if (asked !== this.reposAsked) return;
         this.reposStatus = "error";
         this.reposError = String(e);
       });
@@ -267,9 +278,11 @@ class Model {
           this.assets[d.kind] = d;
           this.assetsAt[d.kind] = Date.now();
         }
-        this.assetsError = null;
+        for (const k of asking) delete this.assetsError[k];
       })
-      .catch((e) => (this.assetsError = String(e)))
+      .catch((e) => {
+        for (const k of asking) this.assetsError[k] = String(e);
+      })
       .finally(() => (this.assetsLoading = this.assetsLoading.filter((k) => !asking.includes(k))));
   }
 
@@ -279,7 +292,12 @@ class Model {
     reportErrorsTo((m) => this.toast(m, false));
     setInterval(() => (this.now = Date.now()), 30_000);
     try {
-      await listen<State>("state", (s) => (this.state = s));
+      // A state event sent while getState is answering is newer than its answer.
+      let pushed = false;
+      await listen<State>("state", (s) => {
+        pushed = true;
+        this.state = s;
+      });
       await listen<UpdateStatus>("updates", (u) => {
         if (this.state) this.state.updates = u;
       });
@@ -288,7 +306,8 @@ class Model {
         this.go(r.page, r.sub);
       });
       await listen<{ text: string; ok: boolean }>("toast", (t) => this.toast(t.text, t.ok));
-      this.state = await getState();
+      const first = await getState();
+      if (!pushed) this.state = first;
       this.loadRepos();
       this.loadAssets();
       post({ type: "rendered", page: this.route.page });

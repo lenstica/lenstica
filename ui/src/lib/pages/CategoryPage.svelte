@@ -3,7 +3,7 @@
   // findings in the selected project, grouped by topic, filtered by topic,
   // severity and text. Like an asset page, it fits the window: the lenses are
   // a line of names, each opening its card, and only the list scrolls.
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
   import { RefreshCw, Search } from "@lucide/svelte";
   import { post } from "../api";
   import Card from "../components/Card.svelte";
@@ -116,11 +116,15 @@
           : t("category.headlineNothing"),
   );
 
-  // Picking a finding (not the first one shown by itself) opens it: no longer new.
+  // Picking a finding (not the first one shown by itself) opens it: no longer
+  // new. Once it has stayed open a moment: arrowing past a row isn't reading
+  // it, and each opening rewrites what was seen and rebuilds the menu.
+  let opening: ReturnType<typeof setTimeout> | undefined;
   function show(id: string) {
     selected = id;
     const item = items.find((i) => i.id === id);
-    if (item) post({ type: "openedFinding", lens: item.lens, key: item.key });
+    clearTimeout(opening);
+    if (item) opening = setTimeout(() => post({ type: "openedFinding", lens: item.lens, key: item.key }), 400);
     tick().then(() => list?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" }));
   }
 
@@ -135,17 +139,24 @@
     tick().then(() => list?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus());
   }
 
-  // Opened on one finding (from the menu bar): show it whatever the filters and project.
+  // Opened on one finding (from the menu bar): show it whatever the filters and
+  // project, once, when it is known. Only the target and whether it is known
+  // are tracked: new results, or the user changing the filters or the
+  // project afterwards, must not reset them.
+  const target = $derived(model.route.page === category.id ? model.route.sub : null);
+  const targetKnown = $derived(!!target && model.items.some((i) => i.id === target));
   $effect(() => {
-    const target = model.route.page === category.id ? model.route.sub : null;
-    if (!target) return;
-    topic = "";
-    query = "";
-    minimum = "info";
-    if (!model.scoped.some((i) => i.id === target) && model.items.some((i) => i.id === target)) model.setScope(ALL);
-    tick().then(() => {
-      show(target);
-      list?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: "center" });
+    if (!target || !targetKnown) return;
+    const id = target;
+    untrack(() => {
+      topic = "";
+      query = "";
+      minimum = "info";
+      if (!model.scoped.some((i) => i.id === id)) model.setScope(ALL);
+      tick().then(() => {
+        show(id);
+        list?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: "center" });
+      });
     });
   });
 

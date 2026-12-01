@@ -1,7 +1,8 @@
 # Weekly pull requests updating dependencies: the crates (Cargo), the window's and the tooling's
-# packages (Bun) and the workflows' actions. Only versions published at least 7 days ago, the
-# cooldown Lenstica sets for its users and holds itself to (SPEC principle 6). Minor and patch
-# updates come together, one pull request each; titles follow the commit convention.
+# packages (Bun), the Rust toolchain (rust-toolchain.toml) and the workflows' actions. Only versions
+# published at least 7 days ago, the cooldown Lenstica sets for its users and holds itself to (SPEC
+# principle 6). Minor and patch updates come together, one pull request each; titles follow the
+# commit convention.
 version: 2
 updates:
   - package-ecosystem: cargo
@@ -36,6 +37,15 @@ updates:
       # on 6 because svelte-check's Svelte support still needs its API (CONTRIBUTING.md).
       - dependency-name: typescript
         update-types: [version-update:semver-major]
+
+  - package-ecosystem: rust-toolchain
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: build
 
   - package-ecosystem: github-actions
     directory: /

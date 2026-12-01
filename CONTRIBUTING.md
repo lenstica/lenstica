@@ -12,6 +12,8 @@ cargo build --no-default-features --features secrets   # the CLI alone (no GTK n
 cargo build && HOME=$(mktemp -d) target/debug/lenstica apply   # try a change without touching your real configs
 ```
 
+The Rust version is pinned in `rust-toolchain.toml`; rustup fetches it on the first build.
+
 To try a change in the menu bar app while keeping the released one, build **Lenstica Dev**, which runs beside it:
 
 ```sh

@@ -108,6 +108,7 @@ mod login_item {
 
 /// The app bundle this process runs from: `…/Lenstica.app` for
 /// `…/Lenstica.app/Contents/MacOS/lenstica`.
+#[cfg(feature = "tray")]
 fn bundle_of(exe: &Path) -> Option<PathBuf> {
     let macos = exe.parent()?;
     let contents = macos.parent()?;
@@ -131,9 +132,9 @@ fn installed_app() -> Option<PathBuf> {
 }
 
 /// How the menu bar app starts at login from here.
-#[cfg_attr(not(feature = "tray"), allow(dead_code))]
 enum Via {
     /// This process is the app: register it.
+    #[cfg(feature = "tray")]
     LoginItem(PathBuf),
     /// Another binary; the installed app registers itself.
     App(PathBuf),
@@ -145,6 +146,7 @@ fn via(kind: Kind) -> Via {
     if kind == Kind::Headless || !cfg!(feature = "tray") {
         return Via::Agent;
     }
+    #[cfg(feature = "tray")]
     if let Some(app) = executable().ok().as_deref().and_then(bundle_of) {
         return Via::LoginItem(app);
     }
@@ -187,8 +189,6 @@ pub fn install(kind: Kind, start_now: bool) -> Result<PathBuf> {
             }
             Ok(app)
         }
-        #[cfg(not(feature = "tray"))]
-        Via::LoginItem(_) => install_agent(kind, start_now),
         Via::App(app) => {
             in_app(&app, &["autostart", "install"])?;
             remove_agent(start_now)?;

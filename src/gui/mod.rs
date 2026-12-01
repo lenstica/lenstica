@@ -12,6 +12,7 @@
 //! A second launch (`lenstica window`, or opening the app again) hands over to
 //! the running instance, which opens the window.
 
+mod apps;
 mod commands;
 mod menu;
 #[cfg(target_os = "macos")]
@@ -396,7 +397,7 @@ fn state(app: &AppHandle) -> Value {
         config_error: settings::problem(),
         alert_severity: lenses::threshold(&cfg),
         settings: &cfg,
-        apps: crate::apps::installed(),
+        apps: apps::installed(),
         lenses: registry
             .iter()
             .map(|r| LensView::new(&cfg, r, running.contains(r.id()), results.get(r.id())))

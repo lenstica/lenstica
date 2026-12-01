@@ -153,7 +153,7 @@ pub fn post_json(url: &str, body: &str, dir: &Path, search: &OsStr) -> Result<St
 
 /// GET `url`'s body, with extra curl options for it (`["--header", "Accept: ..."]`).
 /// Any HTTP error status is an error.
-#[cfg_attr(not(feature = "tray"), allow(dead_code))] // only the app uses it
+#[cfg(feature = "tray")]
 pub fn get(url: &str, search: &OsStr, extra: &[&str]) -> Result<String> {
     if !safe_url(url) {
         bail!("not an http(s) address: {url:?}");

@@ -1,5 +1,6 @@
 //! Desktop notifications, and opening what one is about when it is clicked.
 
+#[cfg(any(feature = "tray", target_os = "macos"))]
 use std::sync::OnceLock;
 
 use anyhow::Result;
@@ -18,12 +19,15 @@ pub enum Opens {
     Category(Category),
 }
 
+/// Set by the menu bar app; only macOS tells which notification was clicked.
+#[cfg(any(feature = "tray", target_os = "macos"))]
 type Handler = Box<dyn Fn(Opens) + Send + Sync>;
+#[cfg(any(feature = "tray", target_os = "macos"))]
 static ON_CLICK: OnceLock<Handler> = OnceLock::new();
 
 /// What to do when a notification is clicked; set once, by the menu bar app,
 /// which opens it in the window. Without it (the CLI) clicks open nothing.
-#[cfg_attr(not(feature = "tray"), allow(dead_code))]
+#[cfg(feature = "tray")]
 pub fn on_click(handler: impl Fn(Opens) + Send + Sync + 'static) {
     let _ = ON_CLICK.set(Box::new(handler));
 }

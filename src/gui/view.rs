@@ -7,8 +7,8 @@ use chrono::{DateTime, Utc};
 use lenstica_lens::{Category, Severity};
 use serde::{Serialize, Serializer};
 
+use super::apps::Installed;
 use super::updates;
-use crate::apps::Installed;
 use crate::config::Config;
 use crate::lenses::{self, Registered, store::RunResult};
 use crate::managers::{Manager, ManagerId};

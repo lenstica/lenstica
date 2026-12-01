@@ -24,7 +24,6 @@ use lenstica_lens::Exclude;
 pub struct Finding {
     pub path: String,
     #[serde(skip)]
-    #[cfg_attr(not(feature = "tray"), allow(dead_code))]
     pub full_path: PathBuf,
     pub manager: ManagerId,
     pub setting: &'static str,

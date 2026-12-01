@@ -9,6 +9,7 @@ use serde::Deserialize;
 use serde_json::Value;
 use tauri::{AppHandle, Manager};
 
+use super::apps::{self, Role};
 use super::view::{CommandError, ListeningView, PromptPreview, PromptText, RepoView};
 use super::{AppState, Request, settings};
 use crate::assets::{self, Discovery, Kind};
@@ -275,11 +276,12 @@ fn handle(app: &AppHandle, action: Action) -> Result<()> {
                 );
             }
             let role = match with.as_deref() {
-                Some(with) => crate::apps::Role::parse(with)
-                    .with_context(|| format!("cannot open with `{with}`"))?,
-                None => crate::apps::Role::Editor,
+                Some(with) => {
+                    Role::parse(with).with_context(|| format!("cannot open with `{with}`"))?
+                }
+                None => Role::Editor,
             };
-            crate::apps::open(&settings::get().unwrap_or_default().apps, role, &path)?;
+            apps::open(&settings::get().unwrap_or_default().apps, role, &path)?;
         }
         Action::OpenUrl { url } => system::open_url(&url)?,
         Action::CheckUpdates { now } => {
@@ -308,8 +310,8 @@ fn handle(app: &AppHandle, action: Action) -> Result<()> {
         Action::OpenConfig => {
             // With no settings loaded, the system's own editor: the file
             // must still open for repair.
-            let apps = &settings::get().unwrap_or_default().apps;
-            crate::apps::open(apps, crate::apps::Role::Editor, &config::ensure_exists()?)?;
+            let cfg = settings::get().unwrap_or_default();
+            crate::apps::edit(&cfg.apps, &config::ensure_exists()?)?;
         }
         Action::IgnorePackage { entry, lens } => {
             config::add_to_list(ListSetting::AuditIgnore, &entry)?;
@@ -342,7 +344,7 @@ fn handle(app: &AppHandle, action: Action) -> Result<()> {
             // (A custom one can still be written into the settings file by hand.)
             if let ["apps", role] = keys.as_slice() {
                 let choice = value.as_str().context("an app is named by text")?;
-                let installed = crate::apps::installed();
+                let installed = apps::installed();
                 let offered = match *role {
                     "editor" => &installed.editors,
                     "terminal" => &installed.terminals,

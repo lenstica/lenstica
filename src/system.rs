@@ -36,7 +36,6 @@ fn opener() -> Command {
     }
 }
 
-#[cfg_attr(not(feature = "tray"), allow(dead_code))]
 /// Open a folder in the file manager, or a file with its default handler.
 pub fn open_any(path: &Path) -> Result<()> {
     // On a Mac, a folder with an extension is a bundle (an .app, a .pkg, an
@@ -52,7 +51,6 @@ pub fn open_any(path: &Path) -> Result<()> {
     open(path)
 }
 
-#[cfg_attr(not(feature = "tray"), allow(dead_code))]
 /// Show a file selected in the file manager.
 pub fn reveal(path: &Path) -> Result<()> {
     let mut cmd = if cfg!(target_os = "macos") {
@@ -72,8 +70,8 @@ pub fn reveal(path: &Path) -> Result<()> {
     spawn(cmd, &path.display().to_string())
 }
 
-#[cfg_attr(not(feature = "tray"), allow(dead_code))]
 /// Open an http(s) link in the browser. Other schemes are refused.
+#[cfg(feature = "tray")]
 pub fn open_url(url: &str) -> Result<()> {
     if !(url.starts_with("https://") || url.starts_with("http://")) {
         anyhow::bail!("refusing to open a non-web link: {url}");
@@ -86,7 +84,7 @@ pub fn open_url(url: &str) -> Result<()> {
 /// A pane of System Settings (macOS): one of Privacy & Security's
 /// (`Privacy_AllFiles`, `Privacy_Camera`…), or `LoginItems` for Login Items
 /// & Extensions. Only names from the assets' permission table come here.
-#[cfg_attr(not(feature = "tray"), allow(dead_code))]
+#[cfg(feature = "tray")]
 pub fn open_settings_pane(pane: &str) -> Result<()> {
     if !cfg!(target_os = "macos") {
         anyhow::bail!("System Settings is on macOS");

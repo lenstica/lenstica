@@ -267,7 +267,7 @@ pub fn write_many(t: &Templates, findings: &[(&Finding, &str)]) -> String {
 }
 
 /// Two findings to preview templates with when nothing needs attention.
-#[cfg_attr(not(feature = "tray"), allow(dead_code))] // only the app uses it
+#[cfg(feature = "tray")]
 pub fn samples() -> Vec<(Finding, &'static str)> {
     use lenstica_lens::{Location, Severity, topic};
     let mut age = Finding::new(

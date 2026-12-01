@@ -18,7 +18,7 @@ pub(crate) fn edit(path: &std::path::Path) -> Result<()> {
     let Some(editor) = editor else {
         // A settings file that does not read leaves the system's own.
         let apps = Config::load().map(|c| c.apps).unwrap_or_default();
-        return apps::open(&apps, apps::Role::Editor, path);
+        return apps::edit(&apps, path);
     };
     let mut parts = editor.split_whitespace();
     let program = parts.next().context("empty $EDITOR")?;

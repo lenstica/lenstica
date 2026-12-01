@@ -30,7 +30,7 @@ pub fn install_skill(dir: Option<PathBuf>) -> Result<PathBuf> {
 }
 
 /// Whether the installed skill is this version's.
-#[cfg_attr(not(feature = "tray"), allow(dead_code))]
+#[cfg(feature = "tray")]
 pub fn skill_installed() -> bool {
     files::read_optional(&default_skill_dir().join("SKILL.md"))
         .ok()

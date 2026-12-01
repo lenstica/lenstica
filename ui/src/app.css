@@ -242,6 +242,47 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Menus, popovers, selects and dialogs fade and scale in, and fade out
+   (Bits UI keeps them until the closing animation ends); still for those who
+   ask for less motion. */
+@keyframes pop-in {
+  from { opacity: 0; transform: translateY(-3px) scale(0.98); }
+}
+@keyframes pop-out {
+  to { opacity: 0; transform: scale(0.98); }
+}
+@keyframes fade-in {
+  from { opacity: 0; }
+}
+@keyframes fade-out {
+  to { opacity: 0; }
+}
+@utility animate-pop {
+  &[data-state="open"] { animation: pop-in 140ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+  &[data-state="closed"] { animation: pop-out 100ms ease-in forwards; }
+  @media (prefers-reduced-motion: reduce) {
+    animation: none !important;
+  }
+}
+@utility animate-fade {
+  &[data-state="open"] { animation: fade-in 140ms ease-out; }
+  &[data-state="closed"] { animation: fade-out 100ms ease-in forwards; }
+  @media (prefers-reduced-motion: reduce) {
+    animation: none !important;
+  }
+}
+
+/* What a disclosure holds, as it opens. */
+@keyframes reveal {
+  from { opacity: 0; transform: translateY(-2px); }
+}
+@utility animate-reveal {
+  animation: reveal 140ms ease-out;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
 /* The running pulse, still for those who ask for less motion. */
 @keyframes pulse-soft {
   from { opacity: 0.35; }

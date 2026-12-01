@@ -18,8 +18,8 @@
   bind:value
   spellcheck={mono ? false : undefined}
   aria-invalid={invalid || undefined}
-  class="w-full resize-y rounded-md border bg-panel px-2.5 py-2 shadow-card outline-none {mono
+  class="w-full resize-y rounded-md border bg-panel px-3.5 py-2 shadow-card transition-colors {mono
     ? 'font-mono text-xs leading-relaxed'
-    : 'text-base'} {invalid ? 'border-critical/70' : 'border-line focus:border-line-strong'} {cls}"
+    : 'text-base'} {invalid ? 'border-critical/70' : 'border-line hover:border-line-strong focus:border-line-strong'} {cls}"
   {...rest}
 ></textarea>

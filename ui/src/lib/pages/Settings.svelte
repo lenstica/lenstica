@@ -194,7 +194,7 @@
       orientation="vertical"
       class="mt-6 grid grid-cols-[210px_minmax(0,1fr)] items-start gap-8"
     >
-      <Tabs.List aria-label={t("settings.sectionsLabel")} class="sticky top-6 flex flex-col gap-[4px]">
+      <Tabs.List aria-label={t("settings.sectionsLabel")} class="sticky top-6 flex flex-col gap-[2px]">
         {#each sections() as sec (sec.id)}
           <Tabs.Trigger value={sec.id}>
             {#snippet child({ props })}<NavItem {...props} icon={sec.icon} label={sec.title} active={section.id === sec.id} />{/snippet}
@@ -333,7 +333,9 @@
               <div>
                 {@render group("look")}
                 {#snippet checkNow()}
-                  <Button onclick={() => model.loadRepos()}><RefreshCw size={14} />{t("settings.fields.checkNow")}</Button>
+                  <Button onclick={() => model.loadRepos()} disabled={model.reposStatus === "loading"}>
+                    <RefreshCw size={14} class={model.reposStatus === "loading" ? "animate-spin motion-reduce:animate-none" : ""} />{t("settings.fields.checkNow")}
+                  </Button>
                 {/snippet}
                 <SectionHeading level={3} title={t("settings.groups.repositories")} note={t("settings.groups.repositoriesNote")} action={checkNow} class="mt-7" />
                 <Card>

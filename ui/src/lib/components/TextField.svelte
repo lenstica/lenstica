@@ -9,7 +9,7 @@
 </script>
 
 <span
-  class="flex h-control items-center gap-2 rounded-full border border-line bg-panel px-3.5 shadow-card focus-within:border-line-strong {cls}"
+  class="flex h-control items-center gap-2 rounded-full border border-line bg-panel px-3.5 shadow-card transition-colors hover:border-line-strong focus-within:border-line-strong has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus {cls}"
 >
   {#if Icon}<Icon size={15} class="shrink-0 text-faint" />{/if}
   <input bind:value class="tabular min-w-0 flex-1 border-0 bg-transparent text-base text-fg outline-none placeholder:text-faint" {...rest} />

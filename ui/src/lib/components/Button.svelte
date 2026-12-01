@@ -16,7 +16,7 @@
 
 <button
   type="button"
-  class="pill-text inline-flex h-control shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-base font-medium transition-colors disabled:opacity-45 [&_svg]:shrink-0 {variants[variant]} {cls}"
+  class="pill-text inline-flex h-control shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-base font-medium transition-[color,background-color,border-color,opacity] disabled:opacity-45 [&_svg]:shrink-0 {variants[variant]} {cls}"
   {...rest}
 >
   {@render children()}

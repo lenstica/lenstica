@@ -10,7 +10,7 @@
   import { t } from "../i18n/index.svelte";
   import { model, topicTitle } from "../model.svelte";
   import { shortPath } from "../paths";
-  import { option, popover } from "../styles";
+  import { option, popover, popoverOffset } from "../styles";
   import type { Category, Item, Severity } from "../types";
 
   let { item, category }: { item: Item; category: Category } = $props();
@@ -78,7 +78,7 @@
             {#snippet child({ props })}<IconButton {...props} icon={EyeOff} label={t("finding.ignore")} />{/snippet}
           </DropdownMenu.Trigger>
           <DropdownMenu.Portal>
-            <DropdownMenu.Content align="end" sideOffset={4} class="{popover} max-w-[min(420px,calc(100vw-32px))] p-1.5">
+            <DropdownMenu.Content align="end" sideOffset={popoverOffset} class="{popover} max-w-[min(420px,calc(100vw-32px))] p-1.5">
               {#each ignores as o (o.label)}
                 <DropdownMenu.Item class={option} onSelect={o.run}><span class="truncate">{o.label}</span></DropdownMenu.Item>
               {/each}

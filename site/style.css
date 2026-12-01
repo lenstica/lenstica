@@ -68,6 +68,9 @@ header .wrap { display: flex; align-items: center; justify-content: space-betwee
 /* A wider area around the logo and name for the lenses to follow the pointer
    in (mark.js): padding, taken back by the margins so nothing moves. */
 .brand { padding: 24px 32px; margin: -24px -32px; }
+/* The logo and name, then where Lenstica is in its life: a label, not a link. */
+.identity { display: flex; align-items: center; gap: 12px; }
+.stage { position: relative; display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: 999px; border: 1px solid var(--rim); color: var(--muted); font-size: 12px; font-weight: 500; letter-spacing: 0.02em; cursor: default; user-select: none; }
 /* The logo's lenses alone, inline, in the text colour (no tile: on either
    theme they stand on the page itself). */
 .mark { color: var(--fg); --mx: 0; --my: 0; --spread: 0; display: block; overflow: visible; }
@@ -90,10 +93,11 @@ header .wrap { display: flex; align-items: center; justify-content: space-betwee
 nav { display: flex; align-items: center; gap: 20px; font-size: 15px; }
 nav a { color: var(--muted); text-decoration: none; }
 nav a:hover { color: var(--fg); }
-/* The star count after GitHub, filled in when the site is built (scripts/site.ts). */
-nav .github { display: inline-flex; align-items: center; gap: 8px; }
-.stars { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--rim); font-size: 13px; font-variant-numeric: tabular-nums; }
-.stars svg { width: 12px; height: 12px; }
+/* GitHub's logo, then the star count, filled in when the site is built (scripts/site.ts). */
+nav .github { display: inline-flex; align-items: center; gap: 7px; color: var(--fg); }
+nav .github svg { width: 18px; height: 18px; }
+.stars { color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+nav .github:hover .stars { color: var(--fg); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 /* On a phone, only what the footer doesn't repeat. */
 @media (max-width: 560px) { nav .wide { display: none; } }
@@ -103,18 +107,20 @@ nav .github { display: inline-flex; align-items: center; gap: 8px; }
 h1 { font-size: clamp(38px, 7vw, 64px); line-height: 1.05; letter-spacing: -0.035em; margin: 0; font-weight: 700; text-wrap: balance; }
 .tagline { font-size: clamp(18px, 2.6vw, 22px); color: var(--muted); margin: 18px auto 0; max-width: 640px; line-height: 1.45; letter-spacing: -0.01em; text-wrap: balance; }
 .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 36px; }
+/* Pills, as the app's buttons are (ui/src/lib/components/Button.svelte): the
+   main action filled, the rest a panel with a line and a soft shadow. */
 .btn {
   display: inline-flex; align-items: center; gap: 8px;
-  height: 44px; padding: 0 20px; border-radius: 13px;
-  font: 600 15px/1 var(--sans); text-decoration: none;
-  border: 1px solid var(--rim);
+  height: 44px; padding: 0 22px; border-radius: 999px;
+  font: 500 15px/1 var(--sans); text-decoration: none;
+  border: 1px solid transparent; box-shadow: var(--shadow);
+  transition: background-color 0.15s, border-color 0.15s, opacity 0.15s;
 }
-.btn.primary { background: var(--primary); color: var(--on-primary); border-color: transparent; }
-.btn.primary:hover { opacity: 0.88; }
-.btn.secondary { background: var(--glass); }
-.btn.secondary:hover { background: var(--rim); }
+.btn.primary { background: var(--primary); color: var(--on-primary); }
+.btn.primary:hover { opacity: 0.9; }
+.btn.secondary { background: var(--panel); color: var(--fg); border-color: var(--line); }
+.btn.secondary:hover { background: var(--raised); border-color: var(--rim); }
 .btn svg { width: 18px; height: 18px; }
-.meta { margin-top: 20px; font-size: 14px; color: var(--muted); }
 
 /* The window, as a screenshot in a frame (scripts/screenshot.ts) */
 .shot {
@@ -149,6 +155,7 @@ h2 { font-size: clamp(28px, 4vw, 36px); line-height: 1.15; letter-spacing: -0.02
 }
 .card h3 { display: flex; align-items: center; gap: 10px; font-size: 17px; letter-spacing: -0.01em; margin: 0 0 14px; }
 .card h3 svg { width: 19px; height: 19px; color: var(--muted); }
+.card p { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.55; }
 
 /* Findings, as the window lists them: a severity dot, a name, a few words */
 .finds { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
@@ -219,7 +226,7 @@ footer a:hover { color: var(--fg); }
 .dl .os svg { width: 20px; height: 20px; }
 .dl .about { color: var(--muted); font-size: 14px; margin: 0 0 8px; }
 .dl .files { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; }
-.dl .btn { height: 36px; padding: 0 14px; border-radius: 11px; font-size: 14px; }
+.dl .btn { height: 36px; padding: 0 16px; font-size: 14px; }
 
 /* Pages written in Markdown: the changelog and the roadmap */
 .page { padding: 40px 0 72px; }

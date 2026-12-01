@@ -321,13 +321,15 @@ describe("stars", () => {
     );
   });
 
-  test("they follow GitHub in the header, or nothing does without a count", () => {
-    const header = '<a class="github" href="https://github.com/lenstica/lenstica">GitHub<!-- stars --><!-- /stars --></a>';
+  test("they follow GitHub's logo in the header, named for what they are", () => {
+    const header = '<a class="github" href="https://github.com/lenstica/lenstica" aria-label="Lenstica on GitHub" title="Lenstica on GitHub"><svg></svg><!-- stars --><!-- /stars --></a>';
     const filled = withStars(header, 1250);
-    expect(filled).toContain('<span class="stars" title="1250 stars on GitHub">');
-    expect(filled).toContain('1.2k<span class="sr-only"> stars</span>');
+    expect(filled).toContain('<span class="stars" aria-hidden="true">1.2k</span>');
+    expect(filled).toContain('aria-label="Lenstica on GitHub, 1250 stars" title="Lenstica on GitHub, 1250 stars"');
+    expect(withStars(header, 1)).toContain('aria-label="Lenstica on GitHub, 1 star"');
     // Filling again replaces the count rather than adding one.
     expect(withStars(filled, 3).match(/class="stars"/g)).toHaveLength(1);
+    expect(withStars(filled, 3)).toContain('aria-label="Lenstica on GitHub, 3 stars"');
     expect(withStars(header, null)).toBe(header);
     expect(() => withStars("<nav></nav>", 3)).toThrow();
   });

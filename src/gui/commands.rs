@@ -225,6 +225,14 @@ fn handle(app: &AppHandle, msg: &Value) -> Result<()> {
         // In the editor, the file manager or a terminal, with the app picked in Settings.
         "open" => {
             let path = PathBuf::from(str_field(msg, "path")?);
+            // Only a place that exists, named in full: nothing a tool could
+            // read as an option, nothing relative to wherever the app runs.
+            if !path.is_absolute() || !path.exists() {
+                bail!(
+                    "cannot open {}: not an existing absolute path",
+                    path.display()
+                );
+            }
             let role = match msg.get("with").and_then(Value::as_str) {
                 Some(with) => crate::apps::Role::parse(with)
                     .with_context(|| format!("cannot open with `{with}`"))?,
@@ -304,10 +312,24 @@ fn handle(app: &AppHandle, msg: &Value) -> Result<()> {
                 })
                 .collect::<Result<_>>()?;
             let keys: Vec<&str> = path.iter().map(String::as_str).collect();
-            config::set_value(
-                &keys,
-                toml_value(msg.get("value").context("missing `value`")?)?,
-            )?;
+            let value = msg.get("value").context("missing `value`")?;
+            // The apps Lenstica opens things with are run as programs: from the
+            // window, only the system's own or one of those installed here.
+            // (A custom one can still be written into the settings file by hand.)
+            if let ["apps", role] = keys.as_slice() {
+                let choice = value.as_str().context("an app is named by text")?;
+                let installed = crate::apps::installed();
+                let offered = match *role {
+                    "editor" => &installed.editors,
+                    "terminal" => &installed.terminals,
+                    "files" => &installed.files,
+                    other => bail!("no app setting `{other}`"),
+                };
+                if !(choice.is_empty() || choice == "system" || offered.contains(&choice)) {
+                    bail!("`{choice}` isn't an app Lenstica found here");
+                }
+            }
+            config::set_value(&keys, toml_value(value)?)?;
             super::toast(app, t!("toast.saved", setting = path.join(".")), true);
             super::refresh(app);
             if keys == ["updates", "automatic"] {

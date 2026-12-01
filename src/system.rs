@@ -37,6 +37,11 @@ fn opener() -> Command {
 #[cfg_attr(not(feature = "tray"), allow(dead_code))]
 /// Open a folder in the file manager, or a file with its default handler.
 pub fn open_any(path: &Path) -> Result<()> {
+    // On a Mac, a folder with an extension is a bundle (an .app, a .pkg, an
+    // .xcodeproj) that `open` would launch or install: show it instead.
+    if cfg!(target_os = "macos") && path.is_dir() && path.extension().is_some() {
+        return reveal(path);
+    }
     if path.is_dir() {
         let mut cmd = opener();
         cmd.arg(path);

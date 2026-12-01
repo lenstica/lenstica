@@ -5,7 +5,5 @@ mod commands;
 mod output;
 mod run;
 
-pub(crate) use args::*;
-pub(crate) use commands::*;
-pub(crate) use output::*;
-pub(crate) use run::*;
+pub(crate) use args::{Cli, Command};
+pub(crate) use run::run;

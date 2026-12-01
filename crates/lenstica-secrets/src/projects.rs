@@ -1,6 +1,15 @@
 //! .env and settings files in projects and their worktrees.
 
-use crate::*;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::path::{Path, PathBuf};
+
+use lenstica_lens::{Category, Exclude, Finding, Severity, tilde, topic};
+use serde_json::Value;
+use walkdir::WalkDir;
+
+use crate::Out;
+use crate::rules::{env_name, is_secret, token_kind};
+use crate::util::{at, capitalized, cut, list, read, short};
 
 pub(crate) const SKIP_DIRS: &[&str] = &[
     "node_modules",
@@ -374,4 +383,118 @@ pub(crate) fn project_files(roots: &[PathBuf], exclude: &Exclude, max_depth: usi
         "Looked at {scanned} .env, settings and key files under {} directories",
         roots.len()
     ));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A JSON key that is itself a secret is never shown, while ordinary key paths are.
+    #[test]
+    fn json_keys_that_look_secret_are_hidden() {
+        let v: Value = serde_json::from_str(
+            r#"{"registries": {"ghp_abcdefghijklmnopqrstuvwxyz0123456789": {"token": "ghp_abcdefghijklmnopqrstuvwxyz0123456789"}},
+                "https://bob:hunter2@x.io": {"password": "hunter2xyz"},
+                "db": {"password": "s3cret-pass-word"}}"#,
+        )
+        .unwrap();
+        let mut found = BTreeSet::new();
+        json_secrets(&v, "", &mut found);
+        let all = found.iter().cloned().collect::<Vec<_>>().join(" ");
+        assert!(!all.contains("ghp_") && !all.contains("hunter2"), "{all}");
+        assert!(found.contains("db.password"), "{all}");
+    }
+
+    #[test]
+    fn production_folders_by_name_not_by_prefix() {
+        assert!(production("~/deploy/prod/.env") && !production("~/code/product-site/.env"));
+    }
+
+    #[test]
+    fn env_and_settings_files_report_names_only() {
+        let env = "# comment\nexport AWS_SECRET_ACCESS_KEY=abcd1234efgh5678\nPORT=8080\nDATABASE_URL=postgres://u:pa55word99@h/db\nEMPTY_TOKEN=\n";
+        let names = |found| match found {
+            Some(Found::Names(n)) => n.into_iter().collect::<Vec<_>>(),
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(
+            names(file_secrets(".env.production", env)),
+            vec!["AWS_SECRET_ACCESS_KEY", "DATABASE_URL"]
+        );
+        // A line that is not an assignment never becomes a "name".
+        let url = "https://deploy:S3cretPass@ci.example.com/hook?token=abc12345\n";
+        assert_eq!(file_secrets(".env", url), None);
+        let settings = r#"{"ConnectionStrings":{"Main":"Host=db;Username=app;Password=s3cretpass"},"Logging":{"Level":"Info"},"Jwt":{"Secret":"abcdefghijklmnopqrstuvwxyz"}}"#;
+        assert_eq!(
+            names(file_secrets("appsettings.Production.json", settings)),
+            vec!["ConnectionStrings.Main", "Jwt.Secret"]
+        );
+        assert!(!env_file(".env.example") && env_file(".env.local"));
+    }
+
+    #[test]
+    fn copies_across_worktrees_group_into_one_finding() {
+        let base = std::env::temp_dir().join(format!("lenstica-secrets-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        // A main checkout, two worktrees of it, and an unrelated repository.
+        for wt in ["main", "wt-a", "wt-b", "other"] {
+            let dir = base.join(wt);
+            std::fs::create_dir_all(&dir).unwrap();
+            match wt {
+                "main" | "other" => std::fs::create_dir_all(dir.join(".git")).unwrap(),
+                _ => {
+                    let gitdir = base.join("main/.git/worktrees").join(wt);
+                    std::fs::create_dir_all(&gitdir).unwrap();
+                    std::fs::write(dir.join(".git"), format!("gitdir: {}\n", gitdir.display()))
+                        .unwrap();
+                }
+            }
+            std::fs::write(
+                dir.join(".env.production"),
+                "DB_PASSWORD=correcthorsebattery\n",
+            )
+            .unwrap();
+        }
+        let roots: Vec<PathBuf> = ["main", "wt-a", "wt-b", "other"]
+            .iter()
+            .map(|w| base.join(w))
+            .collect();
+        let mut out = Out::default();
+        project_files(&roots, &Exclude::default(), 4, &mut out);
+        let titles: Vec<&str> = out.findings.iter().map(|f| f.title.as_str()).collect();
+        assert_eq!(out.findings.len(), 2, "{titles:?}");
+        let f = out
+            .findings
+            .iter()
+            .find(|f| f.locations.len() == 3)
+            .expect("the worktrees grouped");
+        assert_eq!(f.title, "1 secret in .env.production (main, 3 copies)");
+        assert_eq!(f.severity, Severity::High);
+        assert!(
+            titles.contains(&"1 secret in .env.production (other)"),
+            "{titles:?}"
+        );
+        assert!(!serde_json::to_string(f).unwrap().contains("correcthorse"));
+
+        // Sibling folders with one key each collapse into their parent.
+        let keys = base.join("vpn-users");
+        for person in ["ann", "bob", "cy"] {
+            std::fs::create_dir_all(keys.join(person)).unwrap();
+            std::fs::write(
+                keys.join(person).join(format!("{person}.key")),
+                "-----BEGIN PRIVATE KEY-----\nx\n",
+            )
+            .unwrap();
+        }
+        let mut out = Out::default();
+        project_files(
+            std::slice::from_ref(&keys),
+            &Exclude::default(),
+            4,
+            &mut out,
+        );
+        assert_eq!(out.findings.len(), 1);
+        assert_eq!(out.findings[0].title, "Private key in vpn-users/ (3 files)");
+        std::fs::remove_dir_all(&base).unwrap();
+    }
 }

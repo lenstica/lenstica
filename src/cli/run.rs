@@ -1,6 +1,24 @@
 //! Running a command: the dispatcher, the menu bar app and window launchers, and `watch`.
 
-use crate::*;
+use std::collections::BTreeMap;
+use std::io::IsTerminal;
+use std::process::ExitCode;
+use std::thread;
+use std::time::Duration;
+
+use anyhow::{Context, Result, bail};
+use lenstica_lens::{Finding, Severity};
+
+use super::args::{Command, ConfigAction};
+use super::commands::{assets_cmd, autostart_cmd, edit, network_cmd};
+use super::output::{
+    Style, print_findings_detail, print_lenses, print_managers, print_outcomes, print_overview,
+};
+use crate::config::Config;
+use crate::lenses::store::RunResult;
+use crate::managers::{Action, Ctx, Mode};
+use crate::paths::tilde;
+use crate::{agent, config, exit, i18n, lenses, managers, mcp, notify, prompt, system};
 
 pub(crate) fn run_lenses(
     cfg: &Config,
@@ -307,7 +325,7 @@ pub(crate) fn print_json<T: serde::Serialize>(value: &T) -> Result<()> {
 
 #[cfg(feature = "tray")]
 pub(crate) fn tray() -> Result<ExitCode> {
-    gui::run(None)?;
+    crate::gui::run(None)?;
     Ok(ExitCode::SUCCESS)
 }
 
@@ -322,11 +340,14 @@ pub(crate) fn tray() -> Result<ExitCode> {
 pub(crate) fn window(page: Option<String>) -> Result<ExitCode> {
     let page = page.unwrap_or_else(|| "overview".to_string());
     // `settings/projects` opens one section of Settings.
-    if !gui::pages().contains(&page.split_once('/').map_or(page.as_str(), |(p, _)| p)) {
-        bail!("unknown page `{page}` (pages: {})", gui::pages().join(", "));
+    if !crate::gui::pages().contains(&page.split_once('/').map_or(page.as_str(), |(p, _)| p)) {
+        bail!(
+            "unknown page `{page}` (pages: {})",
+            crate::gui::pages().join(", ")
+        );
     }
     // A second launch hands over to the running app, which opens its window.
-    gui::run(Some(page))?;
+    crate::gui::run(Some(page))?;
     Ok(ExitCode::SUCCESS)
 }
 

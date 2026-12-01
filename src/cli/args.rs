@@ -1,6 +1,10 @@
 //! The command line: commands, options and their help.
 
-use crate::*;
+use std::path::PathBuf;
+
+use clap::{Parser, Subcommand};
+
+use crate::assets;
 
 #[derive(Parser)]
 #[command(

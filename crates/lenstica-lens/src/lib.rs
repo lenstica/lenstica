@@ -164,7 +164,11 @@ impl Category {
 
     /// The well-known topics within this category, as (id, title), in order.
     pub fn topics(self) -> &'static [(&'static str, &'static str)] {
-        use topic::*;
+        use topic::{
+            AUTO_UPDATES, COOLDOWN, DEPRECATED, EXPOSED, HIDDEN_TEXT, INSTALL_SCRIPTS, LEAKED, MCP,
+            OPEN_PORTS, OUTDATED, PERMISSIONS, PROMPT_INJECTION, RULES_VIOLATIONS, TELEMETRY,
+            TOO_NEW, VULNERABILITIES,
+        };
         match self {
             Category::Agents => &[
                 (PROMPT_INJECTION, "Prompt injection"),

@@ -1,9 +1,16 @@
 //! Kubernetes configs: tokens and client keys.
 
-use crate::*;
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+
+use lenstica_lens::{Category, Finding, Severity, tilde, topic};
+
+use crate::Out;
+use crate::rules::literal;
+use crate::util::{at, read};
 
 /// Every file in `KUBECONFIG` (kubectl merges them all), else `~/.kube/config`.
-pub(crate) fn kubeconfigs(home: &Path) -> Vec<PathBuf> {
+fn kubeconfigs(home: &Path) -> Vec<PathBuf> {
     let listed: Vec<PathBuf> = std::env::var_os("KUBECONFIG")
         .map(|v| {
             std::env::split_paths(&v)

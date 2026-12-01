@@ -1,6 +1,16 @@
 //! What the CLI prints: the overview, findings, lenses and package managers, with colour on a terminal.
 
-use crate::*;
+use std::collections::BTreeMap;
+use std::io::IsTerminal;
+
+use lenstica_lens::{Finding, Severity};
+
+use crate::config::Config;
+use crate::duration::{DAY, HOUR, MINUTE};
+use crate::lenses::store::RunResult;
+use crate::managers::Action;
+use crate::paths::tilde;
+use crate::{config, lenses, managers, prompt};
 
 pub(crate) fn ago(t: chrono::DateTime<chrono::Utc>) -> String {
     let secs = (chrono::Utc::now() - t).num_seconds().max(0);

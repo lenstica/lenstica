@@ -1,6 +1,13 @@
 //! npm's tokens in .npmrc.
 
-use crate::*;
+use std::collections::BTreeSet;
+use std::path::Path;
+
+use lenstica_lens::{Category, Finding, Severity, tilde, topic};
+
+use crate::Out;
+use crate::rules::literal;
+use crate::util::{at, env_path, list, read};
 
 pub(crate) fn npmrc(home: &Path, out: &mut Out) {
     let path = env_path("NPM_CONFIG_USERCONFIG", home.join(".npmrc"));

@@ -34,24 +34,11 @@ mod gui;
 #[cfg(feature = "tray")]
 mod icon;
 
-use std::collections::BTreeMap;
-use std::io::IsTerminal;
-use std::path::PathBuf;
 use std::process::ExitCode;
-use std::thread;
-use std::time::Duration;
 
-use anyhow::{Context, Result, bail};
-use clap::{Parser, Subcommand};
-use lenstica_lens::{Finding, Severity};
+use clap::Parser;
 
-use crate::config::Config;
-use crate::duration::{DAY, HOUR, MINUTE};
-use crate::lenses::store::RunResult;
-use crate::managers::{Action, Ctx, Mode};
-use crate::paths::tilde;
-
-use cli::*;
+use cli::{Cli, Command, run};
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
@@ -113,6 +100,7 @@ fn from_terminal() -> bool {
     // Any terminal stream: `lenstica | less` and `$(lenstica)` still come from one.
     #[cfg(not(windows))]
     {
+        use std::io::IsTerminal;
         std::io::stdin().is_terminal()
             || std::io::stdout().is_terminal()
             || std::io::stderr().is_terminal()

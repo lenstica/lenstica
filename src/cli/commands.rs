@@ -1,6 +1,14 @@
 //! The commands with more to them: editing settings, starting at login, the network and assets.
 
-use crate::*;
+use std::process::ExitCode;
+
+use anyhow::{Context, Result, bail};
+
+use super::args::AutostartAction;
+use super::output::{Style, severity_tag};
+use crate::config::Config;
+use crate::paths::tilde;
+use crate::{apps, assets, autostart, lenses, network};
 
 pub(crate) fn edit(path: &std::path::Path) -> Result<()> {
     let editor = std::env::var("VISUAL")

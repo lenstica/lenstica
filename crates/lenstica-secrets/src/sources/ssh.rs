@@ -1,9 +1,14 @@
 //! SSH private keys without a passphrase.
 
-use crate::*;
+use std::path::Path;
+
+use lenstica_lens::{Category, Finding, Severity, tilde, topic};
+
+use crate::Out;
+use crate::util::{at, base64_decode, read};
 
 /// `Some(true)` when the key needs a passphrase, `None` when it is not a private key.
-pub(crate) fn key_is_encrypted(src: &str) -> Option<bool> {
+fn key_is_encrypted(src: &str) -> Option<bool> {
     if !src.contains("PRIVATE KEY-----") {
         return None;
     }
@@ -57,5 +62,37 @@ pub(crate) fn ssh(home: &Path, out: &mut Out) {
         (true, n) => out
             .passing
             .push(format!("SSH: {n} private keys, all passphrase-protected")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn detects_unencrypted_openssh_keys() {
+        // Header of an ed25519 key with cipher "none" / "aes256-ctr" (key material omitted).
+        let encode = |cipher: &str| {
+            let mut bytes = b"openssh-key-v1\0".to_vec();
+            bytes.extend((cipher.len() as u32).to_be_bytes());
+            bytes.extend(cipher.as_bytes());
+            const A: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+            let mut s = String::new();
+            for chunk in bytes.chunks(3) {
+                let n = chunk.iter().fold(0u32, |acc, &b| (acc << 8) | b as u32)
+                    << (8 * (3 - chunk.len()));
+                for i in 0..=chunk.len() {
+                    s.push(A[((n >> (18 - 6 * i)) & 63) as usize] as char);
+                }
+            }
+            format!("-----BEGIN OPENSSH PRIVATE KEY-----\n{s}\n-----END OPENSSH PRIVATE KEY-----\n")
+        };
+        assert_eq!(key_is_encrypted(&encode("none")), Some(false));
+        assert_eq!(key_is_encrypted(&encode("aes256-ctr")), Some(true));
+        assert_eq!(key_is_encrypted("ssh-ed25519 AAAA... user@host"), None);
+        assert_eq!(
+            key_is_encrypted("-----BEGIN RSA PRIVATE KEY-----\nProc-Type: 4,ENCRYPTED\n"),
+            Some(true)
+        );
     }
 }

@@ -1,6 +1,12 @@
 //! Prompt injection and risky instructions in the text, after normalising it.
 
-use super::*;
+use std::sync::OnceLock;
+
+use regex::Regex;
+
+use super::invisible::{invisible, is_bidi, is_odd_selector, is_tag, is_zero_width};
+use super::settings::line_at;
+use super::{Hit, Kind, Rule};
 
 /// The text as the model effectively sees it: invisible characters dropped,
 /// ASCII lowercased, line breaks as spaces; with the line of every byte.

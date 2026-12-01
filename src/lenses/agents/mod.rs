@@ -24,14 +24,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
 use std::time::Duration;
 
 use anyhow::{Result, bail};
-use lenstica_lens::{Category, Context, Exclude, Finding, Lens, Location, Report, Severity, topic};
-use regex::Regex;
+use lenstica_lens::{Category, Context, Finding, Lens, Location, Report, Severity, topic};
 use serde_json::Value;
-use walkdir::WalkDir;
 
 use crate::files;
 use crate::paths;
@@ -42,11 +39,11 @@ mod settings;
 mod targets;
 mod text;
 
-use invisible::*;
-use mcp::*;
-use settings::*;
-use targets::*;
-use text::*;
+use invisible::strip_invisible;
+use mcp::{McpFormat, mcp_format, mcp_hits};
+use settings::settings_hits;
+use targets::{home_targets, plugin_targets, project_targets};
+use text::scan_text;
 
 pub struct AgentInstructions;
 
@@ -690,6 +687,9 @@ impl Lens for AgentInstructions {
 
 #[cfg(test)]
 mod tests {
+    use lenstica_lens::Exclude;
+
+    use super::mcp::{http_host, insecure_url, unpinned_package};
     use super::*;
 
     /// A note quotes what matched, and never a secret in it.

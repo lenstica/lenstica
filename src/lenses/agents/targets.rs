@@ -1,6 +1,14 @@
 //! Which files to look at: in the home folder, in plugins and in projects.
 
-use super::*;
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+
+use lenstica_lens::Exclude;
+use serde_json::Value;
+use walkdir::WalkDir;
+
+use super::{Kind, MAX_FILES_PER_TREE, Target, kind_of};
+use crate::{files, paths};
 
 /// Dependencies and version control: never agent files.
 pub(crate) const DEPENDENCY_DIRS: &[&str] = &[

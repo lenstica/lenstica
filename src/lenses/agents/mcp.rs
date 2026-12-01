@@ -1,6 +1,11 @@
 //! MCP server configurations: unpinned packages, insecure addresses.
 
-use super::*;
+use std::path::Path;
+
+use serde_json::Value;
+
+use super::settings::{line_of_key, parse_jsonc};
+use super::{Hit, Rule};
 
 /// How a config file lists MCP servers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

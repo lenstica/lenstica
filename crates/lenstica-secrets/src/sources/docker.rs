@@ -1,6 +1,13 @@
 //! Docker's registry logins.
 
-use crate::*;
+use std::collections::BTreeSet;
+use std::path::Path;
+
+use lenstica_lens::{Category, Finding, Severity, tilde, topic};
+use serde_json::Value;
+
+use crate::Out;
+use crate::util::{at, env_path, list, read};
 
 pub(crate) fn docker(home: &Path, out: &mut Out) {
     let path = env_path("DOCKER_CONFIG", home.join(".docker")).join("config.json");

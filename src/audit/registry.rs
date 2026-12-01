@@ -169,8 +169,8 @@ impl Cache {
                     url: format!(
                         "{}/pypi/{}/{}/json",
                         cfg.pypi_url.trim_end_matches('/'),
-                        pkg.name,
-                        pkg.version
+                        http::segment(&pkg.name),
+                        http::segment(&pkg.version)
                     ),
                     pkgs: vec![pkg.clone()],
                 }),
@@ -187,20 +187,23 @@ impl Cache {
             pkgs.sort();
             pkgs.dedup();
         }
-        jobs.extend(by_name.into_iter().map(|((eco, name), pkgs)| Job {
-            url: match eco {
+        // Names come from lockfiles anyone can write: each goes into the URL
+        // encoded, and a crate name that isn't one is left out.
+        jobs.extend(by_name.into_iter().filter_map(|((eco, name), pkgs)| {
+            let url = match eco {
                 Ecosystem::Crates => format!(
                     "{}/{}",
                     cfg.crates_index.trim_end_matches('/'),
-                    crate_index_path(&name)
+                    crate_index_path(&name)?
                 ),
+                // A scoped name's one slash is part of the name: `@scope%2Fname`.
                 _ => format!(
                     "{}/{}",
                     cfg.npm_registry.trim_end_matches('/'),
-                    name.replacen('/', "%2F", 1)
+                    http::segment(&name)
                 ),
-            },
-            pkgs,
+            };
+            Some(Job { url, pkgs })
         }));
         if jobs.is_empty() {
             return Ok(());
@@ -325,15 +328,24 @@ struct Job {
 }
 
 /// Where the sparse index keeps a crate: `se/rd/serde`, `3/s/syn`, `2/cc`, `1/a`.
-/// Crate names are ASCII, so the slicing is on character boundaries.
-fn crate_index_path(name: &str) -> String {
-    let n = name.to_lowercase();
-    match n.len() {
+/// None for a name no crate can have (crates.io's rules: ASCII letters, digits,
+/// `-` and `_`, at most 64), which a hand-made lockfile could hold.
+fn crate_index_path(name: &str) -> Option<String> {
+    let valid = !name.is_empty()
+        && name.len() <= 64
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+    if !valid {
+        return None;
+    }
+    let n = name.to_ascii_lowercase();
+    Some(match n.len() {
         1 => format!("1/{n}"),
         2 => format!("2/{n}"),
         3 => format!("3/{}/{n}", &n[..1]),
         _ => format!("{}/{}/{n}", &n[..2], &n[2..4]),
-    }
+    })
 }
 
 /// One version in a crates.io sparse-index file.
@@ -353,11 +365,19 @@ mod tests {
 
     #[test]
     fn sparse_index_paths() {
-        assert_eq!(crate_index_path("a"), "1/a");
-        assert_eq!(crate_index_path("cc"), "2/cc");
-        assert_eq!(crate_index_path("syn"), "3/s/syn");
-        assert_eq!(crate_index_path("Serde"), "se/rd/serde");
-        assert_eq!(crate_index_path("tokio-util"), "to/ki/tokio-util");
+        assert_eq!(crate_index_path("a").as_deref(), Some("1/a"));
+        assert_eq!(crate_index_path("cc").as_deref(), Some("2/cc"));
+        assert_eq!(crate_index_path("syn").as_deref(), Some("3/s/syn"));
+        assert_eq!(crate_index_path("Serde").as_deref(), Some("se/rd/serde"));
+        assert_eq!(
+            crate_index_path("tokio-util").as_deref(),
+            Some("to/ki/tokio-util")
+        );
+        // From a hand-made lockfile: not a crate name, so no URL (and no panic
+        // slicing inside a multi-byte character).
+        for bad in ["éa", "a\nb", "../x", "", &"x".repeat(65)] {
+            assert_eq!(crate_index_path(bad), None, "{bad:?}");
+        }
     }
 }
 

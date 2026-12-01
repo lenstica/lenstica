@@ -1,8 +1,6 @@
 //! Changing the settings file in place: comments and layout kept, one edit at
 //! a time, and never an edit that would leave the file invalid.
 
-use std::sync::{Mutex, PoisonError};
-
 use anyhow::{Context, Result, bail};
 #[cfg(feature = "tray")]
 use toml_edit::Array;
@@ -16,25 +14,24 @@ use crate::{files, system};
 pub fn update(edit: impl FnOnce(&mut DocumentMut) -> Result<()>) -> Result<()> {
     // One edit at a time, across the app's threads and any CLI command, so
     // two changes made together can't both start from the same file.
-    static THREADS: Mutex<()> = Mutex::new(());
-    let _thread = THREADS.lock().unwrap_or_else(PoisonError::into_inner);
-    let _process = system::wait_named_lock("settings")?;
-    // Edited as it would be read: created on first use, with any settings
-    // added since it was written; and one that is already broken is repaired
-    // by hand, not edited further.
-    template::prepare_file()?;
-    Config::load()?;
-    let path = path();
-    let src = files::read_optional(&path)?.unwrap_or_default();
-    let mut doc: DocumentMut = src
-        .parse()
-        .with_context(|| format!("invalid TOML in {}", path.display()))?;
-    edit(&mut doc)?;
-    let text = doc.to_string();
-    let cfg: Config =
-        toml::from_str(&text).context("the change would make the settings invalid")?;
-    cfg.validate()?;
-    files::write_atomic(&path, &text)
+    system::exclusive("settings", || {
+        // Edited as it would be read: created on first use, with any settings
+        // added since it was written; and one that is already broken is
+        // repaired by hand, not edited further.
+        template::prepare_file()?;
+        Config::load()?;
+        let path = path();
+        let src = files::read_optional(&path)?.unwrap_or_default();
+        let mut doc: DocumentMut = src
+            .parse()
+            .with_context(|| format!("invalid TOML in {}", path.display()))?;
+        edit(&mut doc)?;
+        let text = doc.to_string();
+        let cfg: Config =
+            toml::from_str(&text).context("the change would make the settings invalid")?;
+        cfg.validate()?;
+        files::write_atomic(&path, &text)
+    })
 }
 
 /// The table at `keys`, created (as a normal `[table]`) where missing.

@@ -182,7 +182,7 @@ fn unseen<'a>(result: &RunResult, problems: &[&'a Finding]) -> Result<Vec<&'a Fi
             previous
         };
         seen.insert(result.id.clone(), current);
-        files::write_state(&notified_path(), &serde_json::to_string(&seen)?)?;
+        files::save_json(&notified_path(), &seen)?;
         Ok(fresh)
     })
 }

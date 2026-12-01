@@ -105,8 +105,7 @@ impl LockTimes {
     }
 
     fn save(&self) -> Result<()> {
-        files::write_state(&Self::path(), &serde_json::to_string(self)?)
-            .context("cannot save lockfile times")
+        files::save_json(&Self::path(), self).context("cannot save lockfile times")
     }
 
     fn get(&mut self, path: &Path, ctx: &Ctx, git: Option<&Path>) -> Option<DateTime<Utc>> {

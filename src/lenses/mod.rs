@@ -17,6 +17,7 @@ mod managers;
 mod osv;
 pub mod ports;
 mod projects;
+mod query;
 mod safe_chain;
 mod scripts;
 pub mod shared;
@@ -35,6 +36,7 @@ use lenstica_lens::{Context, Finding, Lens, Severity};
 use crate::config::Config;
 use crate::managers::Ctx;
 use crate::paths;
+pub use query::Query;
 use store::RunResult;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

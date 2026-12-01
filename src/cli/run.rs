@@ -16,6 +16,7 @@ use super::output::{
     Style, print_findings_detail, print_lenses, print_managers, print_outcomes, print_overview,
 };
 use crate::config::Config;
+use crate::lenses::Query;
 use crate::lenses::store::RunResult;
 use crate::managers::{Action, Ctx, ManagerId, Mode};
 use crate::paths::tilde;
@@ -147,24 +148,23 @@ fn findings(
     json: bool,
 ) -> Result<ExitCode> {
     let cfg = Config::load()?;
-    let min = severity.unwrap_or(Severity::Low);
     if let Some(id) = &lens {
         lenses::find(&cfg, id)?;
     }
+    let query = Query {
+        lens,
+        category,
+        min: severity.unwrap_or(Severity::Low),
+        text: None,
+    };
     let results = lenses::store::load();
-    let mut list: Vec<&Finding> = lenses::live_results(&cfg, &results)
-        .filter(|r| lens.as_ref().is_none_or(|c| &r.id == c))
-        .flat_map(|r| &r.findings)
-        .filter(|f| category.is_none_or(|c| f.category == c))
-        .filter(|f| f.severity >= min)
-        .collect();
-    list.sort_by(|a, b| lenses::by_severity(a, b));
+    let list = query.matching(&cfg, &results);
     if json {
         print_json(&list)?;
     } else if list.is_empty() {
         println!(
             "No findings at {} or above. `lenstica status` runs any lens that is due.",
-            min.label()
+            query.min.label()
         );
     } else {
         print_findings_detail(&list);

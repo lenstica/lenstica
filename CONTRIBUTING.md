@@ -2,6 +2,8 @@
 
 Issues and pull requests are welcome. Please open an issue before a large change, and report vulnerabilities through [private vulnerability reporting](https://github.com/lenstica/lenstica/security/advisories/new), not in public issues.
 
+What you contribute is under [Apache 2.0](LICENSE), the project's licence, as its section 5 sets out; there is no CLA to sign.
+
 ## Building
 
 ```sh

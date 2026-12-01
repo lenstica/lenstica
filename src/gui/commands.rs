@@ -15,8 +15,20 @@ use crate::system;
 
 /// The window's state, returned directly so the first paint never depends on an event.
 #[tauri::command]
-pub fn get_state(app: AppHandle) -> Value {
-    super::state(&app)
+pub async fn get_state(app: AppHandle) -> Result<Value, String> {
+    blocking(move || Ok(super::state(&app))).await
+}
+
+/// Run a command's work on Tauri's blocking pool: never on the main thread,
+/// where it would freeze the menu bar and the window, nor on the async threads
+/// the updater and the window's messages share. Listing assets runs tools with
+/// long timeouts; the state reads files and asks about the login item.
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(work)
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 /// Every repository and worktree under the search roots, with whether
@@ -24,6 +36,10 @@ pub fn get_state(app: AppHandle) -> Value {
 /// must not block the window.
 #[tauri::command]
 pub async fn list_repos() -> Result<Value, String> {
+    blocking(list_repos_now).await
+}
+
+fn list_repos_now() -> Result<Value, String> {
     let cfg = Config::load().map_err(|e| format!("{e:#}"))?;
     let search = crate::exec::search_path(&cfg.extra_path());
     let exclude = cfg.exclude();
@@ -114,6 +130,10 @@ pub fn prompt_text(app: AppHandle, items: Vec<PromptItem>) -> Result<Value, Stri
 /// the OS is asked afresh each time the page refreshes.
 #[tauri::command]
 pub async fn list_listening() -> Result<Value, String> {
+    blocking(list_listening_now).await
+}
+
+fn list_listening_now() -> Result<Value, String> {
     let list = crate::network::listening().map_err(|e| format!("{e:#}"))?;
     Ok(Value::Array(
         list.iter()
@@ -137,6 +157,10 @@ pub async fn list_listening() -> Result<Value, String> {
 /// `kinds` (`identities`, `virtual-machines`). Async: it runs listing tools.
 #[tauri::command]
 pub async fn list_assets(kinds: Option<Vec<String>>) -> Result<Value, String> {
+    blocking(move || list_assets_now(kinds)).await
+}
+
+fn list_assets_now(kinds: Option<Vec<String>>) -> Result<Value, String> {
     use crate::assets::{self, Kind};
     let cfg = Config::load().map_err(|e| format!("{e:#}"))?;
     let kinds: Vec<Kind> = match kinds {
@@ -161,7 +185,11 @@ pub async fn start_engine(engine: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn action(app: AppHandle, msg: Value) -> Result<(), String> {
+pub async fn action(app: AppHandle, msg: Value) -> Result<(), String> {
+    blocking(move || action_now(app, msg)).await
+}
+
+fn action_now(app: AppHandle, msg: Value) -> Result<(), String> {
     if super::debug() {
         eprintln!("lenstica window: {msg}");
     }
@@ -213,15 +241,15 @@ fn handle(app: &AppHandle, msg: &Value) -> Result<()> {
                 (None, None) => Vec::new(),
             };
             if ids.is_empty() {
-                state.send(Request::CheckAll);
+                state.send(Request::CheckAll)?;
             } else {
-                state.send(Request::Run(ids, false));
+                state.send(Request::Run(ids, false))?;
             }
         }
         "fix" => state.send(Request::Fix {
             lens: str_field(msg, "lens")?.to_string(),
             key: str_field(msg, "key")?.to_string(),
-        }),
+        })?,
         // In the editor, the file manager or a terminal, with the app picked in Settings.
         "open" => {
             let path = PathBuf::from(str_field(msg, "path")?);
@@ -282,13 +310,13 @@ fn handle(app: &AppHandle, msg: &Value) -> Result<()> {
             state.send(Request::Run(
                 vec![str_field(msg, "lens")?.to_string()],
                 true,
-            ));
+            ))?;
         }
         "ignoreAdvisory" => {
             let id = str_field(msg, "id")?;
             config::add_to_list(&["lenses", "vulnerabilities", "ignore_advisories"], id)?;
             super::toast(app, t!("toast.ignoredAdvisory", id = id), true);
-            state.send(Request::Run(vec!["vulnerabilities".to_string()], true));
+            state.send(Request::Run(vec!["vulnerabilities".to_string()], true))?;
         }
         "ignoreListener" => {
             let entry = str_field(msg, "entry")?;
@@ -297,7 +325,7 @@ fn handle(app: &AppHandle, msg: &Value) -> Result<()> {
             state.send(Request::Run(
                 vec![crate::lenses::ports::ID.to_string()],
                 true,
-            ));
+            ))?;
         }
         "setting" => {
             let path: Vec<String> = msg
@@ -402,7 +430,7 @@ fn handle(app: &AppHandle, msg: &Value) -> Result<()> {
             }
             super::refresh(app);
         }
-        "apply" => state.send(Request::ApplyAll),
+        "apply" => state.send(Request::ApplyAll)?,
         "copyPrompt" => {
             let items: Vec<(String, Option<String>)> = msg
                 .get("items")

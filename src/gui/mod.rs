@@ -25,7 +25,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use anyhow::Result;
+use anyhow::{Result, anyhow};
 use serde_json::{Value, json};
 use tauri::{
     AppHandle, Emitter, Manager, RunEvent, Theme, WebviewUrl, WebviewWindowBuilder, WindowEvent,
@@ -81,10 +81,12 @@ impl AppState {
         self.shared.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    pub fn send(&self, request: Request) {
-        if let Ok(tx) = self.requests.lock() {
-            let _ = tx.send(request);
-        }
+    /// Hand a request to the scheduler; an error when there's none to take
+    /// it (another monitor holds the lock, so this app only shows results).
+    pub fn send(&self, request: Request) -> Result<()> {
+        let tx = self.requests.lock().unwrap_or_else(PoisonError::into_inner);
+        tx.send(request)
+            .map_err(|_| anyhow!("{}", crate::i18n::t!("toast.noScheduler")))
     }
 }
 

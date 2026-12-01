@@ -20,15 +20,22 @@
 //! the file, the setting and the kind of credential, not its contents.
 
 use std::collections::BTreeMap;
+use std::error::Error as StdError;
 use std::ffi::OsStr;
 use std::fmt;
 use std::path::{MAIN_SEPARATOR, Path, PathBuf};
 use std::str::FromStr;
+use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
+use anyhow::Context as _;
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 pub use anyhow::{Error, Result};
+
+pub mod locations;
+pub mod walk;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -104,26 +111,18 @@ impl std::error::Error for ParseSeverityError {}
 
 /// What a lens looks at. The window's sidebar and the menu bar menu are
 /// organised by category; every lens registers with one or more
-/// ([`Lens::categories`]), and every finding names one.
+/// ([`Lens::categories`]), and every finding names one. Read with
+/// [`FromStr`], so the names from before there were categories still work.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "lowercase", try_from = "String")]
+#[non_exhaustive]
 pub enum Category {
-    // The aliases are the names findings used before there were categories.
-    #[serde(alias = "agent")]
     Agents,
-    #[serde(
-        alias = "cooldown",
-        alias = "vulnerability",
-        alias = "deprecated",
-        alias = "settings"
-    )]
     Packages,
     Software,
-    #[serde(alias = "secret")]
     Secrets,
     Malware,
     Network,
-    #[serde(alias = "telemetry")]
     Privacy,
 }
 
@@ -242,23 +241,57 @@ impl Category {
     }
 }
 
-/// An id or an older name: `agents`, `secret`.
+/// An id or an older name, in any case: `agents`, `Secret`.
 impl FromStr for Category {
-    type Err = String;
+    type Err = ParseCategoryError;
 
-    fn from_str(s: &str) -> Result<Self, String> {
-        serde_json::from_value(serde_json::Value::String(s.trim().to_ascii_lowercase())).map_err(
-            |_| {
-                let ids: Vec<&str> = Category::ALL.iter().map(|c| c.id()).collect();
-                format!("unknown category `{s}` (one of {})", ids.join(", "))
-            },
+    fn from_str(s: &str) -> Result<Self, ParseCategoryError> {
+        // The older names are what findings said before there were categories.
+        Ok(match s.trim().to_ascii_lowercase().as_str() {
+            "agents" | "agent" => Category::Agents,
+            "packages" | "cooldown" | "vulnerability" | "deprecated" | "settings" => {
+                Category::Packages
+            }
+            "software" => Category::Software,
+            "secrets" | "secret" => Category::Secrets,
+            "malware" => Category::Malware,
+            "network" => Category::Network,
+            "privacy" | "telemetry" => Category::Privacy,
+            _ => return Err(ParseCategoryError(s.to_string())),
+        })
+    }
+}
+
+impl TryFrom<String> for Category {
+    type Error = ParseCategoryError;
+
+    fn try_from(s: String) -> Result<Self, ParseCategoryError> {
+        s.parse()
+    }
+}
+
+/// A name that is no category, kept as written.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ParseCategoryError(String);
+
+impl fmt::Display for ParseCategoryError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let ids: Vec<&str> = Category::ALL.iter().map(|c| c.id()).collect();
+        write!(
+            f,
+            "unknown category `{}` (one of {})",
+            self.0,
+            ids.join(", ")
         )
     }
 }
 
+impl StdError for ParseCategoryError {}
+
 /// Where a finding is. `label` is for display (`~/code/app/.env`, `npm -g`);
 /// `path`, when set, is a file the UI can open.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Location {
     pub label: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -268,7 +301,8 @@ pub struct Location {
 }
 
 impl Location {
-    pub fn label(label: impl Into<String>) -> Self {
+    /// A place with no file to open: `npm -g`, `and 3 more copies`.
+    pub fn new(label: impl Into<String>) -> Self {
         Self {
             label: label.into(),
             path: None,
@@ -283,9 +317,16 @@ impl Location {
             line: None,
         }
     }
+
+    /// The line within the file, when known.
+    pub fn line(mut self, line: impl Into<Option<u32>>) -> Self {
+        self.line = line.into();
+        self
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Finding {
     /// Stable identity within its lens. A finding is notified once per key,
     /// so include whatever makes it a *different* problem (a package version,
@@ -387,6 +428,7 @@ impl Finding {
 /// What one run of a lens produced. Also the JSON an external lens
 /// prints with `format = "lenstica"`.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Report {
     #[serde(default)]
     pub findings: Vec<Finding>,
@@ -406,8 +448,38 @@ pub struct Report {
     pub watch: Vec<PathBuf>,
 }
 
+impl Report {
+    pub fn new(findings: Vec<Finding>) -> Self {
+        Self {
+            findings,
+            ..Self::default()
+        }
+    }
+
+    pub fn summary(mut self, summary: impl Into<String>) -> Self {
+        self.summary = summary.into();
+        self
+    }
+
+    pub fn passing(mut self, passing: Vec<String>) -> Self {
+        self.passing = passing;
+        self
+    }
+
+    pub fn actions(mut self, actions: Vec<String>) -> Self {
+        self.actions = actions;
+        self
+    }
+
+    pub fn watch(mut self, watch: Vec<PathBuf>) -> Self {
+        self.watch = watch;
+        self
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
+#[non_exhaustive]
 pub enum Ecosystem {
     Npm,
     Pypi,
@@ -443,8 +515,22 @@ pub struct Package {
     pub version: String,
 }
 
+/// `npm:react@19.0.0`: one version of one package, as caches key it.
+impl fmt::Display for Package {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "{}:{}@{}",
+            self.ecosystem.label(),
+            self.name,
+            self.version
+        )
+    }
+}
+
 /// A lockfile or a global install.
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct Source {
     /// `~/code/app/pnpm-lock.yaml`, or `npm -g`.
     pub label: String,
@@ -455,6 +541,20 @@ pub struct Source {
 }
 
 impl Source {
+    pub fn new(
+        label: impl Into<String>,
+        path: Option<PathBuf>,
+        locked_at: Option<SystemTime>,
+        packages: Vec<Package>,
+    ) -> Self {
+        Self {
+            label: label.into(),
+            path,
+            locked_at,
+            packages,
+        }
+    }
+
     pub fn location(&self) -> Location {
         Location {
             label: self.label.clone(),
@@ -465,6 +565,7 @@ impl Source {
 }
 
 #[derive(Clone, Debug, Default)]
+#[non_exhaustive]
 pub struct Inventory {
     pub sources: Vec<Source>,
     /// Lockfiles that could not be read, as "path: error".
@@ -472,6 +573,10 @@ pub struct Inventory {
 }
 
 impl Inventory {
+    pub fn new(sources: Vec<Source>, errors: Vec<String>) -> Self {
+        Self { sources, errors }
+    }
+
     /// Every distinct package, with the sources that contain it.
     pub fn by_package(&self) -> BTreeMap<&Package, Vec<&Source>> {
         let mut map: BTreeMap<&Package, Vec<&Source>> = BTreeMap::new();
@@ -502,13 +607,50 @@ pub struct Context<'a> {
     pub search_path: &'a OsStr,
     /// A directory of the lens's own for caches and state.
     pub state_dir: PathBuf,
-    /// The lens's `[lenses.<id>]` table from lenstica.toml, as JSON.
-    pub settings: &'a serde_json::Value,
     /// Make no network requests; use caches only.
     pub offline: bool,
+    /// The lens's `[lenses.<id>]` table from lenstica.toml, as JSON.
+    settings: &'a serde_json::Value,
+    inventory: &'a dyn Fn() -> Result<Arc<Inventory>>,
+}
+
+impl<'a> Context<'a> {
+    /// What a lens sees on one run: `now` is the current time, and the run
+    /// is online until `offline` says otherwise.
+    pub fn new(
+        min_days: u32,
+        roots: &'a [PathBuf],
+        exclude: &'a Exclude,
+        search_path: &'a OsStr,
+        state_dir: PathBuf,
+        settings: &'a serde_json::Value,
+        inventory: &'a dyn Fn() -> Result<Arc<Inventory>>,
+    ) -> Self {
+        Self {
+            now: SystemTime::now(),
+            min_days,
+            roots,
+            exclude,
+            search_path,
+            state_dir,
+            offline: false,
+            settings,
+            inventory,
+        }
+    }
+
+    /// The lens's `[lenses.<id>]` settings as its own type. Give the type
+    /// `#[serde(default)]` and a `Default`, so missing keys keep theirs;
+    /// keys it does not name (`enabled`, `interval_minutes`) are ignored.
+    pub fn settings<T: DeserializeOwned>(&self) -> Result<T> {
+        T::deserialize(self.settings).context("invalid settings for this lens in lenstica.toml")
+    }
+
     /// Packages from every lockfile under `roots` and global installs,
     /// collected on first use and shared by all lenses in the pass.
-    pub inventory: &'a dyn Fn() -> Result<std::sync::Arc<Inventory>>,
+    pub fn inventory(&self) -> Result<Arc<Inventory>> {
+        (self.inventory)()
+    }
 }
 
 /// Folders left out of every search: by path (the folder and everything below
@@ -584,21 +726,14 @@ pub trait Lens: Send + Sync {
     }
 }
 
-fn env_dir(var: &str) -> Option<PathBuf> {
-    std::env::var_os(var)
-        .filter(|v| !v.is_empty())
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-}
-
 /// The user's home directory (`HOME`, or `USERPROFILE` on Windows), the way
 /// Lenstica resolves it, so lenses read the same files it does.
 pub fn home_dir() -> PathBuf {
     let primary = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
     // Then the account database (a login item or launchd agent may start
     // without HOME); `.` only when even that has none.
-    env_dir(primary)
-        .or_else(|| env_dir("HOME"))
+    locations::env_path(primary)
+        .or_else(|| locations::env_path("HOME"))
         .or_else(|| std::env::home_dir().filter(|p| p.is_absolute()))
         .unwrap_or_else(|| PathBuf::from("."))
 }
@@ -610,6 +745,16 @@ pub fn tilde(path: &Path) -> String {
         Ok(rest) => format!("~{MAIN_SEPARATOR}{}", rest.display()),
         Err(_) => path.display().to_string(),
     }
+}
+
+/// Text with its first letter in upper case, for the start of a sentence:
+/// "private key" -> "Private key".
+pub fn capitalise(text: &str) -> String {
+    let mut chars = text.chars();
+    chars
+        .next()
+        .map(|c| c.to_uppercase().chain(chars).collect())
+        .unwrap_or_default()
 }
 
 /// Characters that make a reasonable stable key out of free text.
@@ -685,6 +830,23 @@ mod tests {
         assert_eq!(report.findings[0].category, Category::Secrets);
     }
 
+    /// Caches on disk are keyed by this text: it must not change.
+    #[test]
+    fn a_package_reads_as_its_cache_key() {
+        let p = Package {
+            ecosystem: Ecosystem::Pypi,
+            name: "typing_extensions".into(),
+            version: "4.4.0".into(),
+        };
+        assert_eq!(p.to_string(), "pypi:typing_extensions@4.4.0");
+        let scoped = Package {
+            ecosystem: Ecosystem::Npm,
+            name: "@scope/name".into(),
+            version: "1.0.0".into(),
+        };
+        assert_eq!(scoped.to_string(), "npm:@scope/name@1.0.0");
+    }
+
     #[test]
     fn categories_read_ids_and_older_names() {
         for c in Category::ALL {
@@ -697,7 +859,12 @@ mod tests {
             "weather"
                 .parse::<Category>()
                 .unwrap_err()
+                .to_string()
                 .contains("agents, packages")
         );
+        // Settings and reports read categories the same way.
+        let read: Category = serde_json::from_str("\"secret\"").unwrap();
+        assert_eq!(read, Category::Secrets);
+        assert!(serde_json::from_str::<Category>("\"weather\"").is_err());
     }
 }

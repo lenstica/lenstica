@@ -32,12 +32,6 @@ pub(crate) fn at(path: &Path) -> Location {
     Location::file(tilde(path), path)
 }
 
-pub(crate) fn env_path(var: &str, default: PathBuf) -> PathBuf {
-    std::env::var_os(var)
-        .filter(|v| !v.is_empty())
-        .map_or(default, PathBuf::from)
-}
-
 // ---- value classification (in memory only) -------------------------------------
 
 pub(crate) fn list(names: &BTreeSet<String>, max: usize) -> String {
@@ -121,15 +115,6 @@ pub(crate) fn cut(part: &str, max: usize) -> String {
     } else {
         format!("{}…", part.chars().take(max - 4).collect::<String>())
     }
-}
-
-/// "private key" -> "Private key".
-pub(crate) fn capitalized(text: &str) -> String {
-    let mut chars = text.chars();
-    chars
-        .next()
-        .map(|c| c.to_uppercase().chain(chars).collect())
-        .unwrap_or_default()
 }
 
 #[cfg(test)]

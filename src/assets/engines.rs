@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
 
-use super::Ctx;
+use super::discover::Ctx;
 use crate::config::Config;
 use crate::exec;
 

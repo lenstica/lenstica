@@ -214,9 +214,7 @@ pub(crate) fn assets_cmd(kind: Option<assets::Kind>, json: bool) -> Result<ExitC
             println!("  {}", s.dim(&format!("Could not read {e}")));
         }
         for note in &d.notes {
-            if let Some((_, text)) = assets::NOTES.iter().find(|(k, _)| k == note) {
-                println!("  {}", s.dim(text));
-            }
+            println!("  {}", s.dim(note.text()));
         }
         if !d.blocked.is_empty() {
             println!(

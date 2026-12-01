@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use lenstica_lens::Exclude;
+use lenstica_lens::walk::{self, DirEntry};
 use serde_json::Value;
 use walkdir::WalkDir;
 
@@ -37,7 +38,7 @@ pub(crate) const CLUTTER_DIRS: &[&str] = &[
 ];
 
 /// Claude Code keeps worktrees in `.claude/worktrees`; they are searched as worktrees.
-pub(crate) fn skipped(e: &walkdir::DirEntry, in_agent_dir: bool) -> bool {
+pub(crate) fn skipped(e: &DirEntry, in_agent_dir: bool) -> bool {
     let name = e.file_name().to_string_lossy();
     DEPENDENCY_DIRS.contains(&name.as_ref())
         || (!in_agent_dir && CLUTTER_DIRS.contains(&name.as_ref()))
@@ -308,60 +309,51 @@ pub(crate) fn project_targets(
     max_depth: usize,
 ) -> Vec<Target> {
     let mut out = Vec::new();
-    for root in roots.iter().filter(|r| r.is_dir() && !exclude.skips(r)) {
-        let walker = WalkDir::new(root)
-            .max_depth(max_depth + 6)
-            .follow_links(false)
-            .into_iter()
-            .filter_entry(|e| {
-                if e.depth() == 0 || !e.file_type().is_dir() {
-                    return true;
-                }
-                let in_agent_dir = e.path().strip_prefix(root).ok().is_some_and(|rel| {
-                    rel.components()
-                        .any(|c| AGENT_DIRS.contains(&c.as_os_str().to_string_lossy().as_ref()))
-                });
-                if skipped(e, in_agent_dir) || exclude.skips(e.path()) {
-                    return false;
-                }
-                in_agent_dir
-                    || (!e.file_name().to_string_lossy().starts_with('.') && e.depth() <= max_depth)
-            });
-        for entry in walker.flatten().filter(|e| e.file_type().is_file()) {
-            let path = entry.path();
-            let name = entry.file_name().to_string_lossy();
-            let rel: Vec<String> = path
-                .strip_prefix(root)
-                .ok()
-                .map(|r| {
-                    r.components()
-                        .map(|c| c.as_os_str().to_string_lossy().into_owned())
-                        .collect()
-                })
-                .unwrap_or_default();
-            // From the first agent folder down.
-            let agent_rel = rel
-                .iter()
-                .position(|c| AGENT_DIRS.contains(&c.as_str()))
-                .map(|i| rel[i..].to_vec());
-            // Config files only count at a repository's top, where the agent reads them.
-            let at_top = || path.parent().is_some_and(|d| d.join(".git").exists());
-            // Logs, images and other files in agent folders are not read as prompts.
-            let Some(kind) = kind_of(path) else {
-                continue;
-            };
-            let wanted = (PROJECT_FILES.contains(&name.as_ref())
-                && (kind == Kind::Instructions || at_top()))
-                || agent_rel.as_deref().is_some_and(project_agent_file);
-            if !wanted {
-                continue;
-            }
-            out.push(Target {
-                path: path.to_path_buf(),
-                kind,
-                origin: "Repository".to_string(),
-            });
+    // Agent folders are searched deeper than the rest, and hidden ones too.
+    let enter = |root: &Path, dir: &DirEntry| {
+        let in_agent_dir = dir.path().strip_prefix(root).ok().is_some_and(|rel| {
+            rel.components()
+                .any(|c| AGENT_DIRS.contains(&c.as_os_str().to_string_lossy().as_ref()))
+        });
+        !skipped(dir, in_agent_dir)
+            && (in_agent_dir
+                || (!dir.file_name().to_string_lossy().starts_with('.')
+                    && dir.depth() <= max_depth))
+    };
+    for (root, entry) in walk::files(roots, exclude, max_depth + 6, enter) {
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy();
+        let rel: Vec<String> = path
+            .strip_prefix(root)
+            .ok()
+            .map(|r| {
+                r.components()
+                    .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                    .collect()
+            })
+            .unwrap_or_default();
+        // From the first agent folder down.
+        let agent_rel = rel
+            .iter()
+            .position(|c| AGENT_DIRS.contains(&c.as_str()))
+            .map(|i| rel[i..].to_vec());
+        // Config files only count at a repository's top, where the agent reads them.
+        let at_top = || path.parent().is_some_and(|d| d.join(".git").exists());
+        // Logs, images and other files in agent folders are not read as prompts.
+        let Some(kind) = kind_of(path) else {
+            continue;
+        };
+        let wanted = (PROJECT_FILES.contains(&name.as_ref())
+            && (kind == Kind::Instructions || at_top()))
+            || agent_rel.as_deref().is_some_and(project_agent_file);
+        if !wanted {
+            continue;
         }
+        out.push(Target {
+            path: path.to_path_buf(),
+            kind,
+            origin: "Repository".to_string(),
+        });
     }
     out
 }

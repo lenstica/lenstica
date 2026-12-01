@@ -2,16 +2,26 @@
 //! `monitor.auto_apply` is on.
 
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 use anyhow::{Context as _, Result, bail};
 use lenstica_lens::{Category, Context, Finding, Lens, Location, Report, Severity, topic};
 
+use super::shared;
 use crate::config::Config;
 use crate::files;
-use crate::managers::{self, Action, Ctx, ManagerId, ManagerStatus, Mode, State};
+use crate::managers::{self, Action, ManagerId, ManagerStatus, Mode, State};
 use crate::report::{self, describe};
 
-pub struct Managers;
+pub struct Managers {
+    cfg: Arc<Config>,
+}
+
+impl Managers {
+    pub fn new(cfg: Arc<Config>) -> Self {
+        Self { cfg }
+    }
+}
 
 fn title(m: &ManagerStatus, days: u32) -> String {
     match m.state {
@@ -111,12 +121,12 @@ impl Lens for Managers {
     }
 
     fn run(&self, cx: &Context) -> Result<Report> {
-        let cfg = Config::load()?;
-        let ctx = Ctx::new(&cfg);
-        let (mut found, not_installed) = report::inspect_managers(&cfg, &ctx);
+        let cfg = &*self.cfg;
+        let ctx = shared::ctx(cx);
+        let (mut found, not_installed) = report::inspect_managers(cfg, &ctx);
         let mut actions = Vec::new();
         if cfg.monitor.auto_apply && found.iter().any(|m| m.state.is_fixable()) {
-            let applied = managers::apply_all(&cfg, &ctx, &[], Mode::ProblemsOnly, false);
+            let applied = managers::apply_all(cfg, &ctx, &[], Mode::ProblemsOnly, false);
             for o in &applied {
                 if let Action::Changed { from, to } = &o.action {
                     actions.push(describe_fix(
@@ -129,7 +139,7 @@ impl Lens for Managers {
                 }
             }
             if !actions.is_empty() {
-                found = report::inspect_managers(&cfg, &ctx).0;
+                found = report::inspect_managers(cfg, &ctx).0;
             }
         }
         let unsupported = report::detect_unsupported(&ctx);
@@ -167,7 +177,7 @@ impl Lens for Managers {
             )
             .remedy("Nothing Lenstica can set. Review new versions from these by hand.");
             for u in &unsupported {
-                f = f.at(Location::label(format!("{}: {}", u.name, u.binary)));
+                f = f.at(Location::new(format!("{}: {}", u.name, u.binary)));
             }
             findings.push(f);
         }
@@ -206,26 +216,24 @@ impl Lens for Managers {
                 cfg.min_days
             )
         };
-        Ok(Report {
-            findings,
-            summary,
-            passing,
-            actions,
-            // The PATH directories too: installing a package manager adds a file to
-            // one, which re-runs this lens and configures it within seconds.
-            watch: found
-                .iter()
-                .map(|m| m.path.clone())
-                .chain(std::env::split_paths(cx.search_path).filter(|d| d.is_dir()))
-                .collect(),
-        })
+        // The PATH directories too: installing a package manager adds a file to
+        // one, which re-runs this lens and configures it within seconds.
+        let watch = found
+            .iter()
+            .map(|m| m.path.clone())
+            .chain(std::env::split_paths(cx.search_path).filter(|d| d.is_dir()))
+            .collect();
+        Ok(Report::new(findings)
+            .summary(summary)
+            .passing(passing)
+            .actions(actions)
+            .watch(watch))
     }
 
-    fn fix(&self, _cx: &Context, finding: &Finding) -> Result<String> {
+    fn fix(&self, cx: &Context, finding: &Finding) -> Result<String> {
         let id: ManagerId = finding.key.split('|').next().unwrap_or_default().parse()?;
-        let cfg = Config::load()?;
-        let ctx = Ctx::new(&cfg);
-        let outcome = managers::apply_all(&cfg, &ctx, &[id], Mode::Exact, false)
+        let ctx = shared::ctx(cx);
+        let outcome = managers::apply_all(&self.cfg, &ctx, &[id], Mode::Exact, false)
             .into_iter()
             .next()
             .with_context(|| format!("{id} is not installed"))?;

@@ -21,9 +21,9 @@ use std::time::Duration;
 
 use anyhow::Result;
 use lenstica_lens::{
-    Category, Context, Finding, Lens, Location, Report, Severity, key_part, topic,
+    Category, Context, Finding, Lens, Location, Report, Severity, capitalise, key_part, topic,
 };
-use serde_json::Value;
+use serde::Deserialize;
 
 use crate::network::{self, Listening, Reach};
 
@@ -263,20 +263,21 @@ pub fn finding_key(l: &Listening) -> Option<String> {
 /// any case) or `"node:3000"` (a program on one port).
 struct Ignore(Vec<String>);
 
+/// `[lenses.listening-ports]`.
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Settings {
+    ignore: Vec<String>,
+}
+
 impl Ignore {
-    fn from_settings(settings: &Value) -> Self {
+    fn new(entries: &[String]) -> Self {
         Ignore(
-            settings
-                .get("ignore")
-                .and_then(Value::as_array)
-                .map(|a| {
-                    a.iter()
-                        .filter_map(Value::as_str)
-                        .map(|s| s.trim().to_ascii_lowercase())
-                        .filter(|s| !s.is_empty())
-                        .collect()
-                })
-                .unwrap_or_default(),
+            entries
+                .iter()
+                .map(|s| s.trim().to_ascii_lowercase())
+                .filter(|s| !s.is_empty())
+                .collect(),
         )
     }
 
@@ -313,7 +314,7 @@ fn every_interface_note(group: &[&Listening]) -> &'static str {
 fn location(l: &Listening) -> Location {
     // No `path`: the window offers to open a location, and opening an
     // executable would run it.
-    Location::label(format!("{} on {}", l.who(), l.sockets()))
+    Location::new(format!("{} on {}", l.who(), l.sockets()))
 }
 
 fn executable(l: &Listening) -> String {
@@ -448,14 +449,6 @@ fn program_finding(kind: &Kind, group: &[&Listening]) -> Finding {
     f
 }
 
-fn capitalise(s: &str) -> String {
-    let mut chars = s.chars();
-    match chars.next() {
-        Some(c) => c.to_uppercase().chain(chars).collect(),
-        None => String::new(),
-    }
-}
-
 fn report(list: &[Listening], ignore: &Ignore) -> Report {
     let mut findings = Vec::new();
     let mut passing = Vec::new();
@@ -513,12 +506,7 @@ fn report(list: &[Listening], ignore: &Ignore) -> Report {
             all.len()
         )
     };
-    Report {
-        findings,
-        summary,
-        passing,
-        ..Report::default()
-    }
+    Report::new(findings).summary(summary).passing(passing)
 }
 
 impl Lens for ListeningPorts {
@@ -539,9 +527,10 @@ impl Lens for ListeningPorts {
         Duration::from_secs(5 * 60)
     }
     fn run(&self, cx: &Context) -> Result<Report> {
+        let settings: Settings = cx.settings()?;
         Ok(report(
             &network::listening()?,
-            &Ignore::from_settings(cx.settings),
+            &Ignore::new(&settings.ignore),
         ))
     }
 }

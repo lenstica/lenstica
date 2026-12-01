@@ -115,6 +115,8 @@ fn category_svg(c: lenstica_lens::Category) -> &'static str {
         Malware => include_str!("../assets/lucide/bug.svg"),
         Network => include_str!("../assets/lucide/network.svg"),
         Privacy => include_str!("../assets/lucide/hat-glasses.svg"),
+        // A category newer than this build's icons.
+        _ => include_str!("../assets/lucide/circle-dot.svg"),
     }
 }
 

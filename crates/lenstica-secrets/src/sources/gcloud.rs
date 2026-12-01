@@ -6,10 +6,10 @@ use lenstica_lens::{Category, Finding, Severity, tilde, topic};
 use serde_json::Value;
 
 use crate::Out;
-use crate::util::{at, env_path, read};
+use crate::util::{at, read};
 
-pub(crate) fn gcloud(home: &Path, out: &mut Out) {
-    let dir = env_path("CLOUDSDK_CONFIG", home.join(".config").join("gcloud"));
+/// The Google Cloud CLI's folder, `dir`.
+pub(crate) fn gcloud(dir: &Path, out: &mut Out) {
     let adc = dir.join("application_default_credentials.json");
     if let Some(doc) = read(&adc).and_then(|s| serde_json::from_str::<Value>(&s).ok()) {
         let held = match doc.get("type").and_then(Value::as_str) {

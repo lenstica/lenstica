@@ -6,7 +6,9 @@ use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, bail};
-use lenstica_lens::{Category, Context, Finding, Lens, Location, Report, Severity, topic};
+use lenstica_lens::{
+    Category, Context, Finding, Lens, Location, Report, Severity, locations, topic,
+};
 
 use crate::config::Config;
 use crate::exec;
@@ -14,15 +16,21 @@ use crate::files;
 use crate::paths;
 use crate::version::Version;
 
-pub struct InstallScripts;
+pub struct InstallScripts {
+    /// `install_scripts.block`: set the blocking settings, not only report them.
+    block: bool,
+}
+
+impl InstallScripts {
+    pub fn new(cfg: &Config) -> Self {
+        Self {
+            block: cfg.install_scripts.block,
+        }
+    }
+}
 
 fn yarnrc() -> PathBuf {
     paths::home().join(".yarnrc.yml")
-}
-
-fn npmrc() -> PathBuf {
-    std::env::var_os("NPM_CONFIG_USERCONFIG")
-        .map_or_else(|| paths::home().join(".npmrc"), PathBuf::from)
 }
 
 /// A manager that runs dependency install scripts, and how to stop it.
@@ -87,7 +95,6 @@ impl Lens for InstallScripts {
     }
 
     fn run(&self, cx: &Context) -> Result<Report> {
-        let cfg = Config::load()?;
         let search = cx.search_path;
         let mut open = Vec::new();
         let mut passing = Vec::new();
@@ -97,7 +104,7 @@ impl Lens for InstallScripts {
                     id: "npm",
                     name: "npm",
                     setting: "ignore-scripts=true",
-                    path: npmrc(),
+                    path: locations::npmrc(),
                     error: None,
                 });
             } else {
@@ -134,7 +141,7 @@ impl Lens for InstallScripts {
         }
 
         let mut actions = Vec::new();
-        if cfg.install_scripts.block {
+        if self.block {
             open.retain_mut(|o| match block(o.id, search) {
                 Ok(done) => {
                     actions.push(format!("Blocked install scripts. {done}."));
@@ -192,13 +199,11 @@ impl Lens for InstallScripts {
                     .join(" and ")
             ),
         };
-        Ok(Report {
-            findings,
-            summary,
-            passing,
-            actions,
-            watch: vec![npmrc(), yarnrc()],
-        })
+        Ok(Report::new(findings)
+            .summary(summary)
+            .passing(passing)
+            .actions(actions)
+            .watch(vec![locations::npmrc(), yarnrc()]))
     }
 
     fn fix(&self, cx: &Context, finding: &Finding) -> Result<String> {

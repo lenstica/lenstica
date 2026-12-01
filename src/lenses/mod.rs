@@ -28,7 +28,7 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 use std::panic::{self, AssertUnwindSafe};
 use std::sync::Arc;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, Result, anyhow, bail};
 use lenstica_lens::{Context, Finding, Lens, Severity};
@@ -88,18 +88,25 @@ fn builtin(lens: impl Lens + 'static, group: Group) -> Registered {
     }
 }
 
-/// Every lens, in display order.
+/// Every lens, in display order, each holding the settings it runs with.
 pub fn registry(cfg: &Config) -> Vec<Registered> {
+    let shared = Arc::new(cfg.clone());
     let mut all = vec![
-        builtin(managers::Managers, Group::Settings),
-        builtin(projects::ProjectSettings, Group::Settings),
-        builtin(age::PackageAge, Group::Dependencies),
-        builtin(osv::Vulnerabilities, Group::Dependencies),
-        builtin(aikido::AikidoMalware, Group::Dependencies),
-        builtin(deprecated::Deprecated, Group::Dependencies),
-        builtin(software::SoftwareAge, Group::Other),
-        builtin(scripts::InstallScripts, Group::Settings),
-        builtin(homebrew::HomebrewUpdates, Group::Settings),
+        builtin(managers::Managers::new(shared.clone()), Group::Settings),
+        builtin(
+            projects::ProjectSettings::new(shared.clone()),
+            Group::Settings,
+        ),
+        builtin(age::PackageAge::new(shared.clone()), Group::Dependencies),
+        builtin(osv::Vulnerabilities::new(&cfg.audit), Group::Dependencies),
+        builtin(aikido::AikidoMalware::new(&cfg.audit), Group::Dependencies),
+        builtin(
+            deprecated::Deprecated::new(shared.clone()),
+            Group::Dependencies,
+        ),
+        builtin(software::SoftwareAge::new(shared), Group::Other),
+        builtin(scripts::InstallScripts::new(cfg), Group::Settings),
+        builtin(homebrew::HomebrewUpdates::new(cfg), Group::Settings),
         builtin(safe_chain::SafeChain, Group::Other),
         builtin(agents::AgentInstructions, Group::Other),
         builtin(ports::ListeningPorts, Group::Other),
@@ -235,19 +242,18 @@ fn with_context<T>(cfg: &Config, id: &str, offline: bool, f: impl FnOnce(&Contex
     let global = cfg.audit.global;
     let inventory =
         || shared::inventory(cfg, &ctx, &roots.paths, global).map(|inv| inv.api.clone());
-    let cx = Context {
-        now: SystemTime::now(),
-        min_days: cfg.min_days,
-        roots: &roots.paths,
-        exclude: &exclude,
-        search_path: &ctx.search,
-        state_dir: paths::state_dir()
+    let mut cx = Context::new(
+        cfg.min_days,
+        &roots.paths,
+        &exclude,
+        &ctx.search,
+        paths::state_dir()
             .join("lenses")
             .join(lenstica_lens::key_part(id)),
-        settings: &settings,
-        offline,
-        inventory: &inventory,
-    };
+        &settings,
+        &inventory,
+    );
+    cx.offline = offline;
     f(&cx)
 }
 
@@ -358,6 +364,30 @@ mod tests {
             .map(|r| r.id().to_string())
             .collect();
         assert_eq!(off, ["vulnerabilities", "aikido-malware", "safe-chain"]);
+    }
+
+    /// A lens runs on the settings it was built with, never reading the
+    /// settings file itself: Homebrew, looked for on an empty PATH, is absent.
+    #[test]
+    fn a_lens_runs_on_the_settings_it_was_given() {
+        let cfg = Config::default();
+        let r = find(&cfg, "homebrew-updates").unwrap();
+        let settings = serde_json::json!({});
+        let exclude = lenstica_lens::Exclude::default();
+        let inventory = || -> Result<Arc<lenstica_lens::Inventory>> { bail!("not needed") };
+        let cx = Context::new(
+            cfg.min_days,
+            &[],
+            &exclude,
+            std::ffi::OsStr::new(""),
+            std::env::temp_dir(),
+            &settings,
+            &inventory,
+        );
+        assert_eq!(
+            r.lens.run(&cx).unwrap().summary,
+            "Homebrew is not installed"
+        );
     }
 
     #[test]

@@ -19,6 +19,7 @@ use crate::files;
 use crate::managers::{self, ManagerId};
 use crate::paths::tilde;
 use lenstica_lens::Exclude;
+use lenstica_lens::walk::SKIP_DIRS;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Finding {
@@ -131,25 +132,7 @@ const RULES: &[Rule] = &[
 ];
 
 /// Directories never worth descending into: dependency trees, build output,
-/// caches, and every hidden directory (`.git`, `.venv`, `.next`, ...).
-const SKIP_DIRS: &[&str] = &[
-    "node_modules",
-    "target",
-    "dist",
-    "build",
-    "out",
-    "coverage",
-    "vendor",
-    "venv",
-    "env",
-    "__pycache__",
-    "site-packages",
-    "bower_components",
-    "Pods",
-    "DerivedData",
-    "Library",
-];
-
+/// caches ([`SKIP_DIRS`]), and every hidden directory but `.cargo`.
 fn skip_dir(name: &OsStr) -> bool {
     let name = name.to_string_lossy();
     // `.cargo` holds a repository's Cargo config; every other hidden directory is skipped.

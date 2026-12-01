@@ -11,8 +11,10 @@
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
-use lenstica_lens::{Category, Context, Finding, Lens, Report, Result, Severity, home_dir};
-use serde_json::Value;
+use lenstica_lens::{
+    Category, Context, Finding, Lens, Report, Result, Severity, home_dir, locations,
+};
+use serde::Deserialize;
 
 mod projects;
 mod rules;
@@ -24,9 +26,22 @@ use sources::{
     aws, aws_sign_in, cargo_credentials, docker, gcloud, kube, npmrc, shell_history, shell_startup,
     simple_token_files, ssh,
 };
-use util::env_path;
 
 pub struct Secrets;
+
+/// `[lenses.secrets]`.
+#[derive(Deserialize)]
+#[serde(default)]
+struct Settings {
+    /// How deep below each search root project files are looked for.
+    max_depth: usize,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self { max_depth: 6 }
+    }
+}
 
 impl Lens for Secrets {
     fn id(&self) -> &str {
@@ -51,23 +66,19 @@ impl Lens for Secrets {
         let home = home_dir();
         let now = DateTime::<Utc>::from(cx.now);
         let mut out = Out::default();
-        aws(&home, &mut out);
+        aws(&locations::aws_credentials(), &mut out);
         aws_sign_in(&home, now, &mut out);
-        npmrc(&home, &mut out);
-        cargo_credentials(&env_path("CARGO_HOME", home.join(".cargo")), &mut out);
-        simple_token_files(&home, &mut out);
-        docker(&home, &mut out);
-        kube(&home, &mut out);
+        npmrc(&locations::npmrc(), &mut out);
+        cargo_credentials(&locations::cargo_home(), &mut out);
+        simple_token_files(&home, &locations::gh_dir(), &mut out);
+        docker(&locations::docker_dir(), &mut out);
+        kube(&locations::kube_configs(), &mut out);
         ssh(&home, &mut out);
-        gcloud(&home, &mut out);
+        gcloud(&locations::gcloud_dir(), &mut out);
         shell_startup(&home, &mut out);
         shell_history(&home, &mut out);
-        let depth = cx
-            .settings
-            .get("max_depth")
-            .and_then(Value::as_u64)
-            .unwrap_or(6) as usize;
-        project_files(cx.roots, cx.exclude, depth, &mut out);
+        let settings: Settings = cx.settings()?;
+        project_files(cx.roots, cx.exclude, settings.max_depth, &mut out);
 
         let count = |s: Severity| out.findings.iter().filter(|f| f.severity == s).count();
         let problems = out
@@ -99,12 +110,9 @@ impl Lens for Secrets {
                 breakdown.join(", ")
             )
         };
-        Ok(Report {
-            findings: out.findings,
-            summary,
-            passing: out.passing,
-            ..Default::default()
-        })
+        Ok(Report::new(out.findings)
+            .summary(summary)
+            .passing(out.passing))
     }
 }
 

@@ -5,15 +5,15 @@ use std::path::Path;
 use serde_json::Value;
 
 use super::Source;
-use super::lockfiles::{Ecosystem, Locked, Pkg};
+use super::lockfiles::{Ecosystem, Locked, Package};
 use crate::exec;
 use crate::managers::{self, Ctx, ManagerId};
 
 fn locked(eco: Ecosystem, name: &str, version: &str) -> Option<Locked> {
     let version = version.trim().trim_start_matches('v');
     (!name.is_empty() && version.starts_with(|c: char| c.is_ascii_digit())).then(|| Locked {
-        pkg: Pkg {
-            eco,
+        pkg: Package {
+            ecosystem: eco,
             name: name.to_string(),
             version: version.to_string(),
         },

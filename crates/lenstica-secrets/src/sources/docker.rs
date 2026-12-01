@@ -7,10 +7,11 @@ use lenstica_lens::{Category, Finding, Severity, tilde, topic};
 use serde_json::Value;
 
 use crate::Out;
-use crate::util::{at, env_path, list, read};
+use crate::util::{at, list, read};
 
-pub(crate) fn docker(home: &Path, out: &mut Out) {
-    let path = env_path("DOCKER_CONFIG", home.join(".docker")).join("config.json");
+/// Docker's client folder, `dir`.
+pub(crate) fn docker(dir: &Path, out: &mut Out) {
+    let path = dir.join("config.json");
     let Some(doc) = read(&path).and_then(|s| serde_json::from_str::<Value>(&s).ok()) else {
         out.passing
             .push(format!("Docker: no readable {}", tilde(&path)));

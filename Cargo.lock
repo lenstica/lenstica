@@ -2389,6 +2389,7 @@ dependencies = [
  "proptest",
  "serde",
  "serde_json",
+ "walkdir",
 ]
 
 [[package]]
@@ -2398,6 +2399,7 @@ dependencies = [
  "chrono",
  "lenstica-lens",
  "regex",
+ "serde",
  "serde_json",
  "walkdir",
 ]

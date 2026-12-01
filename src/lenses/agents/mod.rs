@@ -28,7 +28,7 @@ use std::time::Duration;
 
 use anyhow::{Result, bail};
 use lenstica_lens::{Category, Context, Finding, Lens, Location, Report, Severity, topic};
-use serde_json::Value;
+use serde::Deserialize;
 
 use crate::files;
 use crate::paths;
@@ -446,24 +446,16 @@ fn findings_for(t: &Target, hits: Vec<Hit>, copies: &[PathBuf]) -> Vec<Finding> 
             });
             let mut lines_seen = BTreeSet::new();
             for h in hits.iter().filter(|h| lines_seen.insert(h.line)).take(10) {
-                f = f.at(Location {
-                    label: shown.clone(),
-                    path: Some(t.path.clone()),
-                    line: Some(h.line),
-                });
+                f = f.at(Location::file(shown.clone(), t.path.clone()).line(h.line));
             }
             let first = hits.first().map(|h| h.line);
             // A fix rewrites every listed copy, so fixable findings list them all.
             let listed = if rule.fixable() { copies.len() } else { 10 };
             for c in copies.iter().take(listed) {
-                f = f.at(Location {
-                    label: paths::tilde(c),
-                    path: Some(c.clone()),
-                    line: first,
-                });
+                f = f.at(Location::file(paths::tilde(c), c.clone()).line(first));
             }
             if copies.len() > listed {
-                f = f.at(Location::label(format!(
+                f = f.at(Location::new(format!(
                     "and {} more copies",
                     copies.len() - listed
                 )));
@@ -493,18 +485,23 @@ fn scan_target(t: &Target, bytes: &[u8]) -> Vec<Hit> {
     hits
 }
 
-/// Paths and folders the user has accepted (`[lenses.agent-instructions] ignore`).
-fn ignored(cx: &Context) -> Vec<PathBuf> {
-    cx.settings
-        .get("ignore")
-        .and_then(Value::as_array)
-        .map(|a| {
-            a.iter()
-                .filter_map(Value::as_str)
-                .map(paths::expand)
-                .collect()
-        })
-        .unwrap_or_default()
+/// `[lenses.agent-instructions]`.
+#[derive(Deserialize)]
+#[serde(default)]
+struct Settings {
+    /// How deep below each search root projects are looked for.
+    max_depth: usize,
+    /// Paths and folders the user has accepted.
+    ignore: Vec<String>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            max_depth: 6,
+            ignore: Vec::new(),
+        }
+    }
 }
 
 impl Lens for AgentInstructions {
@@ -528,12 +525,9 @@ impl Lens for AgentInstructions {
 
     fn run(&self, cx: &Context) -> Result<Report> {
         let home = paths::home();
-        let depth = cx
-            .settings
-            .get("max_depth")
-            .and_then(Value::as_u64)
-            .unwrap_or(6) as usize;
-        let skip = ignored(cx);
+        let settings: Settings = cx.settings()?;
+        let depth = settings.max_depth;
+        let skip: Vec<PathBuf> = settings.ignore.iter().map(|s| paths::expand(s)).collect();
         let mut targets = home_targets(&home);
         targets.extend(plugin_targets(&home));
         targets.extend(project_targets(cx.roots, cx.exclude, depth));
@@ -631,13 +625,10 @@ impl Lens for AgentInstructions {
             home.join(".gemini/GEMINI.md"),
             home.join(".cursor/mcp.json"),
         ];
-        Ok(Report {
-            findings,
-            summary,
-            passing,
-            watch,
-            ..Default::default()
-        })
+        Ok(Report::new(findings)
+            .summary(summary)
+            .passing(passing)
+            .watch(watch))
     }
 
     fn fix(&self, _cx: &Context, finding: &Finding) -> Result<String> {

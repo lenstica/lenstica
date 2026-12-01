@@ -120,8 +120,15 @@ pub(crate) fn json_secrets(v: &Value, path: &str, found: &mut BTreeSet<String>) 
     match v {
         Value::Object(map) => {
             for (k, child) in map {
+                // The path is shown, so a key that could itself be a secret
+                // (a token used as a key, a URL with a password) is shown as […].
+                let k = if env_name(k) && token_kind(k).is_none() {
+                    k.as_str()
+                } else {
+                    "[…]"
+                };
                 let p = if path.is_empty() {
-                    k.clone()
+                    k.to_string()
                 } else {
                     format!("{path}.{k}")
                 };

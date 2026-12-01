@@ -2,10 +2,25 @@
 
 use crate::*;
 
+/// The most read of one file: credential files are small, and a history file
+/// bigger than this is read from its end, where the recent commands are.
+const MAX_READ: u64 = 4 * 1024 * 1024;
+
+/// A regular file's text, at most its last [`MAX_READ`] bytes; none for a
+/// FIFO, a device or a folder, which could block or be endless.
 pub(crate) fn read(path: &Path) -> Option<String> {
-    std::fs::read(path)
-        .ok()
-        .map(|b| String::from_utf8_lossy(&b).into_owned())
+    use std::io::{Read, Seek, SeekFrom};
+    let meta = std::fs::metadata(path).ok()?;
+    if !meta.is_file() {
+        return None;
+    }
+    let mut file = std::fs::File::open(path).ok()?;
+    if meta.len() > MAX_READ {
+        file.seek(SeekFrom::End(-(MAX_READ as i64))).ok()?;
+    }
+    let mut bytes = Vec::new();
+    file.take(MAX_READ).read_to_end(&mut bytes).ok()?;
+    Some(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 pub(crate) fn at(path: &Path) -> Location {

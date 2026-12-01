@@ -156,7 +156,9 @@ pub fn interval(cfg: &Config, r: &Registered) -> Duration {
         .and_then(|t| t.get("interval_minutes"))
         .and_then(toml::Value::as_integer)
     {
-        return Duration::from_secs(m.max(1) as u64 * 60);
+        // At least a minute, at most a year: a huge value mustn't wrap to a tiny one.
+        let minutes = u64::try_from(m).unwrap_or(1).clamp(1, 365 * 24 * 60);
+        return Duration::from_secs(minutes * 60);
     }
     match r.group {
         Group::Settings => cfg.interval(),

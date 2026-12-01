@@ -67,7 +67,8 @@ fn branch(head: &str) -> Option<String> {
     if let Some(r) = head.strip_prefix("ref: ") {
         return Some(r.trim_start_matches("refs/heads/").to_string());
     }
-    (head.len() >= 7).then(|| format!("detached at {}", &head[..7]))
+    // `get`: a hand-made HEAD may not be ASCII.
+    head.get(..7).map(|short| format!("detached at {short}"))
 }
 
 /// Where a remote is hosted, as the group the window shows it under.

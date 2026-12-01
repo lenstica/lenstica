@@ -24,6 +24,34 @@ fn quote(s: &str) -> String {
     format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
+/// Options every curl run starts with. `-q` must come first: it keeps the
+/// user's `~/.curlrc` from changing what curl does (turning TLS checks off,
+/// writing elsewhere, printing headers into the body). Only http(s), and a
+/// redirect only to https.
+const SAFE: [&str; 5] = ["-q", "--proto", "=http,https", "--proto-redir", "=https"];
+
+/// Whether `url` can be handed to curl: http(s), and nothing that could end a
+/// line of a curl config file or start an option.
+pub fn safe_url(url: &str) -> bool {
+    (url.starts_with("https://") || url.starts_with("http://"))
+        && !url.chars().any(char::is_control)
+}
+
+/// `text` as one segment of a URL's path: everything but unreserved
+/// characters percent-encoded, so a name from a lockfile can't add path
+/// segments, a query, or a line break.
+pub fn segment(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for b in text.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~' | b'@') {
+            out.push(char::from(b));
+        } else {
+            let _ = write!(out, "%{b:02X}");
+        }
+    }
+    out
+}
+
 /// GET every URL, writing response `i` to `dir/i`. A URL that fails (404 for
 /// an unpublished name, say) simply has no file; an error is returned only
 /// when nothing at all came back, which means the network is down.
@@ -36,7 +64,9 @@ pub fn get_batch(urls: &[String], dir: &Path, search: &OsStr) -> Result<()> {
 pub fn get_batch_with(urls: &[String], dir: &Path, search: &OsStr, extra: &[&str]) -> Result<()> {
     let curl = curl(search)?;
     let mut config = String::new();
-    for (i, url) in urls.iter().enumerate() {
+    // A URL that isn't safe is left out: it gets no response file, as a name
+    // the registry doesn't know does.
+    for (i, url) in urls.iter().enumerate().filter(|(_, u)| safe_url(u)) {
         let _ = writeln!(
             config,
             "url = {}\noutput = {}",
@@ -48,7 +78,8 @@ pub fn get_batch_with(urls: &[String], dir: &Path, search: &OsStr, extra: &[&str
     fs::write(&config_path, config)
         .with_context(|| format!("cannot write {}", config_path.display()))?;
     let config_arg = config_path.to_string_lossy().into_owned();
-    let mut args = vec![
+    let mut args = SAFE.to_vec();
+    args.extend([
         "--parallel",
         "--parallel-max",
         "8",
@@ -67,7 +98,7 @@ pub fn get_batch_with(urls: &[String], dir: &Path, search: &OsStr, extra: &[&str
         USER_AGENT,
         "--config",
         &config_arg,
-    ];
+    ]);
     args.extend_from_slice(extra);
     let out = exec::run_timeout(&curl, &args, search, BATCH_TIMEOUT)?;
     let _ = fs::remove_file(&config_path);
@@ -83,35 +114,35 @@ pub fn get_batch_with(urls: &[String], dir: &Path, search: &OsStr, extra: &[&str
 
 /// POST a JSON body and return the response body.
 pub fn post_json(url: &str, body: &str, dir: &Path, search: &OsStr) -> Result<String> {
+    if !safe_url(url) {
+        bail!("not an http(s) address: {url:?}");
+    }
     let curl = curl(search)?;
     fs::create_dir_all(dir).with_context(|| format!("cannot create {}", dir.display()))?;
     let body_path = dir.join(format!("post-{}.json", files::unique_suffix()));
     fs::write(&body_path, body).with_context(|| format!("cannot write {}", body_path.display()))?;
     let data_arg = format!("@{}", body_path.to_string_lossy());
-    let out = exec::run_timeout(
-        &curl,
-        &[
-            "--silent",
-            "--show-error",
-            "--fail",
-            "--compressed",
-            "--retry",
-            "2",
-            "--connect-timeout",
-            "15",
-            "--max-time",
-            "300",
-            "--user-agent",
-            USER_AGENT,
-            "--header",
-            "Content-Type: application/json",
-            "--data-binary",
-            &data_arg,
-            url,
-        ],
-        search,
-        BATCH_TIMEOUT,
-    );
+    let mut args = SAFE.to_vec();
+    args.extend([
+        "--silent",
+        "--show-error",
+        "--fail",
+        "--compressed",
+        "--retry",
+        "2",
+        "--connect-timeout",
+        "15",
+        "--max-time",
+        "300",
+        "--user-agent",
+        USER_AGENT,
+        "--header",
+        "Content-Type: application/json",
+        "--data-binary",
+        &data_arg,
+        url,
+    ]);
+    let out = exec::run_timeout(&curl, &args, search, BATCH_TIMEOUT);
     let _ = fs::remove_file(&body_path);
     let out = out?;
     if !out.success {
@@ -124,8 +155,12 @@ pub fn post_json(url: &str, body: &str, dir: &Path, search: &OsStr) -> Result<St
 /// Any HTTP error status is an error.
 #[cfg_attr(not(feature = "tray"), allow(dead_code))] // only the app uses it
 pub fn get(url: &str, search: &OsStr, extra: &[&str]) -> Result<String> {
+    if !safe_url(url) {
+        bail!("not an http(s) address: {url:?}");
+    }
     let curl = curl(search)?;
-    let mut args = vec![
+    let mut args = SAFE.to_vec();
+    args.extend([
         "--silent",
         "--show-error",
         "--fail",
@@ -139,7 +174,7 @@ pub fn get(url: &str, search: &OsStr, extra: &[&str]) -> Result<String> {
         "60",
         "--user-agent",
         USER_AGENT,
-    ];
+    ]);
     args.extend_from_slice(extra);
     args.push(url);
     let out = exec::run_timeout(&curl, &args, search, Duration::from_secs(90))?;
@@ -167,11 +202,15 @@ pub fn get_conditional(
     new_etag: &Path,
     search: &OsStr,
 ) -> Result<Fetched> {
+    if !safe_url(url) {
+        bail!("not an http(s) address: {url:?}");
+    }
     let curl = curl(search)?;
     let output_arg = output.to_string_lossy();
     let etag_arg = etag.to_string_lossy();
     let new_etag_arg = new_etag.to_string_lossy();
-    let mut args = vec![
+    let mut args = SAFE.to_vec();
+    args.extend([
         "--silent",
         "--show-error",
         "--fail",
@@ -191,7 +230,7 @@ pub fn get_conditional(
         &output_arg,
         "--etag-save",
         &new_etag_arg,
-    ];
+    ]);
     if etag.exists() {
         args.extend(["--etag-compare", &etag_arg]);
     }
@@ -222,5 +261,55 @@ impl Scratch {
 impl Drop for Scratch {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A name from a lockfile can't add a curl option, a path segment or a query.
+    #[test]
+    fn a_name_is_one_path_segment() {
+        assert_eq!(segment("left-pad"), "left-pad");
+        assert_eq!(segment("@scope/name"), "@scope%2Fname");
+        assert_eq!(
+            segment("x\noutput = /tmp/owned"),
+            "x%0Aoutput%20%3D%20%2Ftmp%2Fowned"
+        );
+        assert_eq!(segment("a?b#c"), "a%3Fb%23c");
+    }
+
+    #[test]
+    fn only_plain_http_addresses_reach_curl() {
+        assert!(safe_url("https://registry.npmjs.org/left-pad"));
+        assert!(safe_url("http://localhost:4873/x"));
+        for bad in [
+            "https://x/a\noutput = ~/.zshrc",
+            "https://x/a\rb",
+            "file:///etc/passwd",
+            "-o /tmp/x",
+            "ftp://x",
+        ] {
+            assert!(!safe_url(bad), "{bad:?}");
+        }
+    }
+
+    /// `-q` only works as curl's first argument.
+    #[test]
+    fn the_users_curlrc_is_ignored() {
+        assert_eq!(SAFE[0], "-q");
+    }
+
+    proptest::proptest! {
+        /// Whatever the name, its segment is plain URL characters: nothing that
+        /// ends a line, splits a path or starts a query.
+        #[test]
+        fn a_segment_is_always_plain(name in ".*") {
+            let s = segment(&name);
+            proptest::prop_assert!(s.bytes().all(|b| b.is_ascii_alphanumeric() || b"-._~@%".contains(&b)), "{:?}", s);
+            let url = format!("https://registry.npmjs.org/{s}");
+            proptest::prop_assert!(safe_url(&url));
+        }
     }
 }

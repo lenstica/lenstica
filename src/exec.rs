@@ -166,6 +166,12 @@ pub fn run_timeout(
         .env("FORCE_COLOR", "0")
         // Read-only git queries must not take index.lock in the user's repositories.
         .env("GIT_OPTIONAL_LOCKS", "0")
+        // Nor run a command a scanned repository's own .git/config names:
+        // `git status` runs core.fsmonitor to refresh the index. Overrides set
+        // this way win over every config file (git 2.31 and later).
+        .env("GIT_CONFIG_COUNT", "1")
+        .env("GIT_CONFIG_KEY_0", "core.fsmonitor")
+        .env("GIT_CONFIG_VALUE_0", "false")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -220,4 +226,36 @@ pub fn version_text_of(program: &Path, search: &OsStr) -> Option<(Version, Strin
     Version::parse_with_text(&out.stdout)
         .or_else(|| Version::parse_with_text(&out.stderr))
         .map(|(v, text)| (v, text.to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A scanned repository's own config can't make `git status` run a command.
+    #[cfg(unix)]
+    #[test]
+    fn a_repositorys_fsmonitor_never_runs() {
+        let search = search_path(&[]);
+        let Some(git) = find("git", &search) else {
+            return;
+        };
+        let dir = std::env::temp_dir().join(format!("lenstica-fsmonitor-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let repo = dir.to_string_lossy().into_owned();
+        let marker = dir.join("ran");
+        let hook = format!("touch '{}'", marker.display());
+        run(&git, &["-C", &repo, "init", "-q"], &search).unwrap();
+        run(
+            &git,
+            &["-C", &repo, "config", "core.fsmonitor", &hook],
+            &search,
+        )
+        .unwrap();
+        let out = run(&git, &["-C", &repo, "status", "--short"], &search).unwrap();
+        assert!(out.success, "{}", out.error_text());
+        assert!(!marker.exists(), "the repository's core.fsmonitor ran");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

@@ -17,7 +17,9 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use super::{Ctx, Found, NoteKey, Permission, PermissionKey, SetBy};
+use super::discover::{Ctx, Found};
+use super::model::{Permission, SetBy};
+use super::vocabulary::{NoteKey, PermissionKey};
 use crate::paths::home;
 
 /// One grant in a TCC database: who holds it, and what.

@@ -4,9 +4,10 @@
 
 use std::path::Path;
 
-use super::{
-    Asset, Ctx, FactKey, Found, TagKey, file_name, ini_sections, ini_value, without_credentials,
-};
+use super::discover::{Ctx, Found};
+use super::model::Asset;
+use super::parse::{file_name, ini_sections, ini_value, without_credentials};
+use super::vocabulary::{FactKey, TagKey};
 
 pub(super) fn discover(ctx: &Ctx, found: &mut Found) {
     let cfg = ctx.cfg;
@@ -21,7 +22,7 @@ pub(super) fn discover(ctx: &Ctx, found: &mut Found) {
         let config = std::fs::read_to_string(git.join("config")).unwrap_or_default();
         let remote = origin(&config);
         let head = std::fs::read_to_string(git.join("HEAD")).unwrap_or_default();
-        found.add(
+        found.assets.push(
             Asset::new(
                 repo.path.to_string_lossy(),
                 file_name(&repo.path),

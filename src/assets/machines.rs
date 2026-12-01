@@ -7,10 +7,10 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use super::{
-    Asset, Ctx, FactKey, Found, Status, TagKey, bytes, field, file_name, json_items, list_with,
-    subdirs,
-};
+use super::discover::{Ctx, Found, full_disk_access, list_with};
+use super::model::{Asset, Status};
+use super::parse::{bytes, field, file_name, json_items, subdirs};
+use super::vocabulary::{FactKey, TagKey};
 use crate::paths::home;
 
 /// A tool that lists machines: its binary, its name, the arguments, and how to read what it prints.
@@ -50,9 +50,7 @@ pub(super) fn discover(ctx: &Ctx, found: &mut Found) {
             continue;
         };
         if let Some(out) = list_with(ctx, found, source, &program, args) {
-            for a in parse(&out) {
-                found.add(a);
-            }
+            found.assets.extend(parse(&out));
         }
     }
     if let Some(vbox) = ctx.find("VBoxManage").or_else(|| ctx.find("vboxmanage")) {
@@ -63,7 +61,7 @@ pub(super) fn discover(ctx: &Ctx, found: &mut Found) {
         if let Some(out) = list_with(ctx, found, "VirtualBox", &vbox, &["list", "vms"]) {
             for (name, uuid) in vbox_list(&out) {
                 let on = running.iter().any(|(_, u)| *u == uuid);
-                found.add(
+                found.assets.push(
                     Asset::new(format!("vbox:{uuid}"), name, "VirtualBox").status(Some(if on {
                         Status::Running
                     } else {
@@ -252,7 +250,7 @@ fn utm(found: &mut Found) {
     if !container.exists() {
         return;
     }
-    if !super::full_disk_access() {
+    if !full_disk_access() {
         found.blocked.push("UTM".to_string());
         return;
     }
@@ -262,7 +260,9 @@ fn utm(found: &mut Found) {
         .filter(|p| p.extension().is_some_and(|e| e == "utm"))
     {
         let name = file_name(&vm).trim_end_matches(".utm").to_string();
-        found.add(Asset::new(format!("utm:{name}"), name, "UTM").path(vm));
+        found
+            .assets
+            .push(Asset::new(format!("utm:{name}"), name, "UTM").path(vm));
     }
 }
 
@@ -288,7 +288,7 @@ fn vmware(ctx: &Ctx, found: &mut Found) {
     for vm in bundles {
         let on = running.iter().any(|r| Path::new(r).starts_with(&vm));
         let name = file_name(&vm).trim_end_matches(".vmwarevm").to_string();
-        found.add(
+        found.assets.push(
             Asset::new(format!("vmware:{}", vm.display()), name, "VMware Fusion")
                 .path(vm)
                 .status(Some(if on { Status::Running } else { Status::Stopped })),
@@ -302,9 +302,7 @@ fn vagrant(found: &mut Found) {
     let Some(doc) = crate::files::read_json::<Value>(&index) else {
         return;
     };
-    for a in vagrant_machines(&doc) {
-        found.add(a);
-    }
+    found.assets.extend(vagrant_machines(&doc));
 }
 
 fn vagrant_machines(doc: &Value) -> Vec<Asset> {

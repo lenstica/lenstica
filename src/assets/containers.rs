@@ -6,7 +6,10 @@
 
 use serde_json::Value;
 
-use super::{Asset, Ctx, FactKey, Found, Status, day_from_epoch, field, json_items, list_with};
+use super::discover::{Ctx, Found, list_with};
+use super::model::{Asset, Status};
+use super::parse::{day_from_epoch, field, json_items};
+use super::vocabulary::FactKey;
 
 pub(super) fn discover(ctx: &Ctx, found: &mut Found) {
     if let Some(docker) = ctx.find("docker") {
@@ -23,7 +26,7 @@ pub(super) fn discover(ctx: &Ctx, found: &mut Found) {
             &["ps", "--all", "--no-trunc", "--format", "{{json .}}"],
         ) {
             for c in json_items(&out) {
-                found.add(docker_container(&c, &engine));
+                found.assets.push(docker_container(&c, &engine));
             }
         }
     }
@@ -37,7 +40,7 @@ pub(super) fn discover(ctx: &Ctx, found: &mut Found) {
         )
     {
         for c in json_items(&out) {
-            found.add(podman_container(&c));
+            found.assets.push(podman_container(&c));
         }
     }
 }

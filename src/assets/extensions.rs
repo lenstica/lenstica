@@ -8,7 +8,10 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use super::{Asset, Ctx, FactKey, Found, TagKey, day_from_epoch, file_name, modified_day, subdirs};
+use super::discover::{Ctx, Found};
+use super::model::Asset;
+use super::parse::{day_from_epoch, file_name, modified_day, subdirs};
+use super::vocabulary::{FactKey, TagKey};
 use crate::paths::{self, home};
 use crate::version::Version;
 
@@ -21,16 +24,12 @@ pub(super) fn discover(_ctx: &Ctx, found: &mut Found) {
         (h.join(".windsurf/extensions"), "Windsurf"),
         (h.join(".vscode-oss/extensions"), "VSCodium"),
     ] {
-        for a in vscode(&dir, editor) {
-            found.add(a);
-        }
+        found.assets.extend(vscode(&dir, editor));
     }
     zed(found);
     for (root, browser) in chromium_roots() {
         if found.readable(&root, browser) {
-            for a in chromium(&root, browser) {
-                found.add(a);
-            }
+            found.assets.extend(chromium(&root, browser));
         }
     }
     let firefox_root = firefox_root();
@@ -39,9 +38,7 @@ pub(super) fn discover(_ctx: &Ctx, found: &mut Found) {
     }
     for profile in subdirs(&firefox_root) {
         if let Ok(text) = std::fs::read_to_string(profile.join("extensions.json")) {
-            for a in firefox(&text, &profile) {
-                found.add(a);
-            }
+            found.assets.extend(firefox(&text, &profile));
         }
     }
 }
@@ -141,7 +138,7 @@ fn zed(found: &mut Found) {
         };
         let get = |k: &str| doc.get(k).and_then(toml::Value::as_str).map(str::to_string);
         let id = get("id").unwrap_or_else(|| file_name(&ext));
-        found.add(
+        found.assets.push(
             Asset::new(
                 format!("Zed:{id}"),
                 get("name").unwrap_or_else(|| id.clone()),

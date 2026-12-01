@@ -16,10 +16,13 @@ use std::path::{Path, PathBuf};
 
 use lenstica_lens::locations;
 
+use super::discover::{Ctx, Found};
+use super::model::Asset;
+use super::parse::{file_name, modified_day, subdirs};
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use super::permissions;
 use super::permissions::{Extension, Grant};
-use super::{Asset, Ctx, FactKey, Found, TagKey, file_name, modified_day, subdirs};
+use super::vocabulary::{FactKey, TagKey};
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use crate::paths::home;
 
@@ -49,9 +52,7 @@ pub(super) fn discover(ctx: &Ctx, found: &mut Found) {
         }
     }
     attach(&mut apps, grants, extensions);
-    for a in apps {
-        found.add(a);
-    }
+    found.assets.extend(apps);
 }
 
 #[cfg(target_os = "linux")]
@@ -72,7 +73,7 @@ pub(super) fn discover(ctx: &Ctx, found: &mut Found) {
                 && let Ok(text) = std::fs::read_to_string(&path)
                 && let Some(a) = desktop_entry(&text, &path, source)
             {
-                found.add(a);
+                found.assets.push(a);
             }
         }
     }
@@ -439,7 +440,7 @@ fn flatpaks(ctx: &Ctx, found: &mut Found) {
             for p in permissions::flatpak(&metadata, &overrides) {
                 a.permit(p);
             }
-            found.add(a);
+            found.assets.push(a);
         }
     }
 }
@@ -474,11 +475,11 @@ fn appimages(found: &mut Found) {
                 .path(&path)
                 .fact_opt(FactKey::Version, version)
                 .fact_opt(FactKey::Updated, modified_day(&path));
-            a.permit(super::Permission::new(
-                super::PermissionKey::Unsandboxed,
+            a.permit(super::model::Permission::new(
+                super::vocabulary::PermissionKey::Unsandboxed,
                 true,
             ));
-            found.add(a);
+            found.assets.push(a);
         }
     }
 }
@@ -486,8 +487,8 @@ fn appimages(found: &mut Found) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::assets::Permission;
-    use crate::assets::PermissionKey;
+    use crate::assets::model::Permission;
+    use crate::assets::vocabulary::PermissionKey;
 
     #[test]
     fn apps_named_in_a_cask_receipt() {

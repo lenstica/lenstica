@@ -20,6 +20,7 @@ use serde::Deserialize;
 use super::shared::{MALWARE_REMEDY, RefreshHours, normalise_name};
 use crate::audit;
 use crate::config::Audit;
+use crate::files;
 use crate::http::{self, Fetched};
 
 pub struct AikidoMalware {
@@ -78,16 +79,14 @@ fn refresh(dir: &Path, file: &str, max_age: Duration, cx: &Context) -> Result<()
     if fresh {
         return Ok(());
     }
-    let scratch = http::Scratch::new(dir, "download")?;
-    let etag = dir.join(format!("{file}.etag"));
+    let etag_path = dir.join(format!("{file}.etag"));
     // Without a list on disk, a 304 would leave nothing to read.
-    if !path.exists() {
-        let _ = fs::remove_file(&etag);
-    }
-    let got = scratch.0.join("list");
-    let new_etag = scratch.0.join("etag");
+    let etag = path
+        .exists()
+        .then(|| fs::read_to_string(&etag_path).ok())
+        .flatten();
     let url = format!("{BASE}/{file}");
-    match http::get_conditional(&url, &got, &etag, &new_etag, cx.search_path)? {
+    match http::get_conditional(&url, etag.as_deref(), dir, cx.search_path)? {
         Fetched::NotModified => {
             // Wait `max_age` before asking again.
             fs::File::options()
@@ -96,13 +95,14 @@ fn refresh(dir: &Path, file: &str, max_age: Duration, cx: &Context) -> Result<()
                 .and_then(|f| f.set_modified(cx.now))
                 .with_context(|| format!("cannot touch {}", path.display()))
         }
-        Fetched::Modified => {
-            let body = fs::read(&got).with_context(|| format!("{url} returned nothing"))?;
-            parse_list(&body).with_context(|| format!("{url} is not a malware list"))?;
-            fs::rename(&got, &path).with_context(|| format!("cannot save {}", path.display()))?;
-            if new_etag.exists() {
-                fs::rename(&new_etag, &etag)
-                    .with_context(|| format!("cannot save {}", etag.display()))?;
+        Fetched::Modified { body, etag } => {
+            parse_list(body.as_bytes()).with_context(|| format!("{url} is not a malware list"))?;
+            files::write_state(&path, &body)?;
+            match etag {
+                Some(etag) => files::write_state(&etag_path, &etag)?,
+                None => {
+                    let _ = fs::remove_file(&etag_path);
+                }
             }
             Ok(())
         }

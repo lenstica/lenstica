@@ -9,8 +9,8 @@
 //! per-version endpoint.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::fs;
-use std::path::{Path, PathBuf};
+use std::ffi::OsStr;
+use std::path::PathBuf;
 
 use anyhow::{Context, Result};
 use chrono::{DateTime, Utc};
@@ -68,8 +68,13 @@ impl<'a> Status<'a> {
     }
 }
 
-pub struct Progress<'a> {
-    pub report: &'a dyn Fn(usize, usize),
+/// What [`Cache::fill`] asks the registries for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Want {
+    /// Publish times only.
+    Dates,
+    /// Publish times, and deprecated/yanked status older than a week.
+    DatesAndStatus,
 }
 
 impl Cache {
@@ -120,7 +125,7 @@ impl Cache {
         self.status.get(&pkg.to_string()).map(|s| Status::parse(s))
     }
 
-    fn needs_fetch(&self, pkg: &Package, now: i64, want_status: bool) -> bool {
+    fn needs_fetch(&self, pkg: &Package, now: i64, want: Want) -> bool {
         let key = pkg.to_string();
         // A name or version the registry did not know waits a day either way.
         let backing_off = self
@@ -128,7 +133,7 @@ impl Cache {
             .get(&key)
             .is_some_and(|t| now - t < RETRY_AFTER_SECS);
         let undated = self.lookup(pkg).is_none() && !backing_off;
-        let stale_status = want_status
+        let stale_status = want == Want::DatesAndStatus
             && !backing_off
             && self
                 .status_checked
@@ -137,25 +142,20 @@ impl Cache {
         undated || stale_status
     }
 
-    /// Fetch what the cache cannot answer: publish times, and with
-    /// `want_status` also deprecated/yanked status older than a week.
+    /// Fetch what the cache cannot answer.
     pub fn fill(
         &mut self,
         wanted: &BTreeSet<Package>,
         cfg: &Audit,
-        search: &std::ffi::OsStr,
+        search: &OsStr,
         now: DateTime<Utc>,
-        progress: Option<&Progress>,
-        want_status: bool,
+        want: Want,
     ) -> Result<()> {
         let now_ts = now.timestamp();
         // npm and crates.io answer every version of a name in one document.
         let mut by_name: BTreeMap<(Ecosystem, String), Vec<Package>> = BTreeMap::new();
         let mut jobs: Vec<Job> = Vec::new();
-        for pkg in wanted
-            .iter()
-            .filter(|p| self.needs_fetch(p, now_ts, want_status))
-        {
+        for pkg in wanted.iter().filter(|p| self.needs_fetch(p, now_ts, want)) {
             match pkg.ecosystem {
                 Ecosystem::Npm | Ecosystem::Crates => by_name
                     .entry((pkg.ecosystem, pkg.name.clone()))
@@ -206,16 +206,13 @@ impl Cache {
         if jobs.is_empty() {
             return Ok(());
         }
-        let scratch = http::Scratch::new(&paths::state_dir(), "fetch")?;
-        let total = jobs.len();
-        let mut done = 0;
         for chunk in jobs.chunks(BATCH) {
             let urls: Vec<String> = chunk.iter().map(|j| j.url.clone()).collect();
-            http::get_batch(&urls, &scratch.0, search)?;
-            for (i, job) in chunk.iter().enumerate() {
-                let file = scratch.0.join(i.to_string());
-                self.absorb(job, &file, now_ts);
-                let _ = fs::remove_file(&file);
+            let bodies = http::get_many(&urls, &[], &paths::state_dir(), search)?;
+            for (job, body) in chunk.iter().zip(bodies) {
+                if let Some(body) = body {
+                    self.absorb(job, &body, now_ts);
+                }
                 for p in &job.pkgs {
                     let key = p.to_string();
                     if self.lookup(p).is_none() {
@@ -225,20 +222,13 @@ impl Cache {
                     }
                 }
             }
-            done += chunk.len();
-            if let Some(p) = progress {
-                (p.report)(done, total);
-            }
             self.save()?;
         }
         Ok(())
     }
 
-    /// Record what one response says; a missing or unusable response records nothing.
-    fn absorb(&mut self, job: &Job, file: &Path, now: i64) {
-        let Ok(body) = fs::read_to_string(file) else {
-            return;
-        };
+    /// Record what one response says; an unusable response records nothing.
+    fn absorb(&mut self, job: &Job, body: &str, now: i64) {
         match job.pkgs[0].ecosystem {
             Ecosystem::Crates => {
                 // One JSON object per line, one line per published version.
@@ -266,7 +256,7 @@ impl Cache {
                 }
             }
             Ecosystem::Npm => {
-                let Ok(doc) = serde_json::from_str::<Packument>(&body) else {
+                let Ok(doc) = serde_json::from_str::<Packument>(body) else {
                     return;
                 };
                 for p in &job.pkgs {
@@ -287,7 +277,7 @@ impl Cache {
                 }
             }
             Ecosystem::Pypi => {
-                let Ok(doc) = serde_json::from_str::<PypiRelease>(&body) else {
+                let Ok(doc) = serde_json::from_str::<PypiRelease>(body) else {
                     return;
                 };
                 let key = job.pkgs[0].to_string();

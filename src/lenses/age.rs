@@ -6,7 +6,8 @@ use anyhow::Result;
 use lenstica_lens::{Category, Context, Finding, Lens, Report, Severity, topic};
 
 use super::shared::{self, plural};
-use crate::audit::{self, Kind, registry::Cache};
+use crate::audit::registry::{Cache, Want};
+use crate::audit::{self, Kind};
 use crate::config::Config;
 
 pub struct PackageAge {
@@ -42,7 +43,7 @@ impl Lens for PackageAge {
         let mut errors = inventory.collected.errors.clone();
         if !cx.offline {
             let wanted = audit::undated(sources, cfg);
-            if let Err(e) = cache.fill(&wanted, &cfg.audit, &ctx.search, ctx.now, None, false) {
+            if let Err(e) = cache.fill(&wanted, &cfg.audit, &ctx.search, ctx.now, Want::Dates) {
                 errors.push(format!("{e:#}"));
             }
         }

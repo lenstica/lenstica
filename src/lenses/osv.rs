@@ -306,22 +306,19 @@ fn refresh_advisories(
         })
         .map(|(id, _)| id)
         .collect();
-    let scratch = http::Scratch::new(&cx.state_dir, "advisories")?;
     for chunk in missing.chunks(DETAIL_BATCH) {
         let urls: Vec<String> = chunk
             .iter()
             .map(|id| format!("{API}/v1/vulns/{id}"))
             .collect();
-        http::get_batch(&urls, &scratch.0, cx.search_path)?;
-        for i in 0..chunk.len() {
-            let file = scratch.0.join(i.to_string());
-            if let Some(adv) = files::read_json::<Value>(&file)
+        for body in http::get_many(&urls, &[], &cx.state_dir, cx.search_path)?.flatten() {
+            if let Some(adv) = serde_json::from_str::<Value>(&body)
+                .ok()
                 .as_ref()
                 .and_then(parse_advisory)
             {
                 cache.advisories.insert(adv.id.clone(), adv);
             }
-            let _ = std::fs::remove_file(&file);
         }
         cache.save(&cx.state_dir)?;
     }

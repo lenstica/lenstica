@@ -9,10 +9,8 @@ use anyhow::Result;
 use lenstica_lens::{Category, Context, Finding, Lens, Report, Severity, topic};
 
 use super::shared;
-use crate::audit::{
-    self,
-    registry::{Cache, Status},
-};
+use crate::audit;
+use crate::audit::registry::{Cache, Status, Want};
 use crate::config::Config;
 
 pub struct Deprecated {
@@ -53,7 +51,13 @@ impl Lens for Deprecated {
             .collect();
         let mut passing = Vec::new();
         if !cx.offline
-            && let Err(e) = cache.fill(&wanted, &cfg.audit, &ctx.search, ctx.now, None, true)
+            && let Err(e) = cache.fill(
+                &wanted,
+                &cfg.audit,
+                &ctx.search,
+                ctx.now,
+                Want::DatesAndStatus,
+            )
         {
             passing.push(format!("registry lookups: {e:#}"));
         }

@@ -35,7 +35,7 @@ use serde_json::Value;
 use super::shared::{self, plural};
 use crate::audit;
 use crate::audit::lockfiles::{Ecosystem, Package};
-use crate::audit::registry::{Cache as RegistryCache, RETRY_AFTER_SECS};
+use crate::audit::registry::{Cache as RegistryCache, RETRY_AFTER_SECS, Want};
 use crate::config::Config;
 use crate::duration::humanize;
 use crate::exec;
@@ -452,14 +452,7 @@ fn tools(cfg: &Config, ctx: &Ctx, by_brew: bool, by_rustup: bool) -> Vec<Item> {
 
 /// GET each URL; the body of each response, `None` where it failed.
 fn fetch(urls: &[String], extra: &[&str], ctx: &Ctx, dir: &Path) -> Result<Vec<Option<String>>> {
-    if urls.is_empty() {
-        return Ok(Vec::new());
-    }
-    let scratch = http::Scratch::new(dir, "fetch")?;
-    http::get_batch_with(urls, &scratch.0, &ctx.search, extra)?;
-    Ok((0..urls.len())
-        .map(|i| fs::read_to_string(scratch.0.join(i.to_string())).ok())
-        .collect())
+    Ok(http::get_many(urls, extra, dir, &ctx.search)?.collect())
 }
 
 /// Look up `items` with one batch of requests: `url` names each request, and
@@ -504,7 +497,7 @@ fn fill(
         })
         .collect();
     if !packages.is_empty()
-        && let Err(e) = registry.fill(&packages, &cfg.audit, &ctx.search, ctx.now, None, false)
+        && let Err(e) = registry.fill(&packages, &cfg.audit, &ctx.search, ctx.now, Want::Dates)
     {
         problems.push(format!("package registries: {e:#}"));
     }

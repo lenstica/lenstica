@@ -4,6 +4,17 @@ Issues and pull requests are welcome. Please open an issue before a large change
 
 What you contribute is under [Apache 2.0](LICENSE), the project's licence, as its section 5 sets out; there is no CLA to sign.
 
+## Issues
+
+New issues start with `status/needs-triage`. Triage gives each one:
+
+- a **type**: Bug, Feature, or Task (docs, releases and repository work)
+- one **status**: `status/idea` (worth recording, not yet agreed), `status/later` or `status/next` (agreed, as in [ROADMAP.md](ROADMAP.md)), `status/now` (being built), or `status/needs-decision`
+- a **category** for what it finds, matching the app's categories (`category/packages`, `category/secrets`…), and an **area** for where the work lands (`area/window`, `area/cli`, `area/core`…)
+- `os/macos`, `os/windows` or `os/linux` only when it's specific to one system
+
+An issue that waits on another is marked as blocked by it. Closing one says why: completed, not planned, or a duplicate.
+
 ## Building
 
 ```sh

@@ -113,6 +113,8 @@
           : t("settings.updates.downloadingProgress", { version: u.version, percent: Math.round(u.progress * 100) });
       case "ready":
         return t("settings.updates.ready", { version: u.version });
+      case "updated":
+        return t("settings.updates.updated", { version: u.version, from: u.from });
       case "failed":
         return t("settings.updates.failed", { error: u.error });
     }
@@ -262,7 +264,7 @@
                       <Button onclick={() => post({ type: "restartToUpdate" })}>{t("settings.updates.restart")}</Button>
                     {:else if u.kind === "available"}
                       <Button onclick={() => post({ type: "checkUpdates", now: true })}>{t("settings.updates.installNow")}</Button>
-                    {:else if u.kind === "idle" || u.kind === "upToDate" || u.kind === "failed"}
+                    {:else if u.kind === "idle" || u.kind === "upToDate" || u.kind === "failed" || u.kind === "updated"}
                       <Button onclick={() => post({ type: "checkUpdates" })}>{t("settings.updates.check")}</Button>
                     {/if}
                   </FieldRow>

@@ -106,7 +106,9 @@ export type UpdateStatus =
   | { kind: "available"; version: string; due: string | null }
   | { kind: "downloading"; version: string; progress: number | null }
   | { kind: "ready"; version: string }
-  | { kind: "failed"; error: string };
+  | { kind: "failed"; error: string }
+  /** The first start of a new version: `from` is the one it replaced. */
+  | { kind: "updated"; version: string; from: string };
 
 export interface Repo {
   path: string;

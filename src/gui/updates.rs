@@ -10,7 +10,7 @@
 //! Update. A newer release still inside the cooldown shows in Settings, which
 //! can install it sooner. The window hears how it is going as `updates` events.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration as StdDuration;
@@ -157,13 +157,8 @@ fn note_updating() {
 /// The first start after an update: says so in the window's Updates section
 /// and returns true, so the window opens there. Otherwise false.
 pub fn after_update(app: &AppHandle) -> bool {
-    let path = updating_from();
-    let Ok(from) = std::fs::read_to_string(&path) else {
-        return false;
-    };
-    let _ = std::fs::remove_file(&path);
     let version = env!("CARGO_PKG_VERSION");
-    let Some(from) = replaced(&from, version) else {
+    let Some(from) = take_replaced(&updating_from(), version) else {
         return false;
     };
     set(
@@ -174,6 +169,14 @@ pub fn after_update(app: &AppHandle) -> bool {
         },
     );
     true
+}
+
+/// The version an update replaced, from the note left as it was installed.
+/// The note is read once, so only the first start after an update says so.
+fn take_replaced(note: &Path, current: &str) -> Option<String> {
+    let noted = std::fs::read_to_string(note).ok()?;
+    let _ = std::fs::remove_file(note);
+    replaced(&noted, current)
 }
 
 /// The version an update replaced, from what was noted before installing it;
@@ -488,6 +491,32 @@ mod tests {
         // Still the same version: the update didn't happen.
         assert_eq!(replaced("0.1.0-alpha.2", "0.1.0-alpha.2"), None);
         assert_eq!(replaced("  ", "0.1.0-alpha.2"), None);
+    }
+
+    #[test]
+    fn only_the_first_start_after_an_update_opens_the_window() {
+        let dir = std::env::temp_dir().join(format!("lenstica-updated-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let note = dir.join("updating-from");
+
+        // Updated: said once, then never again.
+        std::fs::write(&note, "0.1.0-alpha.3").unwrap();
+        assert_eq!(
+            take_replaced(&note, "0.1.0-alpha.4").as_deref(),
+            Some("0.1.0-alpha.3")
+        );
+        assert!(!note.exists());
+        assert_eq!(take_replaced(&note, "0.1.0-alpha.4"), None);
+
+        // The install failed, or the old version was put back: this version
+        // noted itself, so nothing opens, and the note is gone.
+        std::fs::write(&note, "0.1.0-alpha.3").unwrap();
+        assert_eq!(take_replaced(&note, "0.1.0-alpha.3"), None);
+        assert!(!note.exists());
+
+        // Nothing noted: an ordinary start.
+        assert_eq!(take_replaced(&note, "0.1.0-alpha.4"), None);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

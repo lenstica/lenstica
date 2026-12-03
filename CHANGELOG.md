@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.1.0-alpha.4](https://github.com/lenstica/lenstica/compare/v0.1.0-alpha.3...v0.1.0-alpha.4) (2026-12-03)
+
+### Features
+
+- **site:** tell search engines through IndexNow after each deploy ([#174](https://github.com/lenstica/lenstica/pull/174))
+
+### Fixes
+
+- **release:** no second release pull request for an untagged version, and a pinned Rust ([#182](https://github.com/lenstica/lenstica/pull/182))
+- crashes, races and stale state in the menu bar app and the window ([#181](https://github.com/lenstica/lenstica/pull/181))
+- **release:** releases built from checked sources only, and never half-published ([#180](https://github.com/lenstica/lenstica/pull/180))
+- **security:** repositories can't steer curl or git, no secrets in findings, a narrower window ([#179](https://github.com/lenstica/lenstica/pull/179))
+
 ## [0.1.0-alpha.3](https://github.com/lenstica/lenstica/compare/v0.1.0-alpha.2...v0.1.0-alpha.3) (2026-12-01)
 
 ### Features

@@ -386,6 +386,7 @@ mod tests {
                 "categories",
                 "prompts",
                 "managers",
+                "changes",
                 "agent",
                 "configPath",
                 "configError",

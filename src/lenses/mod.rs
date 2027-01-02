@@ -13,7 +13,7 @@ mod cvss;
 mod deprecated;
 mod external;
 pub(crate) mod homebrew;
-mod managers;
+pub(crate) mod managers;
 mod osv;
 pub mod ports;
 mod projects;

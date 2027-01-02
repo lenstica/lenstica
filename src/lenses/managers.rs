@@ -13,6 +13,8 @@ use crate::files;
 use crate::managers::{self, Action, ManagerId, ManagerStatus, Mode, State};
 use crate::report::{self, describe};
 
+pub(crate) const ID: &str = "package-managers";
+
 pub struct Managers {
     cfg: Arc<Config>,
 }
@@ -108,7 +110,7 @@ fn new_arrivals(cx: &Context, present: &[(String, String)]) -> Vec<String> {
 
 impl Lens for Managers {
     fn id(&self) -> &str {
-        "package-managers"
+        ID
     }
     fn title(&self) -> &str {
         "Package managers"

@@ -149,18 +149,23 @@ pub struct ChangeView {
     pub setting: Setting,
     pub name: &'static str,
     pub key: &'static str,
+    pub file: String,
     /// What was there before; none when it was not set.
     pub before: Option<String>,
+    /// An earlier version's, most likely: not sure enough for Undo all.
+    pub unsure: bool,
 }
 
-impl From<(&Setting, &Change)> for ChangeView {
-    fn from((setting, change): (&Setting, &Change)) -> Self {
-        let (name, key) = setting.names();
+impl From<&Change> for ChangeView {
+    fn from(change: &Change) -> Self {
+        let (name, key) = change.setting.names();
         Self {
-            setting: *setting,
+            setting: change.setting,
             name,
             key,
+            file: crate::paths::tilde(&change.file),
             before: change.before().map(str::to_string),
+            unsure: change.unsure,
         }
     }
 }

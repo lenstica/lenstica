@@ -12,10 +12,10 @@ use lenstica_lens::{
 
 use crate::config::Config;
 use crate::exec;
-use crate::files::{self, Key};
-use crate::managers::npm;
+use crate::files;
+use crate::managers::{npm, yarn};
 use crate::paths;
-use crate::undo::{self, Place, Setting};
+use crate::undo::{self, Setting};
 use crate::version::Version;
 
 pub struct InstallScripts {
@@ -31,31 +31,8 @@ impl InstallScripts {
     }
 }
 
-fn yarnrc() -> PathBuf {
-    paths::home().join(".yarnrc.yml")
-}
-
-const NPM_KEY: &str = "ignore-scripts";
-const YARN_KEY: &str = "enableScripts";
-
-pub(crate) fn npm_place() -> Place {
-    Place {
-        path: npm::user_config(),
-        keys: vec![Key::Ini(None, NPM_KEY)],
-    }
-}
-
-pub(crate) fn yarn_place() -> Place {
-    Place {
-        path: yarnrc(),
-        keys: vec![Key::Yaml(YARN_KEY)],
-    }
-}
-
-/// Put npm's setting back as it was: `None`, not set.
-pub(crate) fn restore_npm(npm: &Path, search: &OsStr, before: Option<&str>) -> Result<()> {
-    npm::set(npm, search, NPM_KEY, before)
-}
+pub(crate) const NPM_KEY: &str = "ignore-scripts";
+pub(crate) const YARN_KEY: &str = "enableScripts";
 
 /// A manager that runs dependency install scripts, and how to stop it.
 struct Open {
@@ -76,23 +53,30 @@ fn npm_runs_scripts(npm: &Path, search: &OsStr) -> Result<bool> {
 }
 
 fn yarn_runs_scripts() -> Result<bool> {
-    let src = files::read_optional(&yarnrc())?.unwrap_or_default();
-    Ok(files::yaml_get_top(&src, "enableScripts").as_deref() != Some("false"))
+    let src = files::read_optional(&yarn::rc_path())?.unwrap_or_default();
+    Ok(files::yaml_get_top(&src, YARN_KEY).as_deref() != Some("false"))
 }
 
-fn block(id: &str, search: &OsStr) -> Result<String> {
+/// `automatic`: for `install_scripts.block`, not asked for by a click.
+fn block(id: &str, search: &OsStr, automatic: bool) -> Result<String> {
+    let allowed = |cfg: &Config| !automatic || cfg.install_scripts.block;
     match id {
         "npm" => {
             let npm = exec::find("npm", search).context("npm is not installed")?;
-            undo::noting(Setting::NpmScripts, &npm_place(), || {
-                npm::set(&npm, search, NPM_KEY, Some("true"))
-            })?;
+            let write = || npm::set(&npm, search, NPM_KEY, "true");
+            undo::noting(
+                Setting::NpmScripts,
+                &npm::user_config(),
+                "true",
+                allowed,
+                write,
+            )?;
             Ok("npm: set ignore-scripts=true".to_string())
         }
         "yarn" => {
-            let path = yarnrc();
-            let src = files::read_optional(&path)?.unwrap_or_default();
-            undo::noting(Setting::YarnScripts, &yarn_place(), || {
+            let path = yarn::rc_path();
+            undo::noting(Setting::YarnScripts, &path, "false", allowed, || {
+                let src = files::read_optional(&path)?.unwrap_or_default();
                 files::write_atomic(&path, &files::yaml_set_top(&src, YARN_KEY, "false"))
             })?;
             Ok("Yarn: set enableScripts: false".to_string())
@@ -139,7 +123,7 @@ impl Lens for InstallScripts {
                     id: "yarn",
                     name: "Yarn",
                     setting: "enableScripts: false",
-                    path: yarnrc(),
+                    path: yarn::rc_path(),
                     error: None,
                 });
             } else if modern {
@@ -163,7 +147,7 @@ impl Lens for InstallScripts {
 
         let mut actions = Vec::new();
         if self.block {
-            open.retain_mut(|o| match block(o.id, search) {
+            open.retain_mut(|o| match block(o.id, search, true) {
                 Ok(done) => {
                     actions.push(format!("Blocked install scripts. {done}."));
                     false
@@ -224,12 +208,12 @@ impl Lens for InstallScripts {
             .summary(summary)
             .passing(passing)
             .actions(actions)
-            .watch(vec![locations::npmrc(), yarnrc()]))
+            .watch(vec![locations::npmrc(), yarn::rc_path()]))
     }
 
     fn fix(&self, cx: &Context, finding: &Finding) -> Result<String> {
         match finding.key.strip_prefix("open|") {
-            Some(id) => block(id, cx.search_path),
+            Some(id) => block(id, cx.search_path, false),
             None => bail!("nothing to apply for {}", finding.key),
         }
     }

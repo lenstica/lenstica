@@ -210,9 +210,9 @@ enum Action {
         enabled: bool,
     },
     Apply,
-    /// Put back one setting Lenstica changed, or all of them.
+    /// Put back these settings Lenstica changed, or all of them when empty.
     Undo {
-        setting: Option<Setting>,
+        settings: Vec<Setting>,
     },
     TestNotification,
     InstallSkill,
@@ -424,7 +424,7 @@ fn handle(app: &AppHandle, action: Action) -> Result<()> {
             super::refresh(app);
         }
         Action::Apply => state.send(Request::ApplyAll)?,
-        Action::Undo { setting } => state.send(Request::Undo(setting))?,
+        Action::Undo { settings } => state.send(Request::Undo(settings))?,
         Action::TestNotification => {
             crate::notify::send(&t!("notify.title"), &t!("notify.test"))?;
         }

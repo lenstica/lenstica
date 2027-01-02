@@ -280,7 +280,8 @@ fn update(edit: impl FnOnce(&mut Changes)) -> Result<()> {
     })
 }
 
-/// Every change Lenstica made and has not undone.
+/// Every change Lenstica made and has not undone, for Settings.
+#[cfg(feature = "tray")]
 pub fn changes() -> Vec<Change> {
     load().made
 }

@@ -275,9 +275,21 @@ pub(crate) fn print_undone(done: &[Undone]) {
                 s.dim("="),
                 format!("changed since, left as it is: {}", shown(now)),
             ),
+            Outcome::Unsure { now } => (
+                s.yellow("?"),
+                format!(
+                    "{now}, most likely set by an earlier Lenstica: `lenstica undo {}` removes it",
+                    u.setting
+                ),
+            ),
             Outcome::Failed { error } => (s.red("✗"), format!("failed: {error}")),
         };
-        println!("  {mark} {} {}  {text}", u.name, s.dim(u.key));
+        println!(
+            "  {mark} {} {}  {text}  {}",
+            u.name,
+            s.dim(u.key),
+            s.dim(&u.file)
+        );
     }
 }
 

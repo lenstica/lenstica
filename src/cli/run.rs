@@ -209,16 +209,19 @@ fn apply(only: &[ManagerId], dry_run: bool, json: bool) -> Result<ExitCode> {
 fn undo_cmd(only: &[Setting], dry_run: bool, json: bool) -> Result<ExitCode> {
     let cfg = Config::load()?;
     let ctx = Ctx::new(&cfg);
-    undo::note_earlier(&cfg, &ctx)?;
     let done = if dry_run {
-        undo::preview(only)?
+        undo::preview(only, &cfg, &ctx)?
     } else {
-        undo::undo_all(only, &ctx)?
+        undo::note_earlier(&cfg, &ctx)?;
+        undo::undo_all(only)?
     };
     if json {
         print_json(&done)?;
     } else {
         print_undone(&done);
+        if only.is_empty() && !dry_run {
+            println!("Lenstica sets nothing by itself from now on (`monitor.auto_apply`).");
+        }
     }
     Ok(exit(done.iter().any(|u| {
         matches!(u.outcome, undo::Outcome::Failed { .. })

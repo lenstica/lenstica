@@ -74,8 +74,11 @@ export interface Change {
   setting: string;
   name: string;
   key: string;
+  file: string;
   /** Null when it was not set. */
   before: string | null;
+  /** An earlier version's, most likely: Undo all leaves it. */
+  unsure: boolean;
 }
 
 export type PromptKind = "finding" | "findings" | "item";

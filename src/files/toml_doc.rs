@@ -32,14 +32,25 @@ fn toml_value(src: &str, keys: &[&str]) -> Result<Option<Value>> {
     }))
 }
 
-/// `src` without the value at `keys`, nor the tables that held nothing else.
-pub fn toml_remove(src: &str, keys: &[&str]) -> Result<String> {
+/// Whether the table at `keys` is there.
+pub fn toml_has_table(src: &str, keys: &[&str]) -> Result<bool> {
+    let doc: DocumentMut = src.parse().context("invalid TOML")?;
+    let mut item = Some(doc.as_item());
+    for key in keys {
+        item = item.and_then(|i| i.get(key));
+    }
+    Ok(item.is_some())
+}
+
+/// `src` without the value at `keys`, nor, with `tables`, the tables that held
+/// nothing else.
+pub fn toml_remove(src: &str, keys: &[&str], tables: bool) -> Result<String> {
     let mut doc: DocumentMut = src.parse().context("invalid TOML")?;
-    remove(doc.as_table_mut(), keys);
+    remove(doc.as_table_mut(), keys, tables);
     Ok(doc.to_string())
 }
 
-fn remove(table: &mut dyn TableLike, keys: &[&str]) {
+fn remove(table: &mut dyn TableLike, keys: &[&str], tables: bool) {
     match keys {
         [] => {}
         [last] => {
@@ -49,8 +60,8 @@ fn remove(table: &mut dyn TableLike, keys: &[&str]) {
             let Some(inner) = table.get_mut(key).and_then(Item::as_table_like_mut) else {
                 return;
             };
-            remove(inner, rest);
-            if inner.is_empty() {
+            remove(inner, rest, tables);
+            if tables && inner.is_empty() {
                 table.remove(key);
             }
         }

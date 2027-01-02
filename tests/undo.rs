@@ -115,7 +115,7 @@ fn a_file_lenstica_made_goes_again() {
         assert_eq!(of(&undone, fake.id())["to"], serde_json::Value::Null);
         assert_eq!(sb.setting(fake), None, "{}", fake.id());
     }
-    for fake in Fake::FILE_BASED {
+    for fake in Sandbox::platform_fakes() {
         let file = sb.manager_file(fake);
         assert!(
             !file.exists() && !backup(&file).exists(),
@@ -186,10 +186,8 @@ fn install_scripts_and_homebrew_go_back_too() {
         assert_eq!(of(&undone, "npm-scripts")["to"], serde_json::Value::Null);
     }
     assert_eq!(read(&brew), "HOMEBREW_NO_ANALYTICS=1\n");
-    if !cfg!(windows) {
-        // npm leaves its file behind, empty.
-        assert_eq!(read(&sb.manager_file(Fake::Npm)), "");
-    }
+    // npm's file was not there before.
+    assert!(!sb.manager_file(Fake::Npm).exists());
     assert_eq!(
         read(&sb.manager_file(Fake::Yarn)),
         before[&sb.manager_file(Fake::Yarn)].clone().unwrap()
@@ -201,31 +199,50 @@ fn install_scripts_and_homebrew_go_back_too() {
     );
 }
 
-/// Where an earlier version set the cooldown and kept no note of it.
+/// What changes.json keeps, to look into or to change as a crash would.
+fn journal(sb: &Sandbox) -> PathBuf {
+    sb.state_home.join("lenstica").join("changes.json")
+}
+
+/// A machine where an earlier version set the cooldown and kept no note of it.
+fn set_by_an_earlier_version(name: &str) -> Sandbox {
+    let sb = Sandbox::new(name);
+    sb.write_config(&BASE_CONFIG.replace("auto_apply = false", "auto_apply = true"));
+    write(&sb.manager_file(Fake::Uv), "exclude-newer = \"1 day\"\n");
+    // Set by hand: there is no backup, so Lenstica did not write it.
+    write(
+        &sb.manager_file(Fake::Yarn),
+        "npmMinimalAgeGate: 10080\nenableScripts: false\n",
+    );
+    sb.run(&["check", "package-managers", "--offline"]).ok();
+    std::fs::remove_file(journal(&sb)).unwrap();
+    sb
+}
+
 #[test]
 fn what_an_earlier_version_set_can_be_undone() {
-    let sb = Sandbox::new("undo-earlier");
-    sb.write_config(&BASE_CONFIG.replace("auto_apply = false", "auto_apply = true"));
-    let uv = sb.manager_file(Fake::Uv);
-    write(&uv, "exclude-newer = \"1 day\"\n");
-    // Someone's own, set by hand: there is no backup, so Lenstica did not write it.
-    write(&sb.manager_file(Fake::Yarn), "npmMinimalAgeGate: 10080\n");
-    sb.run(&["check", "package-managers", "--offline"]).ok();
-    std::fs::remove_file(sb.state_home.join("lenstica").join("changes.json")).unwrap();
-
+    let sb = set_by_an_earlier_version("undo-earlier");
     let undone = undo(&sb, &[]);
     assert_eq!(of(&undone, "uv")["to"], "1 day");
-    assert_eq!(read(&uv), "exclude-newer = \"1 day\"\n");
+    assert_eq!(
+        read(&sb.manager_file(Fake::Uv)),
+        "exclude-newer = \"1 day\"\n"
+    );
     assert!(
         undone
             .as_array()
             .unwrap()
             .iter()
-            .all(|u| u["setting"] != "yarn")
+            .all(|u| u["setting"] != "yarn" && u["setting"] != "yarn-scripts"),
+        "{undone:#}"
     );
     assert_eq!(sb.setting(Fake::Yarn), Some(Fake::Yarn.target(7)));
     if !cfg!(windows) {
-        assert_eq!(of(&undone, "npm")["to"], serde_json::Value::Null);
+        // npm was changed with its own command, so there is no proof that it
+        // was Lenstica: only asked for by name.
+        assert_eq!(of(&undone, "npm")["action"], "unsure");
+        assert_eq!(sb.setting(Fake::Npm), Some(Fake::Npm.target(7)));
+        assert_eq!(of(&undo(&sb, &["npm"]), "npm")["action"], "undone");
         assert_eq!(sb.setting(Fake::Npm), None);
     }
 
@@ -233,5 +250,88 @@ fn what_an_earlier_version_set_can_be_undone() {
     let sb = Sandbox::new("undo-fresh");
     sb.write_config(&BASE_CONFIG.replace("auto_apply = false", "auto_apply = true"));
     write(&sb.manager_file(Fake::Uv), "exclude-newer = \"7 days\"\n");
+    sb.run(&["check", "install-scripts", "--offline"]);
     assert_eq!(undo(&sb, &[]), serde_json::json!([]));
+}
+
+#[test]
+fn a_dry_run_writes_nothing_and_says_what_undo_would_do() {
+    let sb = set_by_an_earlier_version("undo-dry");
+    let (before, config) = (files(&sb), sb.read_config());
+    let run = sb.run(&["undo", "--dry-run", "--json"]);
+    run.ok();
+    assert_eq!(of(&run.json(), "uv")["action"], "would_undo");
+    assert!(!journal(&sb).exists());
+    assert_eq!((files(&sb), sb.read_config()), (before, config));
+
+    write(&sb.manager_file(Fake::Uv), "exclude-newer = \"30 days\"\n");
+    std::fs::remove_file(sb.manager_file(Fake::Bun)).unwrap();
+    sb.run(&["apply", "bun"]).ok();
+    write(
+        &sb.manager_file(Fake::Bun),
+        "[install]\nminimumReleaseAge = 1\n",
+    );
+    let run = sb.run(&["undo", "--dry-run", "--json"]);
+    assert_eq!(of(&run.json(), "bun")["action"], "changed_since");
+}
+
+#[test]
+fn an_empty_file_stays_and_a_link_stays_a_link() {
+    let sb = Sandbox::new("undo-empty");
+    let dotfiles = sb.home.join("dotfiles");
+    for fake in Sandbox::platform_fakes() {
+        let file = sb.manager_file(fake);
+        write(&file, "");
+        #[cfg(unix)]
+        if matches!(fake, Fake::Npm | Fake::Uv) {
+            let target = dotfiles.join(fake.id());
+            write(&target, "");
+            std::fs::remove_file(&file).unwrap();
+            std::os::unix::fs::symlink(&target, &file).unwrap();
+        }
+    }
+    sb.run(&["apply"]).ok();
+    undo(&sb, &[]);
+    for fake in Sandbox::platform_fakes() {
+        let file = sb.manager_file(fake);
+        assert_eq!(read(&file).trim(), "", "{}", fake.id());
+        let link = cfg!(unix) && matches!(fake, Fake::Npm | Fake::Uv);
+        assert_eq!(file.is_symlink(), link, "{}", fake.id());
+    }
+    #[cfg(unix)]
+    assert_eq!(read(&dotfiles.join("npm")), "");
+}
+
+/// Cargo reads `config` over `config.toml` once there is one.
+#[test]
+fn only_the_file_lenstica_changed_is_put_back() {
+    let sb = Sandbox::new("undo-moved");
+    sb.run(&["apply", "cargo"]).ok();
+    let changed = sb.manager_file(Fake::Cargo);
+    let other = changed.with_file_name("config");
+    let own = "[registry]\nglobal-min-publish-age = \"7 days\"\n";
+    write(&other, own);
+    assert_eq!(of(&undo(&sb, &[]), "cargo")["action"], "undone");
+    assert!(!changed.exists());
+    assert_eq!(read(&other), own);
+}
+
+#[test]
+fn a_change_interrupted_half_way_can_be_undone() {
+    let sb = Sandbox::new("undo-crash");
+    let uv = sb.manager_file(Fake::Uv);
+    write(&uv, "exclude-newer = \"1 day\"\n");
+    sb.run(&["apply", "uv", "bun"]).ok();
+    // As left by a crash before the write was confirmed, and before it was made.
+    let mut kept: serde_json::Value = serde_json::from_str(&read(&journal(&sb))).unwrap();
+    for change in kept["made"].as_array_mut().unwrap() {
+        change["after"] = serde_json::Value::Null;
+    }
+    write(&journal(&sb), &kept.to_string());
+    std::fs::remove_file(sb.manager_file(Fake::Bun)).unwrap();
+    let undone = undo(&sb, &[]);
+    assert_eq!(of(&undone, "uv")["to"], "1 day");
+    assert_eq!(read(&uv), "exclude-newer = \"1 day\"\n");
+    assert_eq!(of(&undone, "bun")["action"], "changed_since");
+    assert!(!sb.manager_file(Fake::Bun).exists());
 }

@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use toml_edit::Value;
@@ -7,7 +7,6 @@ use super::{Ctx, Manager, ManagerId, Spec, Tool, days_text, toml_file_get};
 use crate::duration::DAY;
 use crate::files::{self, Key};
 use crate::paths;
-use crate::undo::Place;
 use crate::version::Version;
 
 /// Cargo >= 1.100: `[registry] global-min-publish-age = "7 days"` in
@@ -57,11 +56,11 @@ impl Manager for Cargo {
     fn accepts(&self, _raw: &str) -> bool {
         true
     }
-    fn place(&self, _tool: &Tool) -> Place {
-        Place {
-            path: config_file(),
-            keys: vec![Key::Toml(&GLOBAL), Key::Toml(&CRATES_IO)],
-        }
+    fn location(&self, _tool: &Tool) -> PathBuf {
+        config_file()
+    }
+    fn keys(&self, _file: &Path) -> Vec<Key> {
+        vec![Key::Toml(&GLOBAL), Key::Toml(&CRATES_IO)]
     }
     fn read(&self, _tool: &Tool, _ctx: &Ctx) -> Result<Option<String>> {
         let path = config_file();

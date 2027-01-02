@@ -642,8 +642,8 @@
   },
   "settings": {
     "catch": {
-      "uv": "Its cooldown gets into a project's uv.lock, and breaks the check for others",
-      "pip": "Its cooldown stops pip 26.0 from installing, in every Python here"
+      "uv": "Changes a shared project's uv.lock, so it can fail for your teammates",
+      "pip": "Stops pip 26.0 from installing anything, in every Python here"
     },
     "title": "Settings",
     "editFile": "Edit settings file…",

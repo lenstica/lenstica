@@ -278,6 +278,7 @@ fn a_dry_run_writes_nothing_and_says_what_undo_would_do() {
 #[test]
 fn an_empty_file_stays_and_a_link_stays_a_link() {
     let sb = Sandbox::new("undo-empty");
+    #[cfg(unix)]
     let dotfiles = sb.home.join("dotfiles");
     for fake in Sandbox::platform_fakes() {
         let file = sb.manager_file(fake);

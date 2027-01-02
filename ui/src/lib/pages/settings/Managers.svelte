@@ -9,7 +9,7 @@
   import IconButton from "../../components/IconButton.svelte";
   import SectionHeading from "../../components/SectionHeading.svelte";
   import Switch from "../../components/Switch.svelte";
-  import { t } from "../../i18n/index.svelte";
+  import { t, tOr } from "../../i18n/index.svelte";
   import { model } from "../../model.svelte";
   import SettingsGroup from "./SettingsGroup.svelte";
 </script>
@@ -21,7 +21,7 @@
   <SectionHeading level={3} title={t("settings.groups.managed")} note={t("settings.groups.managedNote")} action={applyNow} />
   <Card>
     {#each model.state!.managers as mgr (mgr.id)}
-      <FieldRow label={mgr.name} note={mgr.enabled ? null : t("settings.fields.leftAlone")}>
+      <FieldRow label={mgr.name} note={mgr.byChoice ? tOr(`settings.catch.${mgr.id}`, "") : mgr.enabled ? null : t("settings.fields.leftAlone")}>
         <Switch
           checked={mgr.enabled}
           label={mgr.enabled ? t("settings.fields.leave", { name: mgr.name }) : t("settings.fields.manage", { name: mgr.name })}

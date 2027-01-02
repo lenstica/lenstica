@@ -254,7 +254,7 @@ fn disabled_and_unselected_managers_are_left_alone() {
     let sb = Sandbox::new("disabled");
     sb.write_config(&format!(
         "{}\n",
-        common::BASE_CONFIG.replace("[monitor]", "[managers]\ndisabled = [\"bun\"]\n\n[monitor]")
+        common::BASE_CONFIG.replace("disabled = []", "disabled = [\"bun\"]")
     ));
     let outcomes = apply_json(&sb, &[]);
     assert!(
@@ -270,12 +270,34 @@ fn disabled_and_unselected_managers_are_left_alone() {
     let only = apply_json(&sb, &["bun"]);
     // Asked for by name, but turned off in the settings: still left alone.
     assert_eq!(only, serde_json::json!([]));
+    let run = sb.run(&["apply", "bun"]);
+    run.ok();
+    assert!(run.stderr.contains("bun is left alone"), "{}", run.all());
+    assert_eq!(sb.setting(Fake::Bun), None);
 
     let sb = Sandbox::new("only-uv");
     let only = apply_json(&sb, &["uv"]);
     assert_eq!(only.as_array().unwrap().len(), 1);
     assert_eq!(sb.setting(Fake::Uv).as_deref(), Some("7 days"));
     assert_eq!(sb.setting(Fake::Yarn), None);
+}
+
+/// Their cooldown has a catch (docs/cooldown.md), so a new settings file
+/// leaves uv and pip alone; one from before keeps what it says.
+#[test]
+fn uv_and_pip_are_set_only_when_chosen() {
+    let sb = Sandbox::new("by-choice");
+    std::fs::remove_file(&sb.config).unwrap();
+    sb.run(&["apply"]).ok();
+    for fake in Sandbox::platform_fakes() {
+        let chosen = !matches!(fake, Fake::Uv | Fake::Pip);
+        assert_eq!(sb.setting(fake).is_some(), chosen, "{}", fake.id());
+    }
+    let config = sb.read_config();
+    assert!(config.contains("disabled = [\"uv\", \"pip\"]"), "{config}");
+    sb.write_config(&config.replace("disabled = [\"uv\", \"pip\"]", "disabled = []"));
+    sb.run(&["apply"]).ok();
+    assert_eq!(sb.setting(Fake::Uv), Some(Fake::Uv.target(7)));
 }
 
 #[test]

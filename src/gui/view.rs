@@ -33,6 +33,8 @@ pub struct WindowState<'a> {
     pub managers: Vec<ManagerView>,
     /// The settings of the user's tools that Lenstica changed.
     pub changes: Vec<ChangeView>,
+    /// Those an earlier version set without asking, until that was told.
+    pub unasked: Vec<ChangeView>,
     pub agent: AgentView,
     pub config_path: String,
     pub config_error: Option<String>,
@@ -121,10 +123,13 @@ pub struct PromptValue {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ManagerView {
     pub id: ManagerId,
     pub name: &'static str,
     pub enabled: bool,
+    /// Left alone unless chosen, as its cooldown has a catch.
+    pub by_choice: bool,
 }
 
 impl ManagerView {
@@ -134,6 +139,7 @@ impl ManagerView {
             id: spec.id,
             name: spec.name,
             enabled: cfg.is_enabled(spec.id),
+            by_choice: !Config::default().is_enabled(spec.id),
         }
     }
 }
@@ -365,6 +371,7 @@ mod tests {
                 .map(|m| ManagerView::new(&cfg, m))
                 .collect(),
             changes: Vec::new(),
+            unasked: Vec::new(),
             agent: AgentView::new(),
             config_path: String::new(),
             config_error: None,
@@ -395,6 +402,7 @@ mod tests {
                 "prompts",
                 "managers",
                 "changes",
+                "unasked",
                 "agent",
                 "configPath",
                 "configError",
@@ -437,7 +445,7 @@ mod tests {
         );
         assert_eq!(
             v["managers"][0],
-            serde_json::json!({"id": "npm", "name": "npm", "enabled": true})
+            serde_json::json!({"id": "npm", "name": "npm", "enabled": true, "byChoice": false})
         );
         assert_eq!(
             keys(&v["agent"]),

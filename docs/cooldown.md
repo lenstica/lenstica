@@ -28,6 +28,18 @@ them in place (`monitor.auto_apply`).
 | `poetry` | `solver.min-release-age` | days (`7`) | Poetry 2.4 | Poetry config |
 | `cargo` | `[registry] global-min-publish-age` (and `[registries.crates-io] min-publish-age` if set) | duration (`"7 days"`) | Cargo 1.100 | `$CARGO_HOME/config.toml` (`~/.cargo/config.toml`) |
 
+uv and pip are left alone until you choose them, in Settings → Package managers
+or by taking them off `managers.disabled`, as their settings have a catch:
+
+- **uv** writes the user's `exclude-newer` into each project's `uv.lock`. There,
+  `uv lock --check` and `uv sync --locked` fail for everyone who doesn't have
+  the same setting, CI included, and a lockfile of theirs fails for you
+  ([uv#18775](https://github.com/astral-sh/uv/issues/18775)). Where a team
+  agrees on it, set it in the project's `pyproject.toml` instead.
+- **pip** 26.0 and 26.0.1 refuse to install while the setting is a duration, and
+  every Python on the machine reads the same file. Python 3.13.13 and 3.14.4
+  come with pip 26.0.1, so new virtual environments can have it.
+
 Homebrew, RubyGems, Go, Composer, Deno, conda, pixi, NuGet, Maven, Gradle
 and CocoaPods are detected and listed as not covered: none has a user-level
 minimum-age setting (Deno has one per project, in `deno.json`).

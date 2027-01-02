@@ -268,7 +268,7 @@ Kinds:
 
 | Id | Requirement | Status |
 |----|-------------|--------|
-| R-1 | Set a minimum release age (default 7 days, 1–365) in every supported package manager's user-level config, and keep it there | ✅ |
+| R-1 | Set a minimum release age (default 7 days, 1–365) in every supported package manager's user-level config, and keep it there; in uv and pip only when chosen | ✅ |
 | R-2 | Turn each package manager on or off in Settings, and each lens in its category | ✅ |
 | R-3 | Limit searching to chosen folders (`scan.roots`) and exclude folders or names (`scan.exclude`); include git worktrees | ✅ |
 | R-4 | Every finding: severity, category and topic, title, details, locations, remedy, links, fixable; stable key; notified once | ✅ |

@@ -67,6 +67,8 @@ export interface Manager {
   id: string;
   name: string;
   enabled: boolean;
+  /** Left alone unless chosen: its cooldown has a catch. */
+  byChoice: boolean;
 }
 
 /** A setting of one of the user's tools that Lenstica changed (src/undo.rs). */
@@ -101,6 +103,8 @@ export interface State {
   };
   managers: Manager[];
   changes: Change[];
+  /** Those an earlier version set without asking, until that was told. */
+  unasked: Change[];
   agent: { skillInstalled: boolean; skillPath: string; mcpCommand: string; mcpJson: string };
   configPath: string;
   configError: string | null;

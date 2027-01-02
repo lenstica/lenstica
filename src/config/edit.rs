@@ -7,6 +7,7 @@ use anyhow::{Context, Result, bail};
 use toml_edit::{Array, DocumentMut, Item, TableLike, Value};
 
 use super::{Config, MAX_DAYS, path, template};
+use crate::managers::ManagerId;
 use crate::{files, system};
 
 /// Edits made by this process, so a reader can tell the file changed even
@@ -99,6 +100,23 @@ impl ListSetting {
             Self::ScanExclude => &["scan", "exclude"],
         }
     }
+
+    /// Where the file doesn't have the list, write the one that counts then, so
+    /// that changing one item changes only that.
+    fn start(self, table: &mut dyn TableLike, key: &str) {
+        if !table.contains_key(key) {
+            let list: Array = match self {
+                Self::DisabledManagers => Config::default()
+                    .managers
+                    .disabled
+                    .into_iter()
+                    .map(ManagerId::as_str)
+                    .collect(),
+                _ => Array::new(),
+            };
+            table.insert(key, toml_edit::value(list));
+        }
+    }
 }
 
 /// Add a string to a list setting unless it is already there; true if added.
@@ -108,9 +126,7 @@ pub fn add_to_list(list: ListSetting, item: &str) -> Result<bool> {
     let mut added = false;
     update(|doc| {
         let table = table_at(doc, tables)?;
-        if !table.contains_key(last) {
-            table.insert(last, toml_edit::value(Array::new()));
-        }
+        list.start(table, last);
         let array = table
             .get_mut(last)
             .and_then(Item::as_array_mut)
@@ -131,6 +147,7 @@ pub fn remove_from_list(list: ListSetting, item: &str) -> Result<bool> {
     let mut removed = false;
     update(|doc| {
         let table = table_at(doc, tables)?;
+        list.start(table, last);
         if let Some(array) = table.get_mut(last).and_then(Item::as_array_mut) {
             let before = array.len();
             array.retain(|v| v.as_str() != Some(item));

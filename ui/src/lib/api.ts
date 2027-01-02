@@ -47,6 +47,7 @@ export type Action =
   | { type: "autostart"; enabled: boolean }
   | { type: "apply" }
   | { type: "undo"; settings: string[]; file?: string }
+  | { type: "told" }
   | { type: "testNotification" }
   | { type: "installSkill" }
   | { type: "copyText"; text: string; toast?: string };

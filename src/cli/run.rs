@@ -105,8 +105,42 @@ fn exit(problems: bool) -> ExitCode {
     }
 }
 
+/// Once: an earlier version set cooldowns without asking, and how to undo it.
+fn tell_unasked() -> Result<()> {
+    let unasked = undo::unasked();
+    if unasked.is_empty() {
+        return Ok(());
+    }
+    let names = |unsure: bool| -> Vec<String> {
+        let of = unasked.iter().filter(|c| c.unsure == unsure);
+        of.map(|c| c.setting.to_string()).collect()
+    };
+    let all: Vec<String> = unasked.iter().map(|c| c.setting.to_string()).collect();
+    eprintln!("{}", i18n::t!("unasked.text", names = all.join(", ")));
+    let (sure, unsure) = (names(false), names(true));
+    if !sure.is_empty() {
+        eprintln!("To put it back: `lenstica undo {}`.", sure.join(" "));
+    }
+    if !unsure.is_empty() {
+        eprintln!(
+            "{} To put one back, name it: `lenstica undo {}`.",
+            i18n::t!("unasked.unsure", names = unsure.join(", ")),
+            unsure[0]
+        );
+    }
+    eprintln!();
+    undo::told()
+}
+
 fn status(json: bool, no_run: bool) -> Result<ExitCode> {
     let cfg = Config::load()?;
+    if !no_run {
+        // It asks the package managers their version.
+        undo::note_earlier(&cfg, &Ctx::new(&cfg))?;
+    }
+    if !json {
+        tell_unasked()?;
+    }
     if !no_run {
         run_lenses(&cfg, false, &[], false);
     }
@@ -194,6 +228,15 @@ fn apply(only: &[ManagerId], dry_run: bool, json: bool) -> Result<ExitCode> {
     let cfg = Config::load()?;
     let ctx = Ctx::new(&cfg);
     let outcomes = managers::apply_all(&cfg, &ctx, only, Mode::Exact, dry_run);
+    for id in only.iter().filter(|id| !cfg.is_enabled(**id)) {
+        eprintln!(
+            "{id} is left alone: take it off `managers.disabled` in {} first.",
+            tilde(&config::path())
+        );
+    }
+    if outcomes.is_empty() && !only.is_empty() && !json {
+        return Ok(ExitCode::SUCCESS);
+    }
     if json {
         print_json(&outcomes)?;
     } else {

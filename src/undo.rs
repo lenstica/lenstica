@@ -210,6 +210,9 @@ pub struct Change {
     /// may have chosen the same value themself.
     #[serde(default)]
     pub unsure: bool,
+    /// Set by an earlier version, which didn't ask.
+    #[serde(default)]
+    unasked: bool,
 }
 
 /// What undoing a change would do.
@@ -270,6 +273,8 @@ impl Change {
 struct Changes {
     /// Whether what versions before this file existed had set was looked for.
     earlier: bool,
+    /// Whether what was set without asking was told, and kept or undone.
+    told: bool,
     made: Vec<Change>,
 }
 
@@ -323,6 +328,19 @@ pub fn changes() -> Vec<Change> {
     load().made
 }
 
+/// The cooldowns an earlier version set without asking, for sure or most
+/// likely, until [`told`].
+pub fn unasked() -> Vec<Change> {
+    let mut changes = load();
+    changes.made.retain(|c| c.unasked && !changes.told);
+    changes.made
+}
+
+/// The user has seen what was set without asking: say it no more.
+pub fn told() -> Result<()> {
+    update(|changes| changes.told = true)
+}
+
 /// Set `setting` to `value`, as its file at `path` writes it, after keeping
 /// what was there. Not if that isn't `allowed`, given the settings, which may
 /// have changed since the caller read them, and the values the file has now.
@@ -374,6 +392,7 @@ pub fn set(
                 before: now,
                 after: vec![wanted.clone()],
                 unsure: false,
+                unasked: false,
             },
         };
         // First, so that stopping half way loses nothing.
@@ -627,5 +646,6 @@ fn earlier_change(id: ManagerId, ctx: &Ctx) -> Result<Option<Change>> {
         before,
         after: vec![now],
         unsure,
+        unasked: true,
     }))
 }

@@ -216,6 +216,8 @@ enum Action {
         settings: Vec<Setting>,
         file: Option<PathBuf>,
     },
+    /// What was set without asking is seen: kept, or undone by now.
+    Told,
     TestNotification,
     InstallSkill,
     CopyText {
@@ -426,6 +428,10 @@ fn handle(app: &AppHandle, action: Action) -> Result<()> {
             super::refresh(app);
         }
         Action::Apply => state.send(Request::ApplyAll)?,
+        Action::Told => {
+            crate::undo::told()?;
+            super::refresh(app);
+        }
         Action::Undo { settings, file } => state.send(Request::Undo(settings, file))?,
         Action::TestNotification => {
             crate::notify::send(&t!("notify.title"), &t!("notify.test"))?;

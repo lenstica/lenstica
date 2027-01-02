@@ -56,6 +56,7 @@ class I18n {
   messages = $derived(LANGUAGES.find((l) => l.code === this.locale)?.messages ?? en);
   plurals = $derived(new Intl.PluralRules(this.locale));
   numbers = $derived(new Intl.NumberFormat(this.locale));
+  lists = $derived(new Intl.ListFormat(this.locale));
   relative = $derived(new Intl.RelativeTimeFormat(this.locale, { numeric: "auto" }));
 }
 
@@ -94,6 +95,9 @@ export function tOr(key: string, fallback: string, values: Record<string, string
   const message = lookup(i18n.messages, key) ?? lookup(en, key);
   return message === undefined ? fallback : fill(message, values);
 }
+
+/** "npm, pnpm, and Cargo", in the window's language. */
+export const list = (items: string[]) => i18n.lists.format(items);
 
 /** "5 minutes ago", "yesterday", in the window's language; `now` is the clock it is measured against. */
 export function ago(iso: string | null | undefined, now: number): string {

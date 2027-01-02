@@ -7,6 +7,7 @@ use lenstica_lens::{Finding, Severity};
 
 use crate::config::Config;
 use crate::duration::{DAY, HOUR, MINUTE};
+use crate::i18n::t;
 use crate::lenses::store::RunResult;
 use crate::managers::Action;
 use crate::paths::tilde;
@@ -306,6 +307,13 @@ pub(crate) fn print_managers() {
             s.dim(&format!("needs ≥ {}", spec.min_version)),
             s.dim(&format!("{EXAMPLE_DAYS} days = {}", m.target(EXAMPLE_DAYS)))
         );
+        if !Config::default().is_enabled(spec.id) {
+            let why = t!(&format!("settings.catch.{}", spec.id));
+            println!(
+                "          {}",
+                s.dim(&format!("only if you choose it: {why}"))
+            );
+        }
     }
     println!();
     println!("{}", s.bold("Detected, but not configurable:"));

@@ -7,6 +7,7 @@
   import Empty from "./lib/components/Empty.svelte";
   import PromptDialog from "./lib/components/PromptDialog.svelte";
   import Toasts from "./lib/components/Toasts.svelte";
+  import Unasked from "./lib/components/Unasked.svelte";
   import { i18n, t } from "./lib/i18n/index.svelte";
   import { model } from "./lib/model.svelte";
   import { back, forward, router } from "./lib/router.svelte";
@@ -77,6 +78,7 @@
             </Callout>
           </div>
         {/if}
+        <Unasked />
         {#if router.route.page === "settings"}
           <Settings />
         {:else if kind}

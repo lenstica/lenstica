@@ -16,14 +16,17 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 pub const BIN: &str = env!("CARGO_BIN_EXE_lenstica");
 
-/// Settings every sandbox starts with: no automatic re-apply (so a missing
-/// cooldown stays visible), no notifications, one search root, and every lens
+/// Settings every sandbox starts with: every package manager configured (uv and
+/// pip too), no automatic re-apply (so a missing cooldown stays visible), no notifications, one search root, and every lens
 /// that would reach the network or depend on the machine turned off.
 pub const BASE_CONFIG: &str = r#"min_days = 7
 
 [monitor]
 auto_apply = false
 notify = false
+
+[managers]
+disabled = []
 
 [scan]
 roots = ["~/code"]

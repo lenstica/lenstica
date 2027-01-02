@@ -6,7 +6,7 @@ mod common;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use common::{BASE_CONFIG, Fake, Sandbox, read, write};
+use common::{BASE_CONFIG, Fake, Sandbox, outcome, read, write};
 
 /// What each tool's file holds now.
 fn files(sb: &Sandbox) -> BTreeMap<PathBuf, Option<String>> {
@@ -277,30 +277,75 @@ fn a_dry_run_writes_nothing_and_says_what_undo_would_do() {
 
 #[test]
 fn an_empty_file_stays_and_a_link_stays_a_link() {
-    let sb = Sandbox::new("undo-empty");
-    #[cfg(unix)]
-    let dotfiles = sb.home.join("dotfiles");
-    for fake in Sandbox::platform_fakes() {
-        let file = sb.manager_file(fake);
-        write(&file, "");
-        #[cfg(unix)]
-        if matches!(fake, Fake::Npm | Fake::Uv) {
-            let target = dotfiles.join(fake.id());
-            write(&target, "");
-            std::fs::remove_file(&file).unwrap();
-            std::os::unix::fs::symlink(&target, &file).unwrap();
+    for linked in [false, true] {
+        let sb = Sandbox::new("undo-empty");
+        // Linked files have names of their own, as dotfiles often do.
+        let target = |fake: Fake| sb.home.join("dotfiles").join(fake.id());
+        for fake in Sandbox::platform_fakes() {
+            let file = sb.manager_file(fake);
+            write(&file, "");
+            #[cfg(unix)]
+            if linked {
+                write(&target(fake), "");
+                std::fs::remove_file(&file).unwrap();
+                std::os::unix::fs::symlink(target(fake), &file).unwrap();
+            }
+        }
+        let linked = linked && cfg!(unix);
+        sb.run(&["apply"]).ok();
+        for fake in Sandbox::platform_fakes() {
+            assert_eq!(sb.setting(fake), Some(fake.target(7)), "{}", fake.id());
+        }
+        undo(&sb, &[]);
+        for fake in Sandbox::platform_fakes() {
+            let file = sb.manager_file(fake);
+            assert_eq!(read(&file), "", "{}", fake.id());
+            assert_eq!(file.is_symlink(), linked, "{}", fake.id());
+            assert!(!linked || target(fake).is_file(), "{}", fake.id());
         }
     }
-    sb.run(&["apply"]).ok();
-    undo(&sb, &[]);
-    for fake in Sandbox::platform_fakes() {
-        let file = sb.manager_file(fake);
-        assert_eq!(read(&file).trim(), "", "{}", fake.id());
-        let link = cfg!(unix) && matches!(fake, Fake::Npm | Fake::Uv);
-        assert_eq!(file.is_symlink(), link, "{}", fake.id());
+}
+
+/// Files Lenstica can't be sure to read as their tool does.
+#[test]
+fn an_unusual_file_is_left_as_it_is() {
+    let sb = Sandbox::new("undo-unusual");
+    let yarn = "  npmMinimalAgeGate: 60\n  nodeLinker: node-modules\n";
+    write(&sb.manager_file(Fake::Yarn), yarn);
+    let pip = "[install]\nuploaded-prior-to =\n    P1D\n";
+    write(&sb.manager_file(Fake::Pip), pip);
+    let outcomes = sb.run(&["apply", "--json"]).json();
+    let action = |id| outcome(&outcomes, id)["action"].clone();
+    assert_eq!(action("yarn"), "failed", "{outcomes:#}");
+    assert_eq!(read(&sb.manager_file(Fake::Yarn)), yarn);
+    if !cfg!(windows) {
+        assert_eq!(action("pip"), "failed", "{outcomes:#}");
     }
-    #[cfg(unix)]
-    assert_eq!(read(&dotfiles.join("npm")), "");
+    assert_eq!(read(&sb.manager_file(Fake::Pip)), pip);
+    assert_eq!(action("bun"), "changed", "{outcomes:#}");
+}
+
+/// What npm and pip themselves would have dropped.
+#[cfg(unix)]
+#[test]
+fn comments_around_a_setting_stay() {
+    let sb = Sandbox::new("undo-comments");
+    let npm = "; mine\n//npm.example.com/:_authToken=${TOKEN}\nmin-release-age=1\n# end\n";
+    write(&sb.manager_file(Fake::Npm), npm);
+    let pip = "# mine\n[install] # policy\nuploaded-prior-to = P1D\n\n[list]\nformat = json\n";
+    write(&sb.manager_file(Fake::Pip), pip);
+    sb.run(&["apply", "npm", "pip"]).ok();
+    assert_eq!(
+        read(&sb.manager_file(Fake::Npm)),
+        npm.replace("age=1", "age=7")
+    );
+    assert_eq!(read(&sb.manager_file(Fake::Pip)), pip.replace("P1D", "P7D"));
+    // A token is not copied anywhere.
+    assert!(!backup(&sb.manager_file(Fake::Npm)).exists());
+    assert!(!read(&journal(&sb)).contains("TOKEN"));
+    undo(&sb, &[]);
+    assert_eq!(read(&sb.manager_file(Fake::Npm)), npm);
+    assert_eq!(read(&sb.manager_file(Fake::Pip)), pip);
 }
 
 /// Cargo reads `config` over `config.toml` once there is one.
@@ -323,10 +368,11 @@ fn a_change_interrupted_half_way_can_be_undone() {
     let uv = sb.manager_file(Fake::Uv);
     write(&uv, "exclude-newer = \"1 day\"\n");
     sb.run(&["apply", "uv", "bun"]).ok();
-    // As left by a crash before the write was confirmed, and before it was made.
+    // As left by a stop while setting another age, before the file was written.
     let mut kept: serde_json::Value = serde_json::from_str(&read(&journal(&sb))).unwrap();
     for change in kept["made"].as_array_mut().unwrap() {
-        change["after"] = serde_json::Value::Null;
+        let after = change["after"].as_array_mut().unwrap();
+        after.push(serde_json::json!(["another age"]));
     }
     write(&journal(&sb), &kept.to_string());
     std::fs::remove_file(sb.manager_file(Fake::Bun)).unwrap();

@@ -1,11 +1,10 @@
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result};
-use toml_edit::Value;
+use anyhow::Result;
 
 use super::{Ctx, Manager, ManagerId, Spec, Tool, days_text, toml_file_get};
 use crate::duration::DAY;
-use crate::files::{self, Key};
+use crate::files::Key;
 use crate::paths;
 use crate::version::Version;
 
@@ -42,7 +41,7 @@ const SPEC: Spec = Spec {
     min_version: Version::new(1, 100, 0),
     setting: "registry.global-min-publish-age",
     bare_unit: DAY,
-    own_command: false,
+    backup: true,
 };
 
 impl Manager for Cargo {
@@ -69,19 +68,7 @@ impl Manager for Cargo {
         }
         toml_file_get(&path, &GLOBAL)
     }
-    fn write(&self, _tool: &Tool, value: &str, _ctx: &Ctx) -> Result<()> {
-        let path = config_file();
-        let src = files::read_optional(&path)?.unwrap_or_default();
-        let context = || path.display().to_string();
-        let mut updated =
-            files::toml_set(&src, &GLOBAL, Value::from(value)).with_context(context)?;
-        if files::toml_get(&updated, &CRATES_IO)
-            .with_context(context)?
-            .is_some()
-        {
-            updated =
-                files::toml_set(&updated, &CRATES_IO, Value::from(value)).with_context(context)?;
-        }
-        files::write_atomic(&path, &updated)
+    fn literal(&self, value: &str) -> String {
+        format!("\"{value}\"")
     }
 }

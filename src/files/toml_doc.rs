@@ -1,7 +1,7 @@
 //! Reading and changing one value in a TOML file, keeping its comments
 //! and layout (`toml_edit`).
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use toml_edit::{DocumentMut, InlineTable, Item, Table, TableLike, Value};
 
 pub fn toml_get(src: &str, keys: &[&str]) -> Result<Option<String>> {
@@ -40,6 +40,14 @@ pub fn toml_has_table(src: &str, keys: &[&str]) -> Result<bool> {
         item = item.and_then(|i| i.get(key));
     }
     Ok(item.is_some())
+}
+
+/// An error when what is at `keys` is a table, which a value would replace.
+pub fn toml_check(src: &str, keys: &[&str]) -> Result<()> {
+    if toml_has_table(src, keys)? && toml_value(src, keys)?.is_none() {
+        bail!("{} is a table there", keys.join("."));
+    }
+    Ok(())
 }
 
 /// `src` without the value at `keys`, nor, with `tables`, the tables that held

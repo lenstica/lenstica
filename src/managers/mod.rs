@@ -11,12 +11,12 @@ mod poetry;
 mod uv;
 pub(crate) mod yarn;
 
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsString;
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
-use anyhow::{Result, bail};
+use anyhow::{Result, anyhow, bail};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
@@ -140,8 +140,9 @@ pub struct Spec {
     pub setting: &'static str,
     /// Seconds per unit of a bare number in the setting.
     pub bare_unit: i64,
-    /// Written with the manager's own `config` command, not in its file.
-    pub own_command: bool,
+    /// Whether a changed file keeps a backup beside it: not for those Lenstica
+    /// used to change with the manager's own command, as `.npmrc` can hold a token.
+    pub backup: bool,
 }
 
 pub struct Tool {
@@ -176,7 +177,14 @@ pub trait Manager: Send + Sync {
     /// The setting's keys in that file.
     fn keys(&self, file: &Path) -> Vec<Key>;
     fn read(&self, tool: &Tool, ctx: &Ctx) -> Result<Option<String>>;
-    fn write(&self, tool: &Tool, value: &str, ctx: &Ctx) -> Result<()>;
+    /// The value as the file writes it.
+    fn literal(&self, value: &str) -> String {
+        value.to_string()
+    }
+    /// Why the user's file is not the one to change, when it isn't.
+    fn refuses(&self) -> Option<String> {
+        None
+    }
 
     fn gate(&self, version: Option<Version>) -> Gate {
         default_gate(self.spec().min_version, version)
@@ -492,13 +500,20 @@ pub fn apply(m: &dyn Manager, ctx: &Ctx, mode: Mode, dry_run: bool) -> Option<Ou
     } else if dry_run {
         Action::WouldChange { from, to: target }
     } else {
-        let setting = Setting::Cooldown(m.spec().id);
         // Problems are fixed without being asked only while `auto_apply` is on.
         let allowed = |cfg: &Config| {
             cfg.is_enabled(m.spec().id) && (mode == Mode::Exact || cfg.monitor.auto_apply)
         };
-        let write = || m.write(&tool, &target, ctx);
-        match undo::noting(setting, &m.location(&tool), &target, allowed, write) {
+        let set = match m.refuses() {
+            Some(why) => Err(anyhow!(why)),
+            None => undo::set(
+                Setting::Cooldown(m.spec().id),
+                &m.location(&tool),
+                &m.literal(&target),
+                allowed,
+            ),
+        };
+        match set {
             Err(e) => Action::Failed {
                 error: format!("{e:#}"),
             },
@@ -611,20 +626,6 @@ pub(crate) fn cli_get(
         .map(str::to_string))
 }
 
-/// Set a setting with the tool itself (`npm config set x=1`).
-pub(crate) fn cli_set(bin: &Path, search: &OsStr, args: &[&str]) -> Result<()> {
-    let out = exec::run(bin, args, search)?;
-    if !out.success {
-        bail!(
-            "`{} {}` failed: {}",
-            program(bin),
-            args.join(" "),
-            out.error_text()
-        );
-    }
-    Ok(())
-}
-
 /// Read `keys` from a TOML settings file; `None` when the file or key is missing.
 pub(crate) fn toml_file_get(path: &Path, keys: &[&str]) -> Result<Option<String>> {
     use anyhow::Context as _;
@@ -632,13 +633,4 @@ pub(crate) fn toml_file_get(path: &Path, keys: &[&str]) -> Result<Option<String>
         Some(src) => crate::files::toml_get(&src, keys).with_context(|| path.display().to_string()),
         None => Ok(None),
     }
-}
-
-/// Set `keys` in a TOML settings file, creating it if needed.
-pub(crate) fn toml_file_set(path: &Path, keys: &[&str], value: toml_edit::Value) -> Result<()> {
-    use anyhow::Context as _;
-    let src = crate::files::read_optional(path)?.unwrap_or_default();
-    let updated =
-        crate::files::toml_set(&src, keys, value).with_context(|| path.display().to_string())?;
-    crate::files::write_atomic(path, &updated)
 }

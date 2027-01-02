@@ -83,7 +83,9 @@ export interface Change {
   setting: string;
   name: string;
   key: string;
+  /** The file, and how it is shown. */
   file: string;
+  shown: string;
   /** Null when it was not set. */
   before: string | null;
   /** An earlier version's, most likely: Undo all leaves it. */

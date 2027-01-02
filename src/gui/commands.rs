@@ -120,14 +120,19 @@ pub async fn list_assets(kinds: Option<Vec<String>>) -> Result<Vec<Discovery>, C
 /// code found here. Async: it looks through the home folder.
 #[tauri::command]
 pub async fn welcome_offer() -> Result<Offer, CommandError> {
-    blocking(|| Ok(welcome::offer(&settings::get()?))).await
+    blocking(|| {
+        let cfg = settings::get()?;
+        Ok(welcome::offer(&cfg))
+    })
+    .await
 }
 
 /// The first screen's Start: save what was ticked, and run the first checks.
 #[tauri::command]
 pub async fn start(app: AppHandle, answers: Answers) -> Result<(), CommandError> {
     blocking(move || {
-        welcome::save(&answers, &settings::get()?)?;
+        let cfg = settings::get()?;
+        welcome::save(&answers, &cfg)?;
         super::refresh(&app);
         app.state::<AppState>().send(Request::CheckAll)
     })
@@ -229,9 +234,11 @@ enum Action {
         enabled: bool,
     },
     Apply,
-    /// Put back these settings Lenstica changed, or all of them when empty.
+    /// Put back these settings Lenstica changed, or all of them when empty; in
+    /// one file, or wherever it changed them.
     Undo {
         settings: Vec<Setting>,
+        file: Option<PathBuf>,
     },
     /// What was set without asking is seen: kept, or undone by now.
     Told,
@@ -445,11 +452,11 @@ fn handle(app: &AppHandle, action: Action) -> Result<()> {
             super::refresh(app);
         }
         Action::Apply => state.send(Request::ApplyAll)?,
-        Action::Undo { settings } => state.send(Request::Undo(settings))?,
         Action::Told => {
             crate::undo::told()?;
             super::refresh(app);
         }
+        Action::Undo { settings, file } => state.send(Request::Undo(settings, file))?,
         Action::TestNotification => {
             crate::notify::send(&t!("notify.title"), &t!("notify.test"))?;
         }

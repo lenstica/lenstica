@@ -1,9 +1,8 @@
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result};
-use toml_edit::Value;
+use anyhow::Result;
 
-use super::{Ctx, Manager, ManagerId, Spec, Tool, toml_file_get, toml_file_set};
+use super::{Ctx, Manager, ManagerId, Spec, Tool, toml_file_get};
 use crate::files::Key;
 use crate::paths;
 use crate::version::Version;
@@ -28,7 +27,7 @@ const SPEC: Spec = Spec {
     min_version: Version::new(1, 3, 0),
     setting: "install.minimumReleaseAge",
     bare_unit: 1,
-    own_command: false,
+    backup: true,
 };
 
 impl Manager for Bun {
@@ -43,11 +42,5 @@ impl Manager for Bun {
     }
     fn read(&self, _tool: &Tool, _ctx: &Ctx) -> Result<Option<String>> {
         toml_file_get(&global_bunfig(), &KEYS)
-    }
-    fn write(&self, _tool: &Tool, value: &str, _ctx: &Ctx) -> Result<()> {
-        let seconds: i64 = value
-            .parse()
-            .context("bun cooldown must be whole seconds")?;
-        toml_file_set(&global_bunfig(), &KEYS, Value::from(seconds))
     }
 }

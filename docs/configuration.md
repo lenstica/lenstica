@@ -127,17 +127,25 @@ left it.
 
 What to know:
 
+- Lenstica sets and undoes a value by changing that one line in the tool's own
+  file, and runs none of the tools, so this works after one is uninstalled.
+  Nothing else in the file changes; only a comment beside the value is lost.
+- It leaves a file alone, and says so, when it can't be sure to read it as the
+  tool does: the setting twice, over several lines, or a YAML file that is all
+  indented. Undoing also stops when the file has moved since, for example to
+  another linked folder.
 - Only the value and the file it is in are kept, not a copy of the file, as
-  `.npmrc` can hold tokens. A comment beside the value doesn't come back, nor
-  what npm or pnpm dropped when they rewrote their file.
-- Lenstica edits that file itself and runs none of the tools, so this works
-  after one is uninstalled. Nothing else in the file changes.
+  `.npmrc` can hold tokens.
 - npm's and Yarn's install scripts share one switch (`install_scripts.block`):
   undoing either turns it off for both.
-- Versions before 0.1.0-alpha.5 kept no note. A cooldown they set in Yarn, Bun,
-  uv or Cargo is known from the file's backup. In npm, pnpm, pip and Poetry one
-  that is exactly Lenstica's is listed as most likely its own, and goes only
-  when you ask for it by name: `lenstica undo npm`.
+- Versions before 0.1.0-alpha.5 kept no note. A cooldown they set is known for
+  sure when the file's backup differs in nothing else. Otherwise, and always in
+  npm, pnpm, pip and Poetry, one that is exactly Lenstica's is listed as most
+  likely its own, and is undone only when you ask for it by name:
+  `lenstica undo npm`. What those versions set for install scripts and Homebrew
+  isn't listed.
+- By name means in every file Lenstica changed for that setting; the window's
+  button undoes the one file its row shows.
 - A file Lenstica edits directly also has its `.lenstica-backup`, which goes
   once the file is the original again. Invisible characters removed from an
   agent's instructions come back from that backup by hand.

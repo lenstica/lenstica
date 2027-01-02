@@ -1,16 +1,15 @@
 use std::path::{Path, PathBuf};
 
-use anyhow::{Result, bail};
+use anyhow::Result;
 
-use super::{Ctx, Manager, ManagerId, Spec, Tool, cli_get, cli_set};
+use super::{Ctx, Manager, ManagerId, Spec, Tool, cli_get};
 use crate::duration::DAY;
 use crate::files::Key;
 use crate::paths;
 use crate::version::Version;
 
 /// pip >= 26.1: `[install] uploaded-prior-to = P7D` (26.0 took absolute
-/// timestamps only). Goes through `pip config --user`, which picks the right
-/// file for the platform; every Python's pip shares that user file.
+/// timestamps only). Every Python's pip shares the user's file.
 pub struct Pip;
 
 const KEY: &str = "install.uploaded-prior-to";
@@ -22,7 +21,7 @@ const SPEC: Spec = Spec {
     min_version: Version::new(26, 1, 0),
     setting: KEY,
     bare_unit: DAY,
-    own_command: true,
+    backup: false,
 };
 
 impl Manager for Pip {
@@ -66,15 +65,9 @@ impl Manager for Pip {
     fn read(&self, tool: &Tool, ctx: &Ctx) -> Result<Option<String>> {
         cli_get(tool, ctx, &["config", "get", KEY], Some("No such key"))
     }
-    fn write(&self, tool: &Tool, value: &str, ctx: &Ctx) -> Result<()> {
-        // pip then reads, and may write, that file in place of the user's.
-        if std::env::var_os("PIP_CONFIG_FILE").is_some_and(|f| !f.is_empty()) {
-            bail!("PIP_CONFIG_FILE is set; set {KEY} in that file by hand");
-        }
-        cli_set(
-            &tool.bin,
-            &ctx.search,
-            &["config", "--user", "set", KEY, value],
-        )
+    fn refuses(&self) -> Option<String> {
+        std::env::var_os("PIP_CONFIG_FILE")
+            .filter(|f| !f.is_empty())
+            .map(|_| format!("PIP_CONFIG_FILE is set: set {KEY} in that file by hand"))
     }
 }

@@ -1,9 +1,8 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
-use toml_edit::Value;
 
-use super::{Ctx, Manager, ManagerId, Spec, Tool, days_text, toml_file_get, toml_file_set};
+use super::{Ctx, Manager, ManagerId, Spec, Tool, days_text, toml_file_get};
 use crate::duration::DAY;
 use crate::files::Key;
 use crate::paths;
@@ -29,7 +28,7 @@ const SPEC: Spec = Spec {
     min_version: Version::new(0, 9, 17),
     setting: "exclude-newer",
     bare_unit: DAY,
-    own_command: false,
+    backup: true,
 };
 
 impl Manager for Uv {
@@ -52,7 +51,7 @@ impl Manager for Uv {
     fn read(&self, _tool: &Tool, _ctx: &Ctx) -> Result<Option<String>> {
         toml_file_get(&user_config(), &KEYS)
     }
-    fn write(&self, _tool: &Tool, value: &str, _ctx: &Ctx) -> Result<()> {
-        toml_file_set(&user_config(), &KEYS, Value::from(value))
+    fn literal(&self, value: &str) -> String {
+        format!("\"{value}\"")
     }
 }

@@ -1,11 +1,12 @@
 //! What Lenstica changed in the user's own tools, and putting it back.
 //!
-//! Every write goes through [`noting`], which first keeps what was there in
+//! Every setting is written by [`set`], which first keeps what was there in
 //! `changes.json`: the value of each key and the file it is in, not a copy of
 //! the file, as some of these files hold tokens and are edited by their owner
-//! in between. Undoing puts those values back in that file's text, without
-//! running the tool, and leaves the setting alone from then on. A setting
-//! someone changed after Lenstica did is theirs, and stays.
+//! in between. Setting and undoing both change that one value in the file's
+//! text, without running the tool, and leave alone a file written in a way that
+//! is not read safely here. What is undone is left alone from then on, and a
+//! setting someone changed after Lenstica did is theirs, and stays.
 
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -66,6 +67,15 @@ impl Setting {
             Self::NpmScripts => vec![Key::Ini(None, lenses::scripts::NPM_KEY)],
             Self::YarnScripts => vec![Key::Yaml(lenses::scripts::YARN_KEY)],
             Self::HomebrewUpdates => vec![Key::Env(lenses::homebrew::VAR)],
+        }
+    }
+
+    /// Whether its file keeps a backup beside it.
+    fn backup(self) -> bool {
+        match self {
+            Self::Cooldown(id) => managers::get(id).spec().backup,
+            Self::NpmScripts => false,
+            Self::YarnScripts | Self::HomebrewUpdates => true,
         }
     }
 
@@ -138,20 +148,46 @@ impl fmt::Display for UnknownSetting {
 
 impl std::error::Error for UnknownSetting {}
 
-/// Held by whoever writes the user's tools' settings, so no change is noted
-/// wrongly, and none is made with settings that an undo has just replaced.
+/// Held by whoever changes the user's tools' settings, so that what is noted is
+/// what was there, and nothing is set with settings an undo has just replaced.
 const LOCK: &str = "tools";
 
 /// What a setting's keys hold, each as its file writes it.
 type Values = Vec<Option<String>>;
 
 fn values(keys: &[Key], text: &str) -> Result<Values> {
-    keys.iter().map(|key| key.get(text)).collect()
+    keys.iter()
+        .map(|key| key.check(text).and_then(|()| key.get(text)))
+        .collect()
 }
 
 /// The value as a person reads it: of the first key that has one.
 fn first(values: &Values) -> Option<&str> {
     values.iter().flatten().next().map(|v| unquote(v))
+}
+
+/// `text` with its `keys` changed from what they hold `now` to `wanted`.
+/// `made`: whose section or table Lenstica made, to go with its last key.
+fn with(keys: &[Key], text: &str, now: &Values, wanted: &Values, made: &[bool]) -> Result<String> {
+    let mut new = text.to_string();
+    for (i, key) in keys.iter().enumerate() {
+        if now[i] != wanted[i] {
+            new = key.put(&new, wanted[i].as_deref(), made.get(i) == Some(&true))?;
+        }
+    }
+    let got = values(keys, &new)?;
+    if got != *wanted {
+        bail!("it would have {}", first(&got).unwrap_or("no setting"));
+    }
+    Ok(new)
+}
+
+/// Write a file's new text, or remove it, unless it is no longer as it was read.
+fn write(file: &Path, read: Option<&str>, write: impl FnOnce() -> Result<()>) -> Result<()> {
+    if files::read_optional(file)?.as_deref() != read {
+        bail!("{} has just changed; try again", paths::tilde(file));
+    }
+    write()
 }
 
 /// One change Lenstica made and has not undone.
@@ -160,15 +196,16 @@ pub struct Change {
     pub setting: Setting,
     /// The file it was made in, links followed.
     pub file: PathBuf,
+    /// The same as the tool names it, which says how it is written.
+    path: PathBuf,
     /// Whether that file was there before.
     existed: bool,
-    /// Whether the key's section or table was.
-    had_table: bool,
+    /// Whether each key's section or table is there only since.
+    made_table: Vec<bool>,
     before: Values,
-    /// What Lenstica set, as a person reads it.
-    wanted: String,
-    /// The same as the file writes it; none until it is known to be written.
-    after: Option<Values>,
+    /// What Lenstica left there. Two while it is being written: what it left
+    /// the last time, and what it is writing, as either may be there if it stops.
+    after: Vec<Values>,
     /// Set by an earlier version, most likely: it kept no note, and someone
     /// may have chosen the same value themself.
     #[serde(default)]
@@ -178,45 +215,44 @@ pub struct Change {
     unasked: bool,
 }
 
+/// What undoing a change would do.
+enum Plan {
+    /// Someone changed it since.
+    Leave { now: Option<String> },
+    Restore {
+        from: Option<String>,
+        /// The file's text, as read and as it is to be; none to remove a file
+        /// there was none of before.
+        read: String,
+        new: Option<String>,
+    },
+}
+
 impl Change {
     /// What was there before, as a person reads it; `None` when it was not set.
     pub fn before(&self) -> Option<&str> {
         first(&self.before)
     }
 
-    /// Whether `now` is what Lenstica left there.
-    fn is_ours(&self, now: &Values) -> bool {
-        match &self.after {
-            Some(after) => after == now,
-            // Lenstica stopped in the middle of writing it.
-            None => first(now) == Some(self.wanted.as_str()),
-        }
-    }
-
-    /// What undoing it would do, from what its file holds now.
     fn plan(&self) -> Result<Plan> {
-        let keys = self.setting.keys(&self.file);
-        let text = files::read_optional(&self.file)?;
-        let now = values(&keys, text.as_deref().unwrap_or_default())?;
-        let now_is = first(&now).map(str::to_string);
-        if !self.is_ours(&now) {
-            return Ok(Plan::Leave { now: now_is });
+        let shown = paths::tilde(&self.file);
+        if files::resolve(&self.file)? != self.file {
+            bail!("{shown} is somewhere else now: put the setting back by hand");
         }
-        let mut text = text.unwrap_or_default();
-        for (key, value) in keys.iter().zip(&self.before) {
-            text = key.put(&text, value.as_deref(), !self.had_table)?;
+        let keys = self.setting.keys(&self.path);
+        let Some(read) = files::read_optional(&self.file)? else {
+            return Ok(Plan::Leave { now: None });
+        };
+        let now = values(&keys, &read).with_context(|| shown.clone())?;
+        let from = first(&now).map(str::to_string);
+        if !self.after.contains(&now) {
+            return Ok(Plan::Leave { now: from });
         }
-        let left = values(&keys, &text)?;
-        if left != self.before {
-            bail!(
-                "{} would still have {}",
-                paths::tilde(&self.file),
-                first(&left).unwrap_or("no setting")
-            );
-        }
+        let new = with(&keys, &read, &now, &self.before, &self.made_table).context(shown)?;
         Ok(Plan::Restore {
-            from: now_is,
-            text: (self.existed || !text.trim().is_empty()).then_some(text),
+            from,
+            new: (self.existed || !new.trim().is_empty()).then_some(new),
+            read,
         })
     }
 
@@ -230,16 +266,6 @@ impl Change {
             outcome,
         }
     }
-}
-
-enum Plan {
-    /// Someone changed it since.
-    Leave { now: Option<String> },
-    /// The file's new text; none to remove a file there was none of before.
-    Restore {
-        from: Option<String>,
-        text: Option<String>,
-    },
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -266,6 +292,17 @@ impl Changes {
         self.take(change.setting, &change.file);
         self.made.push(change);
         self.made.sort_by_key(|c| c.setting);
+    }
+
+    /// Add the cooldowns an earlier version set, unless that was done before.
+    fn add(&mut self, earlier: Vec<Change>) {
+        if !std::mem::replace(&mut self.earlier, true) {
+            for change in earlier {
+                if !self.made.iter().any(|c| c.setting == change.setting) {
+                    self.put(change);
+                }
+            }
+        }
     }
 }
 
@@ -314,73 +351,75 @@ pub fn told() -> Result<()> {
     update(|changes| changes.told = true)
 }
 
-/// Run `write`, which sets `setting` to `wanted` in `path`, after keeping what
-/// was there. Not if the settings no longer have it `allowed`: they may have
-/// changed since the caller read them.
-pub fn noting(
+/// Set `setting` to `value`, as its file at `path` writes it, after keeping
+/// what was there. Not if the settings no longer have it `allowed`: they may
+/// have changed since the caller read them.
+pub fn set(
     setting: Setting,
     path: &Path,
-    wanted: &str,
+    value: &str,
     allowed: impl FnOnce(&Config) -> bool,
-    write: impl FnOnce() -> Result<()>,
 ) -> Result<()> {
     system::exclusive(LOCK, || {
         let (name, key) = setting.names();
-        if Config::load().is_ok_and(|cfg| !allowed(&cfg)) {
+        if !allowed(&Config::load()?) {
             bail!("{name}'s {key} is to be left alone now");
         }
-        let file = files::follow(path)?;
-        let keys = setting.keys(&file);
-        let text = files::read_optional(&file)?;
-        let src = text.as_deref().unwrap_or_default();
-        let before = values(&keys, src).with_context(|| file.display().to_string())?;
+        let file = files::resolve(path)?;
+        let shown = || format!("{} was left as it is", paths::tilde(&file));
+        let keys = setting.keys(path);
+        let read = files::read_optional(&file)?;
+        let text = read.as_deref().unwrap_or_default();
+        let now = values(&keys, text).with_context(shown)?;
+        // The first key, and the others where they are used already.
+        let wanted: Values = (now.iter().enumerate())
+            .map(|(i, v)| (i == 0 || v.is_some()).then(|| value.to_string()))
+            .collect();
+        let new = with(&keys, text, &now, &wanted, &[]).with_context(shown)?;
         // Lenstica changing its own value (another age) keeps the first one; a
         // value someone set since then is what there was before.
         let earlier = load()
             .take(setting, &file)
-            .filter(|c| !c.unsure && c.is_ours(&before));
+            .filter(|c| c.after.contains(&now));
         let change = match earlier {
             Some(earlier) => Change {
-                wanted: wanted.to_string(),
-                after: None,
+                after: vec![now, wanted.clone()],
                 ..earlier
             },
             None => Change {
                 setting,
-                had_table: keys.first().map_or(Ok(true), |key| key.has_table(src))?,
                 file: file.clone(),
-                existed: text.is_some(),
-                before,
-                wanted: wanted.to_string(),
-                after: None,
+                path: path.to_path_buf(),
+                existed: read.is_some(),
+                made_table: keys
+                    .iter()
+                    .map(|key| key.has_table(text).map(|there| !there))
+                    .collect::<Result<_>>()?,
+                before: now,
+                after: vec![wanted.clone()],
                 unsure: false,
                 unasked: false,
             },
         };
         // First, so that stopping half way loses nothing.
         update(|changes| changes.put(change.clone()))?;
-        let done = write();
-        let text = files::read_optional(&file)?.unwrap_or_default();
-        let after = values(&keys, &text).with_context(|| file.display().to_string())?;
-        let written = first(&after) == Some(wanted);
+        write(&file, read.as_deref(), || {
+            if setting.backup() {
+                files::write_atomic(&file, &new)
+            } else {
+                files::rewrite(&file, &new)
+            }
+        })?;
         update(|changes| {
-            if after == change.before {
+            if change.before == wanted {
                 changes.take(setting, &file);
             } else {
                 changes.put(Change {
-                    after: Some(after),
+                    after: vec![wanted],
                     ..change
                 });
             }
-        })?;
-        done?;
-        if !written {
-            bail!(
-                "{name} did not write {key} to {}, so Lenstica can't put it back: look where it is set",
-                paths::tilde(&file)
-            );
-        }
-        Ok(())
+        })
     })
 }
 
@@ -439,14 +478,16 @@ fn chosen(made: Vec<Change>, only: &[Setting]) -> Result<Vec<Change>> {
         .collect())
 }
 
-/// What [`undo_all`] would do. Writes nothing.
+/// What [`undo`] would do. Writes nothing, its own notes included.
 pub fn preview(only: &[Setting], cfg: &Config, ctx: &Ctx) -> Result<Vec<Undone>> {
-    let mut changes = load();
-    add_earlier(&mut changes, cfg, ctx);
+    let mut changes: Changes = files::read_json(&path()).unwrap_or_default();
+    if !changes.earlier {
+        changes.add(earlier(cfg, ctx));
+    }
     Ok(chosen(changes.made, only)?
         .iter()
         .map(|c| {
-            c.undone(look(c, only.is_empty(), |from, _| {
+            c.undone(look(c, only.is_empty(), |from, _, _| {
                 Ok(Outcome::WouldUndo {
                     from,
                     to: c.before().map(str::to_string),
@@ -456,11 +497,13 @@ pub fn preview(only: &[Setting], cfg: &Config, ctx: &Ctx) -> Result<Vec<Undone>>
         .collect())
 }
 
-/// Put these settings back as they were, and stop setting them; or every one
-/// when `only` is empty, and keep no package manager's cooldown set any more.
-pub fn undo_all(only: &[Setting]) -> Result<Vec<Undone>> {
+/// Put these settings back as they were, in `file` or wherever Lenstica changed
+/// them, and stop setting them; or every one when `only` is empty, and keep no
+/// package manager's cooldown set any more.
+pub fn undo(only: &[Setting], file: Option<&Path>) -> Result<Vec<Undone>> {
     system::exclusive(LOCK, || {
-        let chosen = chosen(load().made, only)?;
+        let mut chosen = chosen(load().made, only)?;
+        chosen.retain(|c| file.is_none_or(|f| c.file == f));
         if only.is_empty() {
             // Nor one installed later.
             config::set_value(&["monitor", "auto_apply"], false.into())?;
@@ -468,7 +511,9 @@ pub fn undo_all(only: &[Setting]) -> Result<Vec<Undone>> {
         Ok(chosen
             .iter()
             .map(|c| {
-                let outcome = look(c, only.is_empty(), |from, text| put_back(c, from, text));
+                let outcome = look(c, only.is_empty(), |from, read, new| {
+                    put_back(c, from, &read, new)
+                });
                 c.undone(match outcome {
                     Outcome::ChangedSince { .. } => forget(c).map_or_else(failed, |()| outcome),
                     _ => outcome,
@@ -484,41 +529,46 @@ fn failed(e: anyhow::Error) -> Outcome {
     }
 }
 
-/// Leave a setting alone from now on, as its owner has it.
-fn forget(change: &Change) -> Result<()> {
-    change.setting.leave_alone()?;
-    update(|changes| {
-        changes.take(change.setting, &change.file);
-    })
-}
-
-/// The outcome for one change: `restore` is given what the file holds and its
-/// new text, when undoing is right. `all`: it was not asked for by name.
+/// The outcome for one change: `restore` is given what the file holds, its text
+/// and its new text, when undoing is right. `all`: it was not asked for by name.
 fn look(
     change: &Change,
     all: bool,
-    restore: impl FnOnce(Option<String>, Option<String>) -> Result<Outcome>,
+    restore: impl FnOnce(Option<String>, String, Option<String>) -> Result<Outcome>,
 ) -> Outcome {
     let outcome = change.plan().and_then(|plan| match plan {
         Plan::Leave { now } => Ok(Outcome::ChangedSince { now }),
-        Plan::Restore { .. } if all && change.unsure => Ok(Outcome::Unsure {
-            now: change.wanted.clone(),
+        Plan::Restore { from, .. } if all && change.unsure => Ok(Outcome::Unsure {
+            now: from.unwrap_or_default(),
         }),
-        Plan::Restore { from, text } => restore(from, text),
+        Plan::Restore { from, read, new } => restore(from, read, new),
     });
     outcome.unwrap_or_else(failed)
 }
 
-fn put_back(change: &Change, from: Option<String>, text: Option<String>) -> Result<Outcome> {
-    match text {
-        Some(text) => files::replace(&change.file, &text)?,
-        None => files::remove(&change.file)?,
-    }
+fn put_back(
+    change: &Change,
+    from: Option<String>,
+    read: &str,
+    new: Option<String>,
+) -> Result<Outcome> {
+    write(&change.file, Some(read), || match new {
+        Some(new) => files::replace(&change.file, &new),
+        None => files::remove(&change.file),
+    })?;
     // Nothing sets it again in between: that takes the lock held here.
     forget(change)?;
     Ok(Outcome::Undone {
         from,
         to: change.before().map(str::to_string),
+    })
+}
+
+/// Leave a setting alone from now on, as it is.
+fn forget(change: &Change) -> Result<()> {
+    change.setting.leave_alone()?;
+    update(|changes| {
+        changes.take(change.setting, &change.file);
     })
 }
 
@@ -528,28 +578,23 @@ pub fn note_earlier(cfg: &Config, ctx: &Ctx) -> Result<()> {
     if load().earlier {
         return Ok(());
     }
-    update(|changes| add_earlier(changes, cfg, ctx))
+    // Before the lock: it asks each package manager its version.
+    let found = earlier(cfg, ctx);
+    update(|changes| changes.add(found))
 }
 
-/// A cooldown that is exactly what an earlier version set where it looked. A
-/// file it edited itself has a backup without it, which proves it; for the
-/// rest it may be the user's own. Nothing else was set without being asked for.
-fn add_earlier(changes: &mut Changes, cfg: &Config, ctx: &Ctx) {
-    if std::mem::replace(&mut changes.earlier, true)
-        || !cfg.monitor.auto_apply
-        || !lenses::store::load().contains_key(lenses::managers::ID)
-    {
-        return;
+/// The cooldowns that are exactly what an earlier version set where it looked.
+/// Nothing else was set without being asked for.
+fn earlier(cfg: &Config, ctx: &Ctx) -> Vec<Change> {
+    if !cfg.monitor.auto_apply || !lenses::store::has(lenses::managers::ID) {
+        return Vec::new();
     }
-    for id in ManagerId::ALL {
-        // A file that does not read has nothing to undo here.
-        if cfg.is_enabled(id)
-            && let Ok(Some(change)) = earlier_change(id, ctx)
-            && !changes.made.iter().any(|c| c.setting == change.setting)
-        {
-            changes.put(change);
-        }
-    }
+    ManagerId::ALL
+        .into_iter()
+        .filter(|id| cfg.is_enabled(*id))
+        // A file that is not read safely has nothing to undo here.
+        .filter_map(|id| earlier_change(id, ctx).ok().flatten())
+        .collect()
 }
 
 fn earlier_change(id: ManagerId, ctx: &Ctx) -> Result<Option<Change>> {
@@ -557,32 +602,52 @@ fn earlier_change(id: ManagerId, ctx: &Ctx) -> Result<Option<Change>> {
     let Some(tool) = managers::locate(manager, ctx) else {
         return Ok(None);
     };
-    let file = files::follow(&manager.location(&tool))?;
-    let keys = manager.keys(&file);
-    let wanted = manager.target(ctx.days);
-    let after = values(&keys, &files::read_optional(&file)?.unwrap_or_default())?;
-    if first(&after) != Some(wanted.as_str()) {
+    let path = manager.location(&tool);
+    let file = files::resolve(&path)?;
+    let keys = manager.keys(&path);
+    let Some(text) = files::read_optional(&file)? else {
         return Ok(None);
-    }
-    let unsure = manager.spec().own_command;
-    let (before, had_table) = if unsure {
-        (vec![None; keys.len()], true)
-    } else {
+    };
+    let now = values(&keys, &text)?;
+    let original = if manager.spec().backup {
+        // Always made, so without one Lenstica did not write the file.
         let Some(original) = files::read_backup(&file)? else {
             return Ok(None);
         };
-        let had_table = keys.first().map_or(Ok(true), |k| k.has_table(&original))?;
-        (values(&keys, &original)?, had_table)
+        Some(original)
+    } else {
+        None
     };
-    Ok((before != after).then_some(Change {
+    let (before, made_table) = match &original {
+        Some(original) => (
+            values(&keys, original)?,
+            keys.iter()
+                .map(|key| key.has_table(original).map(|there| !there))
+                .collect::<Result<_>>()?,
+        ),
+        None => (vec![None; keys.len()], vec![false; keys.len()]),
+    };
+    let target = manager.target(ctx.days);
+    let ours = |v: &Option<String>| v.as_deref().map(unquote) == Some(target.as_str());
+    if !ours(&now[0])
+        || now == before
+        || (1..keys.len()).any(|i| !ours(&now[i]) && now[i] != before[i])
+    {
+        return Ok(None);
+    }
+    // Proof is a backup that differs in nothing else. Otherwise the backup may
+    // be from another change, and the value the user's own.
+    let restored = with(&keys, &text, &now, &before, &made_table)?;
+    let unsure = original.as_deref() != Some(restored.as_str());
+    Ok(Some(Change {
         setting: Setting::Cooldown(id),
         file,
+        path,
         // An empty backup doesn't say whether there was an empty file.
         existed: true,
-        had_table,
+        made_table,
         before,
-        wanted,
-        after: Some(after),
+        after: vec![now],
         unsure,
         unasked: true,
     }))

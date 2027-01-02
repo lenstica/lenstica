@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+**Lenstica asks first.** The first launch opens one screen: which package managers should hold back new versions, which folders to search, and whether to turn on two checks that use a third party. Nothing is checked or set until you choose Start.
+
+**Everything can be undone.** Settings → Package managers lists each setting Lenstica changed in your tools, with what was there before. Undo one or all, or run `lenstica undo`.
+
+**uv and pip are left alone unless you choose them.** Their cooldown can break a shared `uv.lock`, or pip 26.0 itself.
+
+**Updating from an earlier alpha?** Your settings stay as they are. Lenstica tells you once which cooldowns it had set without asking, and offers to undo the ones in uv and pip.
+
 ## [0.1.0-alpha.4](https://github.com/lenstica/lenstica/compare/v0.1.0-alpha.3...v0.1.0-alpha.4) (2026-12-03)
 
 ### Features

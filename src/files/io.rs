@@ -7,7 +7,7 @@ use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use serde::de::DeserializeOwned;
 
 /// A file's text; `None` when there is no file.
@@ -50,12 +50,50 @@ fn old_backup_path(path: &Path) -> PathBuf {
 }
 
 /// The file `path` is, when it is a link to one.
-pub fn follow(path: &Path) -> Result<PathBuf> {
+fn follow(path: &Path) -> Result<PathBuf> {
     if fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink()) {
         fs::canonicalize(path).with_context(|| format!("cannot follow {}", path.display()))
     } else {
         Ok(path.to_path_buf())
     }
+}
+
+/// Where `path` really is, every link on the way followed, so that it can be
+/// told later whether it is still the same file.
+pub fn resolve(path: &Path) -> Result<PathBuf> {
+    if !path.is_absolute() {
+        bail!("{} is not a full path", path.display());
+    }
+    // A file that isn't there yet is in the nearest folder that is.
+    let mut missing = Vec::new();
+    let mut at = path;
+    let mut real = loop {
+        match fs::canonicalize(at) {
+            Ok(real) => break plain(real),
+            Err(e) if e.kind() == ErrorKind::NotFound && fs::symlink_metadata(at).is_err() => {
+                let (Some(name), Some(parent)) = (at.file_name(), at.parent()) else {
+                    return Err(e).with_context(|| format!("cannot find {}", path.display()));
+                };
+                missing.push(name);
+                at = parent;
+            }
+            Err(e) => {
+                return Err(e).with_context(|| format!("cannot follow {}", path.display()));
+            }
+        }
+    };
+    real.extend(missing.into_iter().rev());
+    Ok(real)
+}
+
+/// `C:\x` for the `\\?\C:\x` Windows gives, as people write it.
+fn plain(path: PathBuf) -> PathBuf {
+    let short = path
+        .to_str()
+        .and_then(|p| p.strip_prefix(r"\\?\"))
+        .filter(|p| p.as_bytes().get(1) == Some(&b':'))
+        .map(PathBuf::from);
+    short.unwrap_or(path)
 }
 
 /// What a file held before Lenstica first wrote it, empty when there was none;
@@ -67,10 +105,16 @@ pub fn read_backup(path: &Path) -> Result<Option<String>> {
 /// Write `path` with Lenstica's changes taken out, as it is now: no backup is
 /// made, and the one there is goes once it is the same as the file.
 pub fn replace(path: &Path, contents: &str) -> Result<()> {
-    let permissions = fs::metadata(path).ok().map(|m| m.permissions());
-    write_with(path, contents, permissions)?;
+    rewrite(path, contents)?;
     drop_backup(path, contents);
     Ok(())
+}
+
+/// Write `path` without keeping a backup: it may hold a token, and a copy next
+/// to it could end up somewhere it is not expected.
+pub fn rewrite(path: &Path, contents: &str) -> Result<()> {
+    let permissions = fs::metadata(path).ok().map(|m| m.permissions());
+    write_with(path, contents, permissions)
 }
 
 /// Remove a file that was not there before Lenstica made it.

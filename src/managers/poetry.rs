@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 
-use super::{Ctx, Manager, ManagerId, Spec, Tool, cli_get, cli_set};
+use super::{Ctx, Manager, ManagerId, Spec, Tool, cli_get};
 use crate::duration::DAY;
 use crate::files::Key;
 use crate::paths;
@@ -38,7 +38,7 @@ const SPEC: Spec = Spec {
     min_version: Version::new(2, 4, 0),
     setting: KEY,
     bare_unit: DAY,
-    own_command: true,
+    backup: false,
 };
 
 impl Manager for Poetry {
@@ -53,8 +53,5 @@ impl Manager for Poetry {
     }
     fn read(&self, tool: &Tool, ctx: &Ctx) -> Result<Option<String>> {
         cli_get(tool, ctx, &["config", KEY], None)
-    }
-    fn write(&self, tool: &Tool, value: &str, ctx: &Ctx) -> Result<()> {
-        cli_set(&tool.bin, &ctx.search, &["config", KEY, value])
     }
 }

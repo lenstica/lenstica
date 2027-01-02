@@ -759,7 +759,7 @@
       "undoAll": "Undo all",
       "was": "Was {value}",
       "wasNotSet": "Was not set",
-      "unsure": "Most likely set by an earlier Lenstica. Undoing removes it.",
+      "unsure": "Most likely set by an earlier Lenstica, so Undo all leaves it",
       "applyTitle": "Write the minimum age into every package manager that is on",
       "leftAlone": "Left alone",
       "leave": "Leave {name} alone",

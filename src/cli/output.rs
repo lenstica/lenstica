@@ -279,7 +279,7 @@ pub(crate) fn print_undone(done: &[Undone]) {
             Outcome::Unsure { now } => (
                 s.yellow("?"),
                 format!(
-                    "{now}, most likely set by an earlier Lenstica: `lenstica undo {}` removes it",
+                    "{now}, most likely set by an earlier Lenstica: `lenstica undo {}` puts it back",
                     u.setting
                 ),
             ),

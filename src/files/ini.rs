@@ -1,12 +1,13 @@
 //! INI-style files (`.npmrc`, pnpm's `rc`, `pip.conf`): one value read, set or
 //! removed, every other line kept.
 
+use anyhow::{Result, bail};
+
 use crate::duration::unquote;
 
-/// A section's name, when the line is its heading.
-fn heading(line: &str) -> Option<String> {
-    let name = line.trim().strip_prefix('[')?.strip_suffix(']')?;
-    Some(name.trim().to_ascii_lowercase())
+/// A section's name, when the line is its heading; a comment may follow it.
+fn heading(line: &str) -> Option<&str> {
+    Some(line.trim().strip_prefix('[')?.rsplit_once(']')?.0)
 }
 
 /// The value a line gives `key`, without a comment after it. Keys in a section
@@ -46,12 +47,12 @@ pub fn ini_get(src: &str, section: Option<&str>, key: &str) -> Option<String> {
 
 /// The same as the file writes it, quotes included.
 pub fn ini_literal(src: &str, section: Option<&str>, key: &str) -> Option<String> {
-    let mut current: Option<String> = None;
+    let mut current = None;
     let mut found = None;
     for line in src.lines() {
         if let Some(name) = heading(line) {
             current = Some(name);
-        } else if current.as_deref() == section
+        } else if current == section
             && let Some(value) = assigned(line, section.is_some(), key)
         {
             found = Some(value.to_string());
@@ -62,8 +63,45 @@ pub fn ini_literal(src: &str, section: Option<&str>, key: &str) -> Option<String
 
 /// The line `section`'s heading is on.
 pub fn ini_section_at(src: &str, section: &str) -> Option<usize> {
-    src.lines()
-        .position(|line| heading(line).as_deref() == Some(section))
+    src.lines().position(|line| heading(line) == Some(section))
+}
+
+/// An error when `key` is written in a way that is not read or changed safely
+/// here: more than once, or over several lines.
+pub fn ini_check(src: &str, section: Option<&str>, key: &str) -> Result<()> {
+    let (mut headings, mut values) = (0, 0);
+    let mut current = None;
+    // Whether the last line was the section's heading or the key: what is
+    // indented after either belongs to it, or would.
+    let mut ours = false;
+    for line in src.lines() {
+        let content = line.trim();
+        if content.is_empty() || content.starts_with([';', '#']) {
+            continue;
+        }
+        let indented = section.is_some() && line.starts_with([' ', '\t']);
+        if ours && indented {
+            bail!("{key} or the line after it is indented");
+        }
+        ours = false;
+        if let Some(name) = heading(line) {
+            current = Some(name);
+            ours = section.is_some() && current == section;
+            headings += usize::from(ours);
+        } else if current == section
+            && let Some(value) = assigned(line, section.is_some(), key)
+        {
+            if indented || (section.is_some() && value.is_empty()) {
+                bail!("{key} is written over several lines");
+            }
+            ours = true;
+            values += 1;
+        }
+    }
+    if headings > 1 || values > 1 {
+        bail!("{key} is set more than once");
+    }
+    Ok(())
 }
 
 /// `src` with `key` set to `value` where it was, or without it; `section` is
@@ -79,12 +117,11 @@ pub fn ini_put(
     let equals = if section.is_some() { " = " } else { "=" };
     let mut wanted = value.map(|v| format!("{key}{equals}{v}{newline}"));
     let mut lines: Vec<String> = Vec::new();
-    let mut current: Option<String> = None;
+    let mut current = None;
     for line in src.split_inclusive('\n') {
         if let Some(name) = heading(line) {
             current = Some(name);
-        } else if current.as_deref() == section && assigned(line, section.is_some(), key).is_some()
-        {
+        } else if current == section && assigned(line, section.is_some(), key).is_some() {
             lines.extend(wanted.take());
             continue;
         }
@@ -100,7 +137,7 @@ pub fn ini_put(
                 .iter()
                 .position(|l| heading(l).is_some())
                 .unwrap_or(lines.len()),
-            Some(name) => match lines.iter().position(|l| heading(l).as_deref() == section) {
+            Some(name) => match lines.iter().position(|l| heading(l) == section) {
                 Some(heading) => heading + 1,
                 None => {
                     lines.push(format!("[{name}]{newline}"));
@@ -111,11 +148,8 @@ pub fn ini_put(
         lines.insert(at, wanted);
     } else if drop_section
         && value.is_none()
-        && let Some(start) = section.and_then(|name| {
-            lines
-                .iter()
-                .position(|l| heading(l).as_deref() == Some(name))
-        })
+        && let Some(start) =
+            section.and_then(|name| lines.iter().position(|l| heading(l) == Some(name)))
     {
         let end = lines[start + 1..]
             .iter()
@@ -163,10 +197,38 @@ mod tests {
         for src in [
             "[install]\nUploaded-Prior-To = P1D\n",
             "[install]\nuploaded_prior_to: P1D\n",
+            "[install] # upgrade policy\nuploaded-prior-to = P1D\n",
         ] {
             let value = ini_literal(src, Some("install"), "uploaded-prior-to");
             assert_eq!(value.as_deref(), Some("P1D"), "{src}");
         }
+    }
+
+    #[test]
+    fn what_is_not_safe_to_change_is_refused() {
+        let pip = |src| ini_check(src, Some("install"), "a").is_ok();
+        for src in [
+            "",
+            "[install]\na = 1\n",
+            "[install]\n; note\na = 1\n\n[list]\n",
+            // A list of another key's, as pip.conf often has.
+            "[install]\nb =\n    x\n    y\n[global]\nc =\n  z\n",
+            "[Install]\na = 1\n[install]\na = 1\n",
+        ] {
+            assert!(pip(src), "{src}");
+        }
+        for src in [
+            "[install]\na =\n    1\n",
+            "[install]\na = 1\n    2\n",
+            "[install]\n  b = 1\n",
+            "[install]\nb =\n  a = 1\n",
+            "[install]\na = 1\n[install]\nb = 1\n",
+            "[install]\na = 1\nA = 2\n",
+        ] {
+            assert!(!pip(src), "{src}");
+        }
+        assert!(ini_check("  a=1\nb=2\n", None, "a").is_ok());
+        assert!(ini_check("a=1\na=2\n", None, "a").is_err());
     }
 
     #[test]

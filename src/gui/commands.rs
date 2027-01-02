@@ -210,9 +210,11 @@ enum Action {
         enabled: bool,
     },
     Apply,
-    /// Put back these settings Lenstica changed, or all of them when empty.
+    /// Put back these settings Lenstica changed, or all of them when empty; in
+    /// one file, or wherever it changed them.
     Undo {
         settings: Vec<Setting>,
+        file: Option<PathBuf>,
     },
     /// What was set without asking is seen: kept, or undone by now.
     Told,
@@ -426,11 +428,11 @@ fn handle(app: &AppHandle, action: Action) -> Result<()> {
             super::refresh(app);
         }
         Action::Apply => state.send(Request::ApplyAll)?,
-        Action::Undo { settings } => state.send(Request::Undo(settings))?,
         Action::Told => {
             crate::undo::told()?;
             super::refresh(app);
         }
+        Action::Undo { settings, file } => state.send(Request::Undo(settings, file))?,
         Action::TestNotification => {
             crate::notify::send(&t!("notify.title"), &t!("notify.test"))?;
         }

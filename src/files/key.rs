@@ -2,11 +2,11 @@
 //! removed in the file's text, so what was there can be put back without
 //! touching the rest of it.
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 
 use super::{
-    ini_literal, ini_put, ini_section_at, toml_has_table, toml_literal, toml_remove, toml_set,
-    yaml_literal_top, yaml_remove_top, yaml_set_top,
+    ini_check, ini_literal, ini_put, ini_section_at, toml_check, toml_has_table, toml_literal,
+    toml_remove, toml_set, yaml_check, yaml_literal_top, yaml_remove_top, yaml_set_top,
 };
 
 /// Where a setting is in its file.
@@ -24,6 +24,22 @@ pub enum Key {
 }
 
 impl Key {
+    /// An error when the key is not read or changed safely in `src`, as it is
+    /// written there.
+    pub fn check(self, src: &str) -> Result<()> {
+        match self {
+            Self::Ini(section, key) => ini_check(src, section, key),
+            Self::Yaml(key) => yaml_check(src, key),
+            Self::Toml(keys) => toml_check(src, keys),
+            Self::Env(name) => {
+                if src.lines().filter(|l| env_value(l, name).is_some()).count() > 1 {
+                    bail!("{name} is set more than once");
+                }
+                Ok(())
+            }
+        }
+    }
+
     /// The value as the file writes it, quotes included, without a comment after it.
     pub fn get(self, src: &str) -> Result<Option<String>> {
         Ok(match self {

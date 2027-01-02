@@ -61,26 +61,15 @@ fn apply_writes_the_cooldown_into_every_package_manager() {
         read(&sb.manager_file(Fake::Cargo)),
         "[registry]\nglobal-min-publish-age = \"7 days\"\n"
     );
-    // The others through their own CLI, at user level.
     if cfg!(unix) {
-        assert!(
-            sb.fake_log(Fake::Npm)
-                .contains("config set min-release-age=7 --location=user\n"),
-            "{}",
-            sb.fake_log(Fake::Npm)
-        );
-        assert!(
-            sb.fake_log(Fake::Pnpm)
-                .contains("config set --global minimumReleaseAge 10080\n")
-        );
-        assert!(
-            sb.fake_log(Fake::Pip)
-                .contains("config --user set install.uploaded-prior-to P7D\n")
-        );
-        assert!(
-            sb.fake_log(Fake::Poetry)
-                .contains("config solver.min-release-age 7\n")
-        );
+        for (fake, text) in [
+            (Fake::Npm, "min-release-age=7\n"),
+            (Fake::Pnpm, "minimumReleaseAge: 10080\n"),
+            (Fake::Pip, "[install]\nuploaded-prior-to = P7D\n"),
+            (Fake::Poetry, "[solver]\nmin-release-age = 7\n"),
+        ] {
+            assert_eq!(read(&sb.manager_file(fake)), text, "{}", fake.id());
+        }
     }
 
     // The human-readable form says the same.
@@ -95,21 +84,14 @@ fn apply_writes_the_cooldown_into_every_package_manager() {
     );
 }
 
-/// A fake's logged command line that sets a value rather than reads one:
-/// `config set …`, `config --user set …`, Poetry's `config KEY VALUE`.
-fn is_write(line: &str) -> bool {
-    line.starts_with("config ") && !line.starts_with("config get ") && line.split(' ').count() >= 3
-}
-
 #[test]
 fn apply_is_idempotent() {
     let sb = Sandbox::new("apply-twice");
     apply_json(&sb, &[]);
-    let files: Vec<(Fake, String)> = Fake::FILE_BASED
-        .iter()
-        .map(|&f| (f, read(&sb.manager_file(f))))
+    let files: Vec<(Fake, String)> = Sandbox::platform_fakes()
+        .into_iter()
+        .map(|f| (f, read(&sb.manager_file(f))))
         .collect();
-    let logs: Vec<String> = Fake::ALL.iter().map(|&f| sb.fake_log(f)).collect();
 
     let second = apply_json(&sb, &[]);
     for o in second.as_array().unwrap() {
@@ -117,16 +99,6 @@ fn apply_is_idempotent() {
     }
     for (fake, before) in files {
         assert_eq!(read(&sb.manager_file(fake)), before, "{}", fake.id());
-    }
-    // Nothing was set the second time, only read.
-    for (fake, before) in Fake::ALL.iter().zip(logs) {
-        let after = sb.fake_log(*fake);
-        let new = &after[before.len()..];
-        assert!(
-            !new.lines().any(is_write),
-            "{} was written again:\n{new}",
-            fake.id()
-        );
     }
 }
 

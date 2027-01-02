@@ -63,22 +63,14 @@ fn block(id: &str, search: &OsStr, automatic: bool) -> Result<String> {
     match id {
         "npm" => {
             let npm = exec::find("npm", search).context("npm is not installed")?;
-            let write = || npm::set(&npm, search, NPM_KEY, "true");
-            undo::noting(
-                Setting::NpmScripts,
-                &npm::user_config(),
-                "true",
-                allowed,
-                write,
-            )?;
+            undo::set(Setting::NpmScripts, &npm::user_config(), "true", allowed)?;
+            if npm_runs_scripts(&npm, search)? {
+                bail!("set ignore-scripts=true in the user's .npmrc, but npm still runs them");
+            }
             Ok("npm: set ignore-scripts=true".to_string())
         }
         "yarn" => {
-            let path = yarn::rc_path();
-            undo::noting(Setting::YarnScripts, &path, "false", allowed, || {
-                let src = files::read_optional(&path)?.unwrap_or_default();
-                files::write_atomic(&path, &files::yaml_set_top(&src, YARN_KEY, "false"))
-            })?;
+            undo::set(Setting::YarnScripts, &yarn::rc_path(), "false", allowed)?;
             Ok("Yarn: set enableScripts: false".to_string())
         }
         other => bail!("Lenstica does not manage install scripts for {other}"),

@@ -11,7 +11,6 @@
 //! (`~/.homebrew/brew.env`, or `$XDG_CONFIG_HOME/homebrew/brew.env`), which
 //! `brew` reads however it is started, unlike a line in a shell startup file.
 
-use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Result, bail};
@@ -110,14 +109,7 @@ fn write_env_file(automatic: bool) -> Result<String> {
         return Ok(format!("{VAR} is already set in {}", paths::tilde(&path)));
     }
     let allowed = |cfg: &Config| !automatic || cfg.homebrew.no_auto_update;
-    undo::noting(Setting::HomebrewUpdates, &path, "1", allowed, || {
-        let mut text = files::read_optional(&path)?.unwrap_or_default();
-        if !text.is_empty() && !text.ends_with('\n') {
-            text.push('\n');
-        }
-        let _ = writeln!(text, "{VAR}=1");
-        files::write_atomic(&path, &text)
-    })?;
+    undo::set(Setting::HomebrewUpdates, &path, "1", allowed)?;
     Ok(format!(
         "Homebrew: set {VAR}=1 in {}; new versions now arrive only with `brew update`",
         paths::tilde(&path)

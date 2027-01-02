@@ -4,9 +4,8 @@
 //! writes the real user's files, and nothing needs the network.
 //!
 //! Package managers are fakes written into the sandbox's `bin`: they answer
-//! `--version`, and the ones Lenstica configures through their own CLI (npm,
-//! pnpm, pip, Poetry) keep `config get`/`config set` values in a file and log
-//! every call, so a test can check exactly what Lenstica asked for.
+//! `--version`, and the ones Lenstica asks for their setting (npm, pnpm, pip,
+//! Poetry) answer `config get` from the file the real one keeps it in.
 
 #![allow(dead_code)] // Each test file uses a different part of this.
 
@@ -139,53 +138,37 @@ impl Fake {
         }
     }
 
-    /// The shell that answers `config` for the CLI-based managers, after
-    /// `get KEY` (sets `$value`) and `put KEY VALUE` are defined.
+    /// The shell that answers `config get` for the CLI-based managers, after
+    /// `get KEY` (sets `$value`) is defined.
     fn config_handler(self) -> &'static str {
         match self {
-            // npm config get KEY | npm config set KEY=VALUE --location=user
-            Fake::Npm => {
+            // npm config get KEY, pnpm config get KEY
+            Fake::Npm | Fake::Pnpm => {
                 r#"case "$1 $2" in
   "config get") get "$3"; echo "${value:-undefined}" ;;
-  "config set") put "${3%%=*}" "${3#*=}" ;;
 esac"#
             }
-            // pnpm config get KEY | pnpm config set --global KEY VALUE
-            Fake::Pnpm => {
-                r#"case "$1 $2" in
-  "config get") get "$3"; echo "${value:-undefined}" ;;
-  "config set") put "$4" "$5" ;;
-esac"#
-            }
-            // pip config get KEY (fails when unset) | pip config --user set KEY VALUE
+            // pip config get KEY (fails when unset)
             Fake::Pip => {
                 r#"case "$1 $2" in
   "config get") get "$3"
     if [ -z "$value" ]; then echo "ERROR: No such key - $3" >&2; exit 1; fi
     echo "$value" ;;
-  "config --user") put "$4" "$5" ;;
 esac"#
             }
-            // poetry config KEY (0 when unset) | poetry config KEY VALUE
-            Fake::Poetry => {
-                r#"if [ "$1" = config ]; then
-  if [ $# -ge 3 ]; then put "$2" "$3"
-  else get "$2"; echo "${value:-0}"; fi
-fi"#
-            }
+            // poetry config KEY (0 when unset)
+            Fake::Poetry => r#"if [ "$1" = config ]; then get "$2"; echo "${value:-0}"; fi"#,
             _ => "",
         }
     }
 
-    /// How a CLI-based fake's file is written, as the real one's: what leads
-    /// its one section, and what is between a key and its value.
-    fn format(self) -> (&'static str, &'static str) {
+    /// What is between a key and its value in a CLI-based fake's file, as in
+    /// the real one's.
+    fn between(self) -> &'static str {
         match self {
-            Fake::Npm => ("", "="),
-            Fake::Pnpm => ("", ": "),
-            Fake::Pip => ("[install]", " = "),
-            Fake::Poetry => ("[solver]", " = "),
-            _ => ("", ""),
+            Fake::Npm => "=",
+            Fake::Pnpm => ": ",
+            _ => " = ",
         }
     }
 }
@@ -249,8 +232,6 @@ pub struct Sandbox {
     pub local_appdata: PathBuf,
     pub cargo_home: PathBuf,
     pub bin: PathBuf,
-    /// Where the fakes log their calls.
-    pub fakes: PathBuf,
     /// The settings file (`LENSTICA_CONFIG`).
     pub config: PathBuf,
 }
@@ -296,7 +277,6 @@ impl Sandbox {
             local_appdata: root.join("appdata-local"),
             cargo_home: home.join(".cargo"),
             bin: root.join("bin"),
-            fakes: root.join("fakes"),
             config: root.join("lenstica.toml"),
             home,
             root,
@@ -309,7 +289,6 @@ impl Sandbox {
             &sb.appdata,
             &sb.local_appdata,
             &sb.bin,
-            &sb.fakes,
             &sb.home.join("code"),
         ] {
             std::fs::create_dir_all(dir).expect("create sandbox directory");
@@ -343,8 +322,7 @@ impl Sandbox {
     /// replacing any earlier one.
     pub fn fake(&self, fake: Fake, version: &str) {
         let store = self.manager_file(fake);
-        let (header, between) = fake.format();
-        let log = self.fakes.join(format!("{}.log", fake.id()));
+        let between = fake.between();
         if cfg!(windows) {
             assert!(
                 fake.cli_key().is_none(),
@@ -359,9 +337,7 @@ impl Sandbox {
             r#"#!/bin/sh
 # A fake {id} for Lenstica's tests.
 store='{store}'
-header='{header}'
 between='{between}'
-printf '%s\n' "$*" >> '{log}'
 get() {{
   value=''
   key="${{1##*.}}$between"
@@ -370,22 +346,6 @@ get() {{
       case "$line" in "$key"*) value="${{line#"$key"}}" ;; esac
     done < "$store"
   fi
-}}
-del() {{
-  key="${{1##*.}}$between"
-  mkdir -p "${{store%/*}}"
-  [ -s "$store" ] || printf '%s' "${{header:+$header
-}}" > "$store"
-  while IFS= read -r line; do
-    case "$line" in "$key"*) ;; *) printf '%s\n' "$line" ;; esac
-  done < "$store" > "$store.tmp"
-  # Through a link, as the real ones write.
-  cat "$store.tmp" > "$store"
-  rm "$store.tmp"
-}}
-put() {{
-  del "$1"
-  printf '%s\n' "$key$2" >> "$store"
 }}
 if [ "$1" = "--version" ]; then
   echo '{version}'
@@ -396,7 +356,6 @@ exit 0
 "#,
             id = fake.id(),
             store = store.display(),
-            log = log.display(),
             handler = fake.config_handler(),
         );
         let path = self.bin.join(fake.binary());
@@ -415,14 +374,9 @@ exit 0
         let key = key.rsplit('.').next()?;
         store
             .lines()
-            .filter_map(|l| l.strip_prefix(key)?.strip_prefix(fake.format().1))
+            .filter_map(|l| l.strip_prefix(key)?.strip_prefix(fake.between()))
             .next_back()
             .map(str::to_string)
-    }
-
-    /// Every command line a fake was run with, one per line.
-    pub fn fake_log(&self, fake: Fake) -> String {
-        std::fs::read_to_string(self.fakes.join(format!("{}.log", fake.id()))).unwrap_or_default()
     }
 
     /// The user-level file a manager keeps the setting in.

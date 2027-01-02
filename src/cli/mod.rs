@@ -14,9 +14,11 @@ use args::{Cli, Command};
 
 pub(crate) fn main() -> ExitCode {
     let cli = Cli::parse();
+    // Asked only what undoing would do: nothing is written, settings included.
+    let only_looks = matches!(cli.command, Some(Command::Undo { dry_run: true, .. }));
     if let Some(path) = cli.config {
         config::set_path_override(path);
-    } else {
+    } else if !only_looks {
         migrate::run();
     }
     // Launched with no arguments and no terminal (the app bundle from Finder, or a
@@ -34,7 +36,7 @@ pub(crate) fn main() -> ExitCode {
     // was written are filled in. Not by `set`, which does that in its edit once
     // the new value is known to be valid, nor `config`, which only creates the
     // file so that a broken one still opens for repair.
-    if !matches!(command, Command::Set { .. } | Command::Config { .. })
+    if !(only_looks || matches!(command, Command::Set { .. } | Command::Config { .. }))
         && let Err(e) = config::prepare_file()
     {
         eprintln!("lenstica: {e:#}");

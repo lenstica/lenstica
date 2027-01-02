@@ -149,7 +149,9 @@ pub struct ChangeView {
     pub setting: Setting,
     pub name: &'static str,
     pub key: &'static str,
-    pub file: String,
+    /// The file, and how it is shown.
+    pub file: PathBuf,
+    pub shown: String,
     /// What was there before; none when it was not set.
     pub before: Option<String>,
     /// An earlier version's, most likely: not sure enough for Undo all.
@@ -163,7 +165,8 @@ impl From<&Change> for ChangeView {
             setting: change.setting,
             name,
             key,
-            file: crate::paths::tilde(&change.file),
+            file: change.file.clone(),
+            shown: crate::paths::tilde(&change.file),
             before: change.before().map(str::to_string),
             unsure: change.unsure,
         }

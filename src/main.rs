@@ -14,6 +14,7 @@ mod duration;
 mod exec;
 mod files;
 mod flavor;
+mod git;
 mod http;
 mod i18n;
 mod lenses;

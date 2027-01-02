@@ -28,8 +28,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::config::Config;
 use crate::duration::humanize;
-use crate::exec;
 use crate::files;
+use crate::git::History;
 use crate::managers::Ctx;
 use crate::paths::{self, tilde};
 use crate::scan;
@@ -107,7 +107,7 @@ impl LockTimes {
         files::save_json(&Self::path(), self).context("cannot save lockfile times")
     }
 
-    fn get(&mut self, path: &Path, ctx: &Ctx, git: Option<&Path>) -> Option<DateTime<Utc>> {
+    fn get(&mut self, path: &Path, history: Option<&mut History>) -> Option<DateTime<Utc>> {
         let modified = std::fs::metadata(path).and_then(|m| m.modified()).ok()?;
         let mtime_ns = modified.duration_since(UNIX_EPOCH).ok()?.as_nanos() as i128;
         let key = path.to_string_lossy().into_owned();
@@ -117,46 +117,12 @@ impl LockTimes {
             return DateTime::from_timestamp(at, 0);
         }
         let mtime = DateTime::<Utc>::from(modified);
-        let at = git
-            .and_then(|g| committed_at(g, path, ctx))
+        let at = history
+            .and_then(|h| h.committed_at(path))
             .map_or(mtime, |c| c.min(mtime));
         self.files.insert(key, (mtime_ns, at.timestamp()));
         Some(at)
     }
-}
-
-/// Commit time of the file's last change, only when the working copy matches it.
-fn committed_at(git: &Path, path: &Path, ctx: &Ctx) -> Option<DateTime<Utc>> {
-    let dir = path.parent()?.to_string_lossy().into_owned();
-    let name = path.file_name()?.to_string_lossy().into_owned();
-    let status = exec::run(
-        git,
-        &[
-            "-C",
-            &dir,
-            "status",
-            "--porcelain",
-            "--ignored",
-            "--untracked-files=all",
-            "--",
-            &name,
-        ],
-        &ctx.search,
-    )
-    .ok()?;
-    // Empty output only for a tracked, unmodified file. Ignored (`!!`), untracked (`??`)
-    // and modified files have a working copy newer than any commit; an ignored file's
-    // `git log` would even name an old commit that deleted it.
-    if !status.success || !status.stdout.trim().is_empty() {
-        return None;
-    }
-    let log = exec::run(
-        git,
-        &["-C", &dir, "log", "-1", "--format=%ct", "--", &name],
-        &ctx.search,
-    )
-    .ok()?;
-    DateTime::from_timestamp(log.last_line()?.parse().ok()?, 0)
 }
 
 // ---- the audit ----------------------------------------------------------------
@@ -182,7 +148,7 @@ pub fn ignored(rules: &[String], pkg: &Package) -> bool {
 
 pub fn collect(cfg: &Config, ctx: &Ctx, roots: &[PathBuf], global: bool) -> Result<Collected> {
     let mut errors = Vec::new();
-    let git = exec::find("git", &ctx.search);
+    let mut history = History::new(paths::state_dir().join("git"), &ctx.search);
     let mut times = LockTimes::load();
     let mut sources = Vec::new();
     for path in scan::find_files(roots, &cfg.exclude(), cfg.scan.max_depth, lockfiles::NAMES) {
@@ -192,7 +158,7 @@ pub fn collect(cfg: &Config, ctx: &Ctx, roots: &[PathBuf], global: bool) -> Resu
         match parsed {
             Ok(entries) if !entries.is_empty() => sources.push(Source {
                 label: tilde(&path),
-                locked_at: times.get(&path, ctx, git.as_deref()),
+                locked_at: times.get(&path, history.as_mut()),
                 path: Some(path),
                 entries,
             }),

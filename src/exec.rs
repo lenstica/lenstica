@@ -138,11 +138,31 @@ pub fn run(program: &Path, args: &[&str], search: &OsStr) -> Result<Output> {
     run_timeout(program, args, search, TIMEOUT)
 }
 
+/// [`run`], with `prepare` changing the command (its environment) first.
+pub fn run_with(
+    program: &Path,
+    args: &[&str],
+    search: &OsStr,
+    prepare: impl FnOnce(&mut Command),
+) -> Result<Output> {
+    run_prepared(program, args, search, TIMEOUT, prepare)
+}
+
 pub fn run_timeout(
     program: &Path,
     args: &[&str],
     search: &OsStr,
     timeout: Duration,
+) -> Result<Output> {
+    run_prepared(program, args, search, timeout, |_| {})
+}
+
+fn run_prepared(
+    program: &Path,
+    args: &[&str],
+    search: &OsStr,
+    timeout: Duration,
+    prepare: impl FnOnce(&mut Command),
 ) -> Result<Output> {
     let mut dirs: Vec<PathBuf> = program
         .parent()
@@ -158,7 +178,7 @@ pub fn run_timeout(
     // and their reader threads alive for good.
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(&mut command, 0);
-    let mut child = command
+    command
         .args(args)
         .current_dir(home())
         .env("PATH", path)
@@ -170,17 +190,19 @@ pub fn run_timeout(
         .env("POETRY_NO_INTERACTION", "1")
         .env("NO_COLOR", "1")
         .env("FORCE_COLOR", "0")
-        // Read-only git queries must not take index.lock in the user's repositories.
-        .env("GIT_OPTIONAL_LOCKS", "0")
-        // Nor run a command a scanned repository's own .git/config names:
-        // `git status` runs core.fsmonitor to refresh the index. Overrides set
+        // Lenstica's own use of git is in `git.rs`; these are for a tool that
+        // runs git in the user's repositories itself: no index.lock taken, and
+        // no core.fsmonitor command run to refresh the index. Overrides set
         // this way win over every config file (git 2.31 and later).
+        .env("GIT_OPTIONAL_LOCKS", "0")
         .env("GIT_CONFIG_COUNT", "1")
         .env("GIT_CONFIG_KEY_0", "core.fsmonitor")
         .env("GIT_CONFIG_VALUE_0", "false")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
+        .stderr(Stdio::piped());
+    prepare(&mut command);
+    let mut child = command
         .spawn()
         .with_context(|| format!("failed to start {}", program.display()))?;
 

@@ -55,9 +55,8 @@ fn repos(cfg: &Config) -> Vec<RepoView> {
     if !cfg.monitor.started {
         return Vec::new();
     }
-    let search = crate::exec::search_path(&cfg.extra_path());
     let exclude = cfg.exclude();
-    let repos = crate::scan::repositories(&cfg.scan_roots(), cfg.scan.max_depth, &search);
+    let repos = crate::scan::repositories(&cfg.scan_roots(), cfg.scan.max_depth);
     repos
         .into_iter()
         .map(|r| {

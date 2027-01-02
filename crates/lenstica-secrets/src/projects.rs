@@ -181,8 +181,9 @@ pub(crate) fn collapse_siblings(
 /// The main checkout a worktree belongs to (its `.git` file points into
 /// `<main>/.git/worktrees/<name>`), or `repo` itself.
 pub(crate) fn main_checkout(repo: &Path) -> PathBuf {
-    std::fs::read_to_string(repo.join(".git"))
-        .ok()
+    Some(repo.join(".git"))
+        .filter(|git| git.symlink_metadata().is_ok_and(|m| m.is_file()))
+        .and_then(|git| read(&git))
         .and_then(|text| {
             let gitdir = repo.join(text.trim().strip_prefix("gitdir:")?.trim());
             let worktrees = gitdir.parent()?;
@@ -223,7 +224,7 @@ pub(crate) fn repo_root(
     if let Some(hit) = cache.get(dir) {
         return hit.clone();
     }
-    let found = if dir.join(".git").exists() {
+    let found = if dir.join(".git").symlink_metadata().is_ok() {
         Some(dir.to_path_buf())
     } else {
         dir.parent().and_then(|p| repo_root(p, cache))

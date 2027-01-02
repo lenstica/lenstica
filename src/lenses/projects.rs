@@ -40,7 +40,7 @@ impl Lens for ProjectSettings {
         let target = i64::from(cx.min_days) * DAY;
         let now = DateTime::<Utc>::from(cx.now);
         let found = scan::scan(cx.roots, cx.exclude, cfg.scan.max_depth, target, now);
-        let scope = shared::roots(cfg, cx.search_path).label.clone();
+        let scope = shared::roots(cfg).label.clone();
         let findings = found
             .iter()
             .map(|f| {

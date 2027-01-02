@@ -639,7 +639,7 @@
     "looking": "Looking at what is here…",
     "cooldown": "Hold back new packages",
     "cooldownNote": "Versions under {days} days old won't install, here or in package managers you add later. Most malicious ones are caught by then.",
-    "byChoice": "Off unless you choose it, as it can break installs: {names}.",
+    "byChoice": "Left out because it can break installs: {names}. Choose one to see how.",
     "noManagers": "No package manager found yet.",
     "folders": "Folders with your code",
     "foldersNote": "Searched for risky packages, exposed secrets and bad instructions to AI agents. Lenstica only reads them, unless you fix something.",

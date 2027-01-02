@@ -16,6 +16,7 @@
   import Overview from "./lib/pages/Overview.svelte";
   import Settings from "./lib/pages/Settings.svelte";
   import Sidebar from "./lib/pages/Sidebar.svelte";
+  import Welcome from "./lib/pages/Welcome.svelte";
 
   const category = $derived(model.state?.categories.find((c) => c.id === router.route.page));
   const kind = $derived(router.route.page === "assets" ? (isKind(router.route.sub) ? router.route.sub : "identities") : null);
@@ -54,6 +55,8 @@
   <Empty title={t("app.loadError")}><CodeBlock text={model.loadError} class="text-left" /></Empty>
 {:else if !model.state}
   <Empty title={t("app.loading")} />
+{:else if model.state.welcome}
+  <Welcome />
 {:else}
   <!-- The sidebar's colour fills the window and frames the page, which sits
        inset in a rounded panel with a thin border. -->

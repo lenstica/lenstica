@@ -1,7 +1,7 @@
 // The bridge to Rust: one `action` command for everything the window asks
 // for, `get_state`, `list_repos`, `list_listening` and `list_assets`, and the
 // `state`, `navigate` and `toast` events.
-import type { AssetKind, Discovery, Listening, PromptKind, Repo, Settings, State } from "./types";
+import type { AssetKind, Discovery, Listening, Offer, PromptKind, Repo, Settings, State } from "./types";
 import type { KeyPath } from "./typeUtils";
 
 declare global {
@@ -60,6 +60,10 @@ export function post(msg: Action): Promise<void> {
 }
 
 export const getState = () => tauri().core.invoke<State>("get_state");
+/** What the first screen offers, found on this machine. */
+export const welcomeOffer = () => tauri().core.invoke<Offer>("welcome_offer");
+/** Save what was ticked on the first screen, and start checking; rejects when a folder isn't one. */
+export const start = (answers: Offer) => tauri().core.invoke<void>("start", { answers });
 export const listRepos = () => tauri().core.invoke<Repo[]>("list_repos");
 /** Every program accepting TCP connections now, for the Network page. */
 export const listListening = () => tauri().core.invoke<Listening[]>("list_listening");

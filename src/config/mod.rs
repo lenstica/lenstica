@@ -22,7 +22,7 @@ use crate::{files, paths};
 
 pub use edit::{ListSetting, add_to_list, set_min_days, set_value};
 #[cfg(feature = "tray")]
-pub use edit::{edits, remove_from_list};
+pub use edit::{edits, remove_from_list, set_values};
 pub use path::{path, set_path_override};
 pub use template::{ensure_exists, prepare_file};
 
@@ -318,7 +318,8 @@ impl Default for Monitor {
     fn default() -> Self {
         Self {
             interval_minutes: 15,
-            auto_apply: true,
+            // Nothing is written to anyone's tools before they say so.
+            auto_apply: false,
             notify: true,
             alert_severity: Severity::Medium,
             notify_severity: None,

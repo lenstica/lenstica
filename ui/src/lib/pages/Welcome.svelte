@@ -1,0 +1,124 @@
+<script lang="ts">
+  // The first launch: what Lenstica may set, where it looks, and what it may
+  // send. Nothing is set or checked until Start.
+  import { Check } from "@lucide/svelte";
+  import { start, welcomeOffer } from "../api";
+  import Button from "../components/Button.svelte";
+  import Card from "../components/Card.svelte";
+  import Chip from "../components/Chip.svelte";
+  import FieldRow from "../components/FieldRow.svelte";
+  import SectionHeading from "../components/SectionHeading.svelte";
+  import Switch from "../components/Switch.svelte";
+  import TextField from "../components/TextField.svelte";
+  import { t, tOr } from "../i18n/index.svelte";
+  import { model } from "../model.svelte";
+  import { repos } from "../repos.svelte";
+  import { toast } from "../toasts.svelte";
+  import type { Offer } from "../types";
+
+  let offer = $state<Offer | null>(null);
+  let managers = $state<string[]>([]);
+  let folders = $state<string[]>([]);
+  let lenses = $state<string[]>([]);
+  let typed = $state("");
+  let starting = $state(false);
+
+  const shown = $derived(model.state!.managers.filter((m) => offer?.managers.includes(m.id)));
+  const toggled = (list: string[], item: string) => (list.includes(item) ? list.filter((i) => i !== item) : [...list, item]);
+
+  welcomeOffer().then(
+    (found) => {
+      offer = found;
+      // Those whose cooldown has a catch are left for the person to choose.
+      managers = model.state!.managers.filter((m) => found.managers.includes(m.id) && !m.byChoice).map((m) => m.id);
+      folders = found.folders;
+    },
+    (e) => {
+      offer = { managers: [], folders: [], lenses: [] };
+      toast(String(e), false);
+    },
+  );
+
+  function add(e: SubmitEvent) {
+    e.preventDefault();
+    addTyped();
+  }
+
+  function addTyped() {
+    const folder = typed.trim();
+    if (!folder || !offer) return;
+    if (!offer.folders.includes(folder)) offer.folders.push(folder);
+    if (!folders.includes(folder)) folders.push(folder);
+    typed = "";
+  }
+
+  async function go() {
+    // A folder typed but not added is meant too.
+    addTyped();
+    starting = true;
+    try {
+      await start({ managers, folders, lenses });
+      repos.load();
+    } catch (e) {
+      toast(String(e), false);
+    } finally {
+      starting = false;
+    }
+  }
+</script>
+
+<div class="relative h-full overflow-y-auto bg-bg">
+  {#if model.state!.platform === "macos"}
+    <div data-tauri-drag-region class="absolute inset-x-0 top-0 z-10 h-10"></div>
+  {/if}
+  <main class="mx-auto flex min-h-full max-w-[640px] flex-col justify-center px-8 py-12">
+    <h1 class="m-0 text-[26px] font-semibold tracking-tight">{t("welcome.title")}</h1>
+    <p class="mb-7 mt-1 text-base text-muted">{t("welcome.lead")}</p>
+
+    {#if !offer}
+      <p class="text-sm text-muted" role="status">{t("welcome.looking")}</p>
+    {:else}
+      <SectionHeading title={t("welcome.cooldown")} note={t("welcome.cooldownNote", { days: model.state!.settings.min_days })} />
+      <div class="flex flex-wrap gap-2">
+        {#each shown as { id, name } (id)}
+          <Chip selected={managers.includes(id)} onclick={() => (managers = toggled(managers, id))}>{@render tick(managers.includes(id))}{name}</Chip>
+        {:else}
+          <span class="text-sm text-muted">{t("welcome.noManagers")}</span>
+        {/each}
+      </div>
+      {#each shown.filter((m) => m.byChoice) as { id, name } (id)}
+        <p class="mb-0 mt-2 text-xs text-muted">{name}: {tOr(`settings.catch.${id}`, "")}</p>
+      {/each}
+
+      <SectionHeading title={t("welcome.folders")} note={t("welcome.foldersNote")} class="mt-7" />
+      <div class="flex flex-wrap gap-2">
+        {#each offer.folders as folder (folder)}
+          <Chip selected={folders.includes(folder)} onclick={() => (folders = toggled(folders, folder))}>{@render tick(folders.includes(folder))}{folder}</Chip>
+        {/each}
+        <form class="flex min-w-[240px] flex-1 gap-2" onsubmit={add}>
+          <TextField bind:value={typed} placeholder={t("welcome.addFolder")} aria-label={t("welcome.addFolder")} class="min-w-0 flex-1" />
+          <Button type="submit" disabled={!typed.trim()}>{t("welcome.add")}</Button>
+        </form>
+      </div>
+
+      <SectionHeading title={t("welcome.checks")} note={t("welcome.checksNote")} class="mt-7" />
+      <Card>
+        {#each offer.lenses as id (id)}
+          {@const label = tOr(`welcome.check.${id}`, id)}
+          <FieldRow {label} note={tOr(`welcome.check.${id}Note`, "")}>
+            <Switch checked={lenses.includes(id)} {label} onchange={() => (lenses = toggled(lenses, id))} />
+          </FieldRow>
+        {/each}
+      </Card>
+
+      <div class="mt-7 flex items-center justify-between gap-6">
+        <p class="m-0 text-xs text-muted">{t("welcome.sends")}</p>
+        <Button variant="primary" disabled={starting} onclick={go}>{t("welcome.start")}</Button>
+      </div>
+    {/if}
+  </main>
+</div>
+
+{#snippet tick(on: boolean)}
+  <Check size={14} class={on ? "" : "invisible"} />
+{/snippet}

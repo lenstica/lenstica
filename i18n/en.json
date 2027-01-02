@@ -633,6 +633,29 @@
     "copy": "Copy prompt",
     "copyTitle": "Copy it (⌘↩)"
   },
+  "welcome": {
+    "title": "Welcome to Lenstica",
+    "lead": "Nothing changes until you choose Start.",
+    "looking": "Looking at what is here…",
+    "cooldown": "Hold back new packages",
+    "cooldownNote": "Versions out for less than {days} days won't install: most malicious ones are caught by then. This covers package managers you add later too, and can be undone in Settings.",
+    "noManagers": "No package manager found yet.",
+    "folders": "Folders with your code",
+    "foldersNote": "Searched for risky packages, exposed secrets and instructions to AI agents. Lenstica changes nothing in them by itself.",
+    "addFolder": "Add a folder, like ~/work",
+    "add": "Add",
+    "noFolder": "{path} is not a folder. Write it in full, or from ~.",
+    "checks": "More checks",
+    "checksNote": "Off unless you turn them on.",
+    "check": {
+      "vulnerabilities": "Known vulnerabilities and malicious versions",
+      "vulnerabilitiesNote": "Sends your packages' names and versions to OSV.dev, run by Google.",
+      "aikido-malware": "Aikido's malware lists",
+      "aikido-malwareNote": "Downloads the lists from Aikido Security. Sends nothing about your packages."
+    },
+    "sends": "To tell how old packages and apps are, Lenstica looks them up by name at their registries and release sites.",
+    "start": "Start"
+  },
   "unasked": {
     "text": "An earlier Lenstica set the cooldown in {names} without asking.",
     "catch": "In {names} it can break projects you share.",

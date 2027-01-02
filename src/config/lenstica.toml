@@ -11,9 +11,11 @@ min_days = 7
 [monitor]
 # How often the menu bar app and `lenstica watch` re-check, in minutes.
 interval_minutes = 15
-# Re-apply automatically when a package manager is missing the setting or has a
-# weaker one, including a package manager installed after Lenstica was set up.
-auto_apply = true
+# Keep the minimum age set: put it back when a package manager is missing it or
+# has a weaker one, including a package manager installed later. The app's first
+# screen turns this on for the package managers chosen there; off, only
+# `lenstica apply` and the window's fixes write it.
+auto_apply = false
 # Show a desktop notification when something needs attention. Turn off one
 # lens's notifications with `notify = false` under [lenses.<id>].
 notify = true

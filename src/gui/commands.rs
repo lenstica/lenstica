@@ -20,6 +20,7 @@ use crate::managers::ManagerId;
 use crate::prompt::{self, FindingRef, Templates};
 use crate::system;
 use crate::undo::Setting;
+use crate::welcome::{self, Answers, Offer};
 
 /// The window's state, returned directly so the first paint never depends on an event.
 #[tauri::command]
@@ -113,6 +114,24 @@ pub async fn list_listening() -> Result<Vec<ListeningView>, CommandError> {
 #[tauri::command]
 pub async fn list_assets(kinds: Option<Vec<String>>) -> Result<Vec<Discovery>, CommandError> {
     blocking(move || list_assets_now(kinds)).await
+}
+
+/// What the first screen offers: the package managers and the folders with
+/// code found here. Async: it looks through the home folder.
+#[tauri::command]
+pub async fn welcome_offer() -> Result<Offer, CommandError> {
+    blocking(|| Ok(welcome::offer(&settings::get()?))).await
+}
+
+/// The first screen's Start: save what was ticked, and run the first checks.
+#[tauri::command]
+pub async fn start(app: AppHandle, answers: Answers) -> Result<(), CommandError> {
+    blocking(move || {
+        welcome::save(&answers, &settings::get()?)?;
+        super::refresh(&app);
+        app.state::<AppState>().send(Request::CheckAll)
+    })
+    .await
 }
 
 fn list_assets_now(kinds: Option<Vec<String>>) -> Result<Vec<Discovery>> {

@@ -35,6 +35,8 @@ pub struct WindowState<'a> {
     pub changes: Vec<ChangeView>,
     /// The package managers an earlier version set without asking, until that was told.
     pub unasked: Vec<ManagerId>,
+    /// The first screen is still to be answered.
+    pub welcome: bool,
     pub agent: AgentView,
     pub config_path: String,
     pub config_error: Option<String>,
@@ -364,6 +366,7 @@ mod tests {
                 .collect(),
             changes: Vec::new(),
             unasked: Vec::new(),
+            welcome: false,
             agent: AgentView::new(),
             config_path: String::new(),
             config_error: None,
@@ -395,6 +398,7 @@ mod tests {
                 "managers",
                 "changes",
                 "unasked",
+                "welcome",
                 "agent",
                 "configPath",
                 "configError",

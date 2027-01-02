@@ -8,31 +8,14 @@ use anyhow::{Context, Result};
 use toml_edit::DocumentMut;
 
 use super::{Config, path};
-use crate::{files, paths};
+use crate::{files, paths, welcome};
 
 /// The template; `__ROOTS__` becomes the search roots found on this machine.
 pub(super) const TEMPLATE: &str = include_str!("lenstica.toml");
 
-/// The usual folders for code that exist here, as `~/...`.
-fn default_roots() -> Vec<String> {
-    [
-        "Developer",
-        "Projects",
-        "src",
-        "code",
-        "dev",
-        "repos",
-        "workspace",
-    ]
-    .iter()
-    .filter(|d| paths::home().join(d).is_dir())
-    .map(|d| format!("~/{d}"))
-    .collect()
-}
-
 /// The template for this machine.
 pub(super) fn render() -> String {
-    let roots = default_roots()
+    let roots = welcome::code_folders(&paths::home())
         .iter()
         .map(|r| format!("\"{r}\""))
         .collect::<Vec<_>>()
@@ -40,12 +23,17 @@ pub(super) fn render() -> String {
     TEMPLATE.replace("__ROOTS__", &roots)
 }
 
+fn create() -> Result<()> {
+    files::write_atomic(&path(), &render())?;
+    welcome::begin()
+}
+
 /// Make sure the settings file exists (from the documented template), without
 /// reading it: opening a broken file to repair it must still work.
 pub fn ensure_exists() -> Result<PathBuf> {
     let path = path();
     if !path.exists() {
-        files::write_atomic(&path, &render())?;
+        create()?;
     }
     Ok(path)
 }
@@ -56,7 +44,7 @@ pub fn ensure_exists() -> Result<PathBuf> {
 pub fn prepare_file() -> Result<()> {
     let path = path();
     let Some(src) = files::read_optional(&path)? else {
-        return files::write_atomic(&path, &render());
+        return create();
     };
     match add_missing_settings(&src) {
         // Written only when the result still reads: a new key must never

@@ -29,6 +29,7 @@ mod scan;
 mod system;
 mod undo;
 mod version;
+mod welcome;
 
 #[cfg(feature = "tray")]
 mod gui;

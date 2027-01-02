@@ -4,8 +4,9 @@ use anyhow::Result;
 
 use super::{Ctx, Gate, Manager, ManagerId, Spec, Tool, default_gate};
 use crate::duration::MINUTE;
-use crate::files;
+use crate::files::{self, Key};
 use crate::paths;
+use crate::undo::Place;
 use crate::version::Version;
 
 /// Yarn >= 4.10: `npmMinimalAgeGate` in `~/.yarnrc.yml`. A bare number is
@@ -29,6 +30,7 @@ const SPEC: Spec = Spec {
     min_version: Version::new(4, 10, 0),
     setting: KEY,
     bare_unit: MINUTE,
+    own_command: false,
 };
 
 impl Manager for Yarn {
@@ -39,8 +41,11 @@ impl Manager for Yarn {
     fn accepts(&self, _raw: &str) -> bool {
         true
     }
-    fn location(&self, _tool: &Tool) -> PathBuf {
-        rc_path()
+    fn place(&self, _tool: &Tool) -> Place {
+        Place {
+            path: rc_path(),
+            keys: vec![Key::Yaml(KEY)],
+        }
     }
     fn gate(&self, version: Option<Version>) -> Gate {
         match version {

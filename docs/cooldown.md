@@ -32,6 +32,10 @@ Homebrew, RubyGems, Go, Composer, Deno, conda, pixi, NuGet, Maven, Gradle
 and CocoaPods are detected and listed as not covered: none has a user-level
 minimum-age setting (Deno has one per project, in `deno.json`).
 
+`lenstica undo` puts back what each one had before, or removes the setting
+where there was none, and leaves that package manager alone from then on
+([Undoing](configuration.md#undoing)).
+
 ## Setting the minimum age by hand
 
 You do not need Lenstica to get the protection: every package manager below

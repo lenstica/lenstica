@@ -4,9 +4,7 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use anyhow::{Context, Result, bail};
-#[cfg(feature = "tray")]
-use toml_edit::Array;
-use toml_edit::{DocumentMut, Item, TableLike, Value};
+use toml_edit::{Array, DocumentMut, Item, TableLike, Value};
 
 use super::{Config, MAX_DAYS, path, template};
 use crate::{files, system};
@@ -75,8 +73,8 @@ pub fn set_value(keys: &[&str], value: Value) -> Result<()> {
 }
 
 /// The list settings the window adds to and removes from.
-#[cfg(feature = "tray")]
 #[derive(Clone, Copy, Debug)]
+#[cfg_attr(not(feature = "tray"), allow(dead_code))] // only the window uses the others
 pub enum ListSetting {
     /// `audit.ignore`: packages never to flag.
     AuditIgnore,
@@ -90,7 +88,6 @@ pub enum ListSetting {
     ScanExclude,
 }
 
-#[cfg(feature = "tray")]
 impl ListSetting {
     /// Where the list is in the file.
     pub fn keys(self) -> &'static [&'static str] {
@@ -105,7 +102,6 @@ impl ListSetting {
 }
 
 /// Add a string to a list setting unless it is already there; true if added.
-#[cfg(feature = "tray")]
 pub fn add_to_list(list: ListSetting, item: &str) -> Result<bool> {
     let keys = list.keys();
     let (last, tables) = keys.split_last().context("empty settings path")?;

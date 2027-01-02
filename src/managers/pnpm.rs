@@ -4,7 +4,9 @@ use anyhow::Result;
 
 use super::{Ctx, Manager, ManagerId, Spec, Tool, cli_get, cli_set};
 use crate::duration::MINUTE;
+use crate::files::Key;
 use crate::paths;
+use crate::undo::Place;
 use crate::version::Version;
 
 /// pnpm >= 10.16: `minimumReleaseAge` in minutes. pnpm 11 moved global
@@ -47,19 +49,42 @@ const SPEC: Spec = Spec {
     min_version: Version::new(10, 16, 0),
     setting: "minimumReleaseAge",
     bare_unit: MINUTE,
+    own_command: true,
 };
 
 impl Manager for Pnpm {
     fn spec(&self) -> &'static Spec {
         &SPEC
     }
-    fn location(&self, tool: &Tool) -> PathBuf {
-        config_dir().join(if uses_yaml(tool) { "config.yaml" } else { "rc" })
+    fn place(&self, tool: &Tool) -> Place {
+        let (file, key) = if uses_yaml(tool) {
+            ("config.yaml", Key::Yaml(key(tool)))
+        } else {
+            ("rc", Key::Ini(None, key(tool)))
+        };
+        Place {
+            path: config_dir().join(file),
+            keys: vec![key],
+        }
     }
     fn read(&self, tool: &Tool, ctx: &Ctx) -> Result<Option<String>> {
         cli_get(tool, ctx, &["config", "get", key(tool)], None)
     }
     fn write(&self, tool: &Tool, value: &str, ctx: &Ctx) -> Result<()> {
-        cli_set(tool, ctx, &["config", "set", "--global", key(tool), value])
+        cli_set(
+            &tool.bin,
+            &ctx.search,
+            &["config", "set", "--global", key(tool), value],
+        )
+    }
+    fn restore(&self, tool: &Tool, before: &[Option<String>], ctx: &Ctx) -> Result<()> {
+        match before.iter().flatten().next() {
+            Some(value) => self.write(tool, value, ctx),
+            None => cli_set(
+                &tool.bin,
+                &ctx.search,
+                &["config", "delete", "--global", key(tool)],
+            ),
+        }
     }
 }

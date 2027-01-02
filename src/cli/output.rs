@@ -10,6 +10,7 @@ use crate::duration::{DAY, HOUR, MINUTE};
 use crate::lenses::store::RunResult;
 use crate::managers::Action;
 use crate::paths::tilde;
+use crate::undo::{Outcome, Undone};
 use crate::{config, lenses, managers, prompt};
 
 pub(crate) fn ago(t: chrono::DateTime<chrono::Utc>) -> String {
@@ -251,6 +252,32 @@ pub(crate) fn print_outcomes(outcomes: &[managers::Outcome], days: u32, dry_run:
         println!(
             "Every package manager above now refuses versions newer than {days} days, unless marked otherwise."
         );
+    }
+}
+
+pub(crate) fn print_undone(done: &[Undone]) {
+    let s = Style::detect();
+    if done.is_empty() {
+        println!("Lenstica has changed no settings of your tools.");
+        return;
+    }
+    let shown = |v: &Option<String>| v.clone().unwrap_or_else(|| "not set".to_string());
+    for u in done {
+        let (mark, text) = match &u.outcome {
+            Outcome::Undone { from, to } => {
+                (s.green("✓"), format!("{} → {}", shown(from), shown(to)))
+            }
+            Outcome::WouldUndo { from, to } => (
+                s.yellow("~"),
+                format!("would put back {} → {}", shown(from), shown(to)),
+            ),
+            Outcome::ChangedSince { now } => (
+                s.dim("="),
+                format!("changed since, left as it is: {}", shown(now)),
+            ),
+            Outcome::Failed { error } => (s.red("✗"), format!("failed: {error}")),
+        };
+        println!("  {mark} {} {}  {text}", u.name, s.dim(u.key));
     }
 }
 

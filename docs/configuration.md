@@ -103,8 +103,32 @@ appear; see [Writing lenses](writing-lenses.md).
 | Settings | `~/.config/lenstica/lenstica.toml` (`$XDG_CONFIG_HOME`, `LENSTICA_CONFIG`) |
 | Results and caches | `~/.local/state/lenstica/` (`$XDG_STATE_HOME`) |
 | Backups of files Lenstica edits | `<name>.lenstica-backup`, next to the file, made once |
+| What it changed in your tools, to undo | `~/.local/state/lenstica/changes.json` |
 | Agent skill | `~/.claude/skills/lenstica/SKILL.md` (only when you install it) |
 | Login item | see [Start at login](app.md#start-at-login) |
+
+## Undoing
+
+Lenstica keeps what each setting of your tools was before it changed it: the
+package managers' cooldowns, npm's and Yarn's install scripts, and Homebrew's
+auto-update.
+
+```sh
+lenstica undo --dry-run     # what would go back to what
+lenstica undo               # put everything back
+lenstica undo uv pip        # only these
+```
+
+The window has the same under Settings → Package managers → Changed by
+Lenstica. What is put back is left alone from then on: a package manager is
+added to `managers.disabled`, and undoing everything also turns
+`monitor.auto_apply` off. A setting you changed after Lenstica did stays as you
+left it.
+
+Only the value is kept, not a copy of the file, as `.npmrc` can hold tokens. A
+file Lenstica edits directly also has its `.lenstica-backup`, which goes once
+the file is the original again. Invisible characters removed from an agent's
+instructions come back from that backup by hand.
 
 ## Things to know
 

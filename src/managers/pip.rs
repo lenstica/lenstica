@@ -1,10 +1,10 @@
-use std::path::PathBuf;
-
 use anyhow::Result;
 
 use super::{Ctx, Manager, ManagerId, Spec, Tool, cli_get, cli_set};
 use crate::duration::DAY;
+use crate::files::Key;
 use crate::paths;
+use crate::undo::Place;
 use crate::version::Version;
 
 /// pip >= 26.1: `[install] uploaded-prior-to = P7D` (26.0 took absolute
@@ -21,6 +21,7 @@ const SPEC: Spec = Spec {
     min_version: Version::new(26, 1, 0),
     setting: KEY,
     bare_unit: DAY,
+    own_command: true,
 };
 
 impl Manager for Pip {
@@ -41,8 +42,8 @@ impl Manager for Pip {
     /// pip's user config: `%APPDATA%\pip\pip.ini`; on macOS
     /// `~/Library/Application Support/pip/pip.conf` when that folder exists,
     /// else `~/.config/pip/pip.conf` (pip ignores `XDG_CONFIG_HOME` there).
-    fn location(&self, _tool: &Tool) -> PathBuf {
-        if cfg!(windows) {
+    fn place(&self, _tool: &Tool) -> Place {
+        let path = if cfg!(windows) {
             paths::appdata().join("pip").join("pip.ini")
         } else if cfg!(target_os = "macos") {
             let library = paths::home()
@@ -56,12 +57,26 @@ impl Manager for Pip {
             }
         } else {
             paths::config_root().join("pip").join("pip.conf")
+        };
+        Place {
+            path,
+            keys: vec![Key::Ini(Some("install"), "uploaded-prior-to")],
         }
     }
     fn read(&self, tool: &Tool, ctx: &Ctx) -> Result<Option<String>> {
         cli_get(tool, ctx, &["config", "get", KEY], Some("No such key"))
     }
     fn write(&self, tool: &Tool, value: &str, ctx: &Ctx) -> Result<()> {
-        cli_set(tool, ctx, &["config", "--user", "set", KEY, value])
+        cli_set(
+            &tool.bin,
+            &ctx.search,
+            &["config", "--user", "set", KEY, value],
+        )
+    }
+    fn restore(&self, tool: &Tool, before: &[Option<String>], ctx: &Ctx) -> Result<()> {
+        match before.iter().flatten().next() {
+            Some(value) => self.write(tool, value, ctx),
+            None => cli_set(&tool.bin, &ctx.search, &["config", "--user", "unset", KEY]),
+        }
     }
 }

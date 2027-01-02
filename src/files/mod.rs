@@ -7,13 +7,17 @@
 mod ini;
 mod io;
 mod jsonc;
+mod key;
 mod state;
 mod toml_doc;
 mod yaml;
 
 pub use ini::ini_get;
-pub use io::{read_json, read_optional, unique_suffix, write_atomic, write_state};
+pub use io::{
+    put_back, read_backup, read_json, read_optional, unique_suffix, write_atomic, write_state,
+};
 pub use jsonc::jsonc_to_json;
+pub use key::Key;
 pub use state::{read_state, read_state_or_default, save_json, with_state_lock};
-pub use toml_doc::{toml_get, toml_set, toml_table_at};
-pub use yaml::{yaml_get_top, yaml_set_top};
+pub use toml_doc::{toml_get, toml_literal, toml_remove, toml_set, toml_table_at};
+pub use yaml::{yaml_get_top, yaml_remove_top, yaml_set_top};

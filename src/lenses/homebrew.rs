@@ -19,8 +19,9 @@ use lenstica_lens::{Category, Context, Finding, Lens, Location, Report, Severity
 
 use crate::config::Config;
 use crate::exec;
-use crate::files;
+use crate::files::{self, Key};
 use crate::paths;
+use crate::undo::{self, Place, Setting};
 
 pub struct HomebrewUpdates {
     /// `homebrew.no_auto_update`: keep the variable set, not only report it.
@@ -35,7 +36,7 @@ impl HomebrewUpdates {
     }
 }
 
-const VAR: &str = "HOMEBREW_NO_AUTO_UPDATE";
+pub(crate) const VAR: &str = "HOMEBREW_NO_AUTO_UPDATE";
 const KEY: &str = "homebrew|auto-update";
 
 /// Homebrew's per-user environment file, as `brew` itself locates it.
@@ -48,6 +49,14 @@ fn user_env_file() -> PathBuf {
     match config {
         Some(dir) => dir.join("homebrew").join("brew.env"),
         None => paths::home().join(".homebrew").join("brew.env"),
+    }
+}
+
+/// Where [`write_env_file`] sets it.
+pub(crate) fn place() -> Place {
+    Place {
+        path: user_env_file(),
+        keys: vec![Key::Env(VAR)],
     }
 }
 
@@ -112,7 +121,9 @@ fn write_env_file() -> Result<String> {
         text.push('\n');
     }
     let _ = writeln!(text, "{VAR}=1");
-    files::write_atomic(&path, &text)?;
+    undo::noting(Setting::HomebrewUpdates, &place(), || {
+        files::write_atomic(&path, &text)
+    })?;
     Ok(format!(
         "Homebrew: set {VAR}=1 in {}; new versions now arrive only with `brew update`",
         paths::tilde(&path)

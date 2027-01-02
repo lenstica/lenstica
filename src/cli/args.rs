@@ -6,6 +6,7 @@ use clap::{Parser, Subcommand};
 
 use crate::assets;
 use crate::managers::ManagerId;
+use crate::undo::Setting;
 
 #[derive(Parser)]
 #[command(
@@ -70,6 +71,16 @@ pub(crate) enum Command {
         /// Only these package managers (ids: npm, pnpm, yarn, bun, uv, pip, poetry, cargo)
         managers: Vec<ManagerId>,
         /// Show what would change without writing anything
+        #[arg(long, short = 'n')]
+        dry_run: bool,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Put back the settings of your tools that Lenstica changed, and leave them alone from then on
+    Undo {
+        /// Only these (ids: npm, pnpm, yarn, bun, uv, pip, poetry, cargo, npm-scripts, yarn-scripts, homebrew)
+        settings: Vec<Setting>,
+        /// Show what would be put back without writing anything
         #[arg(long, short = 'n')]
         dry_run: bool,
         #[arg(long)]

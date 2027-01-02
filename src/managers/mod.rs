@@ -4,14 +4,14 @@
 
 mod bun;
 mod cargo;
-mod npm;
+pub(crate) mod npm;
 mod pip;
 mod pnpm;
 mod poetry;
 mod uv;
 mod yarn;
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
@@ -23,7 +23,9 @@ use serde::{Deserialize, Serialize};
 use crate::config::Config;
 use crate::duration::{DAY, humanize, parse_age};
 use crate::exec;
+use crate::files::Key;
 use crate::paths::tilde;
+use crate::undo::{self, Place, Setting};
 use crate::version::Version;
 
 pub struct Ctx {
@@ -138,6 +140,8 @@ pub struct Spec {
     pub setting: &'static str,
     /// Seconds per unit of a bare number in the setting.
     pub bare_unit: i64,
+    /// Written with the manager's own `config` command, not in its file.
+    pub own_command: bool,
 }
 
 pub struct Tool {
@@ -145,6 +149,17 @@ pub struct Tool {
     pub version: Option<Version>,
     /// The version as the tool printed it (`25.0`, not `25.0.0`).
     pub version_text: Option<String>,
+}
+
+impl Tool {
+    /// One that is not installed (any more); its settings file may still be there.
+    pub fn missing() -> Self {
+        Self {
+            bin: PathBuf::new(),
+            version: None,
+            version_text: None,
+        }
+    }
 }
 
 pub enum Gate {
@@ -167,10 +182,14 @@ pub trait Manager: Send + Sync {
     fn accepts(&self, raw: &str) -> bool {
         crate::duration::unquote(raw).parse::<u64>().is_ok()
     }
-    /// Where the user-level setting is stored, for display.
-    fn location(&self, tool: &Tool) -> PathBuf;
+    /// Where the user-level setting is stored.
+    fn place(&self, tool: &Tool) -> Place;
     fn read(&self, tool: &Tool, ctx: &Ctx) -> Result<Option<String>>;
     fn write(&self, tool: &Tool, value: &str, ctx: &Ctx) -> Result<()>;
+    /// Put back what [`Manager::place`] held before, each key as its file wrote it.
+    fn restore(&self, tool: &Tool, before: &[Option<String>], _ctx: &Ctx) -> Result<()> {
+        self.place(tool).put(before)
+    }
 
     fn gate(&self, version: Option<Version>) -> Gate {
         default_gate(self.spec().min_version, version)
@@ -374,7 +393,7 @@ fn blank(m: &dyn Manager, tool: &Tool, ctx: &Ctx) -> ManagerStatus {
         min_version: spec.min_version.to_string(),
         setting: spec.setting,
         location: String::new(),
-        path: m.location(tool),
+        path: m.place(tool).path,
         current: None,
         current_age: None,
         target: m.target(ctx.days),
@@ -486,7 +505,9 @@ pub fn apply(m: &dyn Manager, ctx: &Ctx, mode: Mode, dry_run: bool) -> Option<Ou
     } else if dry_run {
         Action::WouldChange { from, to: target }
     } else {
-        match m.write(&tool, &target, ctx) {
+        let setting = Setting::Cooldown(m.spec().id);
+        let write = || m.write(&tool, &target, ctx);
+        match undo::noting(setting, &m.place(&tool), write) {
             Err(e) => Action::Failed {
                 error: format!("{e:#}"),
             },
@@ -565,9 +586,9 @@ pub(crate) fn days_text(days: u32) -> String {
     format!("{days} {}", if days == 1 { "day" } else { "days" })
 }
 
-fn program(tool: &Tool) -> String {
-    tool.bin.file_stem().map_or_else(
-        || tool.bin.display().to_string(),
+fn program(bin: &Path) -> String {
+    bin.file_stem().map_or_else(
+        || bin.display().to_string(),
         |s| s.to_string_lossy().into_owned(),
     )
 }
@@ -588,7 +609,7 @@ pub(crate) fn cli_get(
         }
         bail!(
             "`{} {}` failed: {}",
-            program(tool),
+            program(&tool.bin),
             args.join(" "),
             out.error_text()
         );
@@ -600,12 +621,15 @@ pub(crate) fn cli_get(
 }
 
 /// Set a setting with the tool itself (`npm config set x=1`).
-pub(crate) fn cli_set(tool: &Tool, ctx: &Ctx, args: &[&str]) -> Result<()> {
-    let out = exec::run(&tool.bin, args, &ctx.search)?;
+pub(crate) fn cli_set(bin: &Path, search: &OsStr, args: &[&str]) -> Result<()> {
+    if bin.as_os_str().is_empty() {
+        bail!("it is not installed any more; change the setting in its file by hand");
+    }
+    let out = exec::run(bin, args, search)?;
     if !out.success {
         bail!(
             "`{} {}` failed: {}",
-            program(tool),
+            program(bin),
             args.join(" "),
             out.error_text()
         );

@@ -1,10 +1,12 @@
 <script lang="ts">
-  // Settings → Package managers: which Lenstica manages, and how.
-  import { Wrench } from "@lucide/svelte";
+  // Settings → Package managers: which Lenstica manages, and how, and what it
+  // changed, to put back.
+  import { Undo2, Wrench } from "@lucide/svelte";
   import { post } from "../../api";
   import Button from "../../components/Button.svelte";
   import Card from "../../components/Card.svelte";
   import FieldRow from "../../components/FieldRow.svelte";
+  import IconButton from "../../components/IconButton.svelte";
   import SectionHeading from "../../components/SectionHeading.svelte";
   import Switch from "../../components/Switch.svelte";
   import { t } from "../../i18n/index.svelte";
@@ -30,4 +32,17 @@
   </Card>
   <SettingsGroup id="scripts" />
   <SettingsGroup id="homebrew" />
+  {#if model.state!.changes.length}
+    {#snippet undoAll()}
+      <Button onclick={() => post({ type: "undo" })}><Undo2 size={14} />{t("settings.fields.undoAll")}</Button>
+    {/snippet}
+    <SectionHeading level={3} title={t("settings.groups.changed")} action={undoAll} class="mt-7" />
+    <Card>
+      {#each model.state!.changes as { setting, name, key, before } (setting)}
+        <FieldRow label="{name} · {key}" note={before === null ? t("settings.fields.wasNotSet") : t("settings.fields.was", { value: before })}>
+          <IconButton icon={Undo2} label={t("settings.fields.undo", { name, key })} onclick={() => post({ type: "undo", setting })} />
+        </FieldRow>
+      {/each}
+    </Card>
+  {/if}
 </div>

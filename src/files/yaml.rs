@@ -75,6 +75,20 @@ pub fn yaml_set_top(src: &str, key: &str, value: &str) -> String {
     text
 }
 
+/// `src` without a top-level `key` and any block under it.
+pub fn yaml_remove_top(src: &str, key: &str) -> String {
+    let mut skipping_block = false;
+    src.split_inclusive('\n')
+        .filter(|line| {
+            if skipping_block && line.starts_with([' ', '\t']) {
+                return false;
+            }
+            skipping_block = yaml_key_value(line, key).is_some();
+            !skipping_block
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

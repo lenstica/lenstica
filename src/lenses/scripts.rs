@@ -12,8 +12,10 @@ use lenstica_lens::{
 
 use crate::config::Config;
 use crate::exec;
-use crate::files;
+use crate::files::{self, Key};
+use crate::managers::npm;
 use crate::paths;
+use crate::undo::{self, Place, Setting};
 use crate::version::Version;
 
 pub struct InstallScripts {
@@ -31,6 +33,28 @@ impl InstallScripts {
 
 fn yarnrc() -> PathBuf {
     paths::home().join(".yarnrc.yml")
+}
+
+const NPM_KEY: &str = "ignore-scripts";
+const YARN_KEY: &str = "enableScripts";
+
+pub(crate) fn npm_place() -> Place {
+    Place {
+        path: npm::user_config(),
+        keys: vec![Key::Ini(None, NPM_KEY)],
+    }
+}
+
+pub(crate) fn yarn_place() -> Place {
+    Place {
+        path: yarnrc(),
+        keys: vec![Key::Yaml(YARN_KEY)],
+    }
+}
+
+/// Put npm's setting back as it was: `None`, not set.
+pub(crate) fn restore_npm(npm: &Path, search: &OsStr, before: Option<&str>) -> Result<()> {
+    npm::set(npm, search, NPM_KEY, before)
 }
 
 /// A manager that runs dependency install scripts, and how to stop it.
@@ -60,20 +84,17 @@ fn block(id: &str, search: &OsStr) -> Result<String> {
     match id {
         "npm" => {
             let npm = exec::find("npm", search).context("npm is not installed")?;
-            let out = exec::run(
-                &npm,
-                &["config", "set", "ignore-scripts=true", "--location=user"],
-                search,
-            )?;
-            if !out.success {
-                bail!("npm config set failed: {}", out.error_text());
-            }
+            undo::noting(Setting::NpmScripts, &npm_place(), || {
+                npm::set(&npm, search, NPM_KEY, Some("true"))
+            })?;
             Ok("npm: set ignore-scripts=true".to_string())
         }
         "yarn" => {
             let path = yarnrc();
             let src = files::read_optional(&path)?.unwrap_or_default();
-            files::write_atomic(&path, &files::yaml_set_top(&src, "enableScripts", "false"))?;
+            undo::noting(Setting::YarnScripts, &yarn_place(), || {
+                files::write_atomic(&path, &files::yaml_set_top(&src, YARN_KEY, "false"))
+            })?;
             Ok("Yarn: set enableScripts: false".to_string())
         }
         other => bail!("Lenstica does not manage install scripts for {other}"),

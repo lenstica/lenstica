@@ -5,8 +5,9 @@ use toml_edit::Value;
 
 use super::{Ctx, Manager, ManagerId, Spec, Tool, days_text, toml_file_get};
 use crate::duration::DAY;
-use crate::files;
+use crate::files::{self, Key};
 use crate::paths;
+use crate::undo::Place;
 use crate::version::Version;
 
 /// Cargo >= 1.100: `[registry] global-min-publish-age = "7 days"` in
@@ -42,6 +43,7 @@ const SPEC: Spec = Spec {
     min_version: Version::new(1, 100, 0),
     setting: "registry.global-min-publish-age",
     bare_unit: DAY,
+    own_command: false,
 };
 
 impl Manager for Cargo {
@@ -55,8 +57,11 @@ impl Manager for Cargo {
     fn accepts(&self, _raw: &str) -> bool {
         true
     }
-    fn location(&self, _tool: &Tool) -> PathBuf {
-        config_file()
+    fn place(&self, _tool: &Tool) -> Place {
+        Place {
+            path: config_file(),
+            keys: vec![Key::Toml(&GLOBAL), Key::Toml(&CRATES_IO)],
+        }
     }
     fn read(&self, _tool: &Tool, _ctx: &Ctx) -> Result<Option<String>> {
         let path = config_file();

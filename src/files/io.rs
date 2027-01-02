@@ -41,26 +41,65 @@ fn backup_path(path: &Path) -> PathBuf {
     path.with_file_name(name)
 }
 
+/// Before the rename to Lenstica, backups were `<name>.cooldown-backup`; one
+/// of those already holds the original.
+fn old_backup_path(path: &Path) -> PathBuf {
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(".cooldown-backup");
+    path.with_file_name(name)
+}
+
+/// The file `path` is, when it is a link to one.
+fn follow(path: &Path) -> Result<PathBuf> {
+    if fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink()) {
+        fs::canonicalize(path).with_context(|| format!("cannot follow {}", path.display()))
+    } else {
+        Ok(path.to_path_buf())
+    }
+}
+
+/// The original of a file Lenstica changed, empty when there was none;
+/// `None` when Lenstica has not changed it.
+pub fn read_backup(path: &Path) -> Result<Option<String>> {
+    let path = follow(path)?;
+    match read_optional(&backup_path(&path))? {
+        Some(original) => Ok(Some(original)),
+        None => read_optional(&old_backup_path(&path)),
+    }
+}
+
+/// Write a file with Lenstica's changes taken out. Once it is the original
+/// again, its backup goes, and so does a file there was none of before.
+pub fn put_back(path: &Path, contents: &str) -> Result<()> {
+    let path = follow(path)?;
+    let original = read_backup(&path)?;
+    if original.as_deref() == Some("") && contents.is_empty() {
+        if path.exists() {
+            fs::remove_file(&path).with_context(|| format!("cannot remove {}", path.display()))?;
+        }
+    } else {
+        let permissions = fs::metadata(&path).ok().map(|m| m.permissions());
+        write_with(&path, contents, permissions)?;
+    }
+    if original.as_deref() == Some(contents) {
+        for backup in [backup_path(&path), old_backup_path(&path)] {
+            // Left behind, it is only a copy of the file.
+            let _ = fs::remove_file(backup);
+        }
+    }
+    Ok(())
+}
+
 /// Write via a temp file and rename. The first time Lenstica touches a file,
 /// the original is kept next to it as `<name>.lenstica-backup` (empty when
 /// there was no file, so a later write never backs up Lenstica's own text).
 /// A symlinked file (dotfile managers) is written through the link, and the
 /// file keeps its permissions: some of these files hold registry tokens.
 pub fn write_atomic(path: &Path, contents: &str) -> Result<()> {
-    let is_link = fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink());
-    let target = if is_link {
-        fs::canonicalize(path).with_context(|| format!("cannot follow {}", path.display()))?
-    } else {
-        path.to_path_buf()
-    };
+    let target = follow(path)?;
     let path = target.as_path();
     let backup = backup_path(path);
-    // Before the rename to Lenstica, backups were `<name>.cooldown-backup`;
-    // one of those already holds the original.
-    let mut old = path.file_name().unwrap_or_default().to_os_string();
-    old.push(".cooldown-backup");
-    let backed_up = backup.exists() || path.with_file_name(old).exists();
-    if !backed_up {
+    if !backup.exists() && !old_backup_path(path).exists() {
         if path.exists() {
             fs::copy(path, &backup)
                 .with_context(|| format!("cannot back up {}", path.display()))?;

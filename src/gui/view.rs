@@ -16,6 +16,7 @@ use crate::network::{Listening, Reach};
 use crate::paths::tilde;
 use crate::prompt;
 use crate::scan::Repo;
+use crate::undo::{Change, Setting};
 
 /// Everything the window shows, sent as the `state` event.
 #[derive(Serialize)]
@@ -30,6 +31,8 @@ pub struct WindowState<'a> {
     pub categories: Vec<CategoryView>,
     pub prompts: PromptsView,
     pub managers: Vec<ManagerView>,
+    /// The settings of the user's tools that Lenstica changed.
+    pub changes: Vec<ChangeView>,
     pub agent: AgentView,
     pub config_path: String,
     pub config_error: Option<String>,
@@ -131,6 +134,27 @@ impl ManagerView {
             id: spec.id,
             name: spec.name,
             enabled: cfg.is_enabled(spec.id),
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub struct ChangeView {
+    pub setting: Setting,
+    pub name: &'static str,
+    pub key: &'static str,
+    /// What was there before; none when it was not set.
+    pub before: Option<String>,
+}
+
+impl From<(&Setting, &Change)> for ChangeView {
+    fn from((setting, change): (&Setting, &Change)) -> Self {
+        let (name, key) = setting.names();
+        Self {
+            setting: *setting,
+            name,
+            key,
+            before: change.before().map(str::to_string),
         }
     }
 }

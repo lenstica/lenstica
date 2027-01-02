@@ -43,7 +43,10 @@ use crate::lenses::{self, store::RunResult};
 use crate::paths;
 use crate::prompt::FindingRef;
 use crate::system::{self, InstanceLock};
-use view::{AgentView, CategoryView, LensView, ManagerView, PromptsView, Toast, WindowState};
+use crate::undo::{self, Setting};
+use view::{
+    AgentView, CategoryView, ChangeView, LensView, ManagerView, PromptsView, Toast, WindowState,
+};
 
 /// What the scheduler is asked to do.
 pub enum Request {
@@ -55,6 +58,8 @@ pub enum Request {
         offline: bool,
     },
     ApplyAll,
+    /// Put back one setting Lenstica changed, or all of them.
+    Undo(Option<Setting>),
     Fix {
         lens: String,
         key: String,
@@ -392,6 +397,7 @@ fn state(app: &AppHandle) -> Value {
             .into_iter()
             .map(|m| ManagerView::new(&cfg, m))
             .collect(),
+        changes: undo::changes().iter().map(ChangeView::from).collect(),
         agent: AgentView::new(),
         config_path: paths::tilde(&config::path()),
         config_error: settings::problem(),

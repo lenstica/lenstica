@@ -20,6 +20,7 @@ use crate::config::{self, Config};
 use crate::lenses::{self, store::RunResult};
 use crate::managers::{self, Action, Ctx, Mode};
 use crate::paths;
+use crate::undo::{self, Outcome, Setting, Undone};
 
 fn mtime(path: &Path) -> Option<SystemTime> {
     std::fs::metadata(path).and_then(|m| m.modified()).ok()
@@ -66,6 +67,12 @@ pub fn start(app: AppHandle, inbox: Receiver<Request>) {
             if r.format == lenses::store::FORMAT {
                 s.remember(r);
             }
+        }
+        // Once, what versions before this kept no note of.
+        if let Ok(cfg) = settings::get()
+            && let Err(e) = undo::note_earlier(&cfg, &Ctx::new(&cfg))
+        {
+            eprintln!("lenstica: {e:#}");
         }
         super::refresh(&s.app);
         // A panic in the loop must not leave every Run and Check button dead:
@@ -230,6 +237,17 @@ impl Scheduler {
                 self.force_all = true;
             }
             Request::Fix { lens, key } => self.fix(lens, key),
+            // A run under way could still set it again from the settings it started with.
+            Request::Undo(_) if WRITERS.iter().any(|id| self.running().contains(*id)) => {
+                super::toast(&self.app, crate::i18n::t!("toast.lensBusy"), false);
+            }
+            Request::Undo(setting) => {
+                match undo_now(setting) {
+                    Ok(done) => tell_undone(&self.app, &done),
+                    Err(e) => super::toast(&self.app, format!("{e:#}"), false),
+                }
+                super::refresh(&self.app);
+            }
         }
     }
 
@@ -287,6 +305,38 @@ fn apply_all() -> Result<(String, Vec<String>)> {
         crate::i18n::t!("toast.applied", count = changed, days = cfg.min_days),
         failed,
     ))
+}
+
+/// The lenses that set what [`undo`] puts back.
+const WRITERS: [&str; 3] = ["package-managers", "install-scripts", "homebrew-updates"];
+
+fn undo_now(setting: Option<Setting>) -> Result<Vec<Undone>> {
+    let cfg = settings::get()?;
+    undo::undo_all(setting.as_slice(), &Ctx::new(&cfg))
+}
+
+/// What undoing did: what went back, and, one by one, what did not.
+fn tell_undone(app: &AppHandle, done: &[Undone]) {
+    let back = done
+        .iter()
+        .filter(|u| matches!(u.outcome, Outcome::Undone { .. }))
+        .count();
+    if back > 0 {
+        super::toast(app, crate::i18n::t!("toast.undone", count = back), true);
+    }
+    for u in done {
+        match &u.outcome {
+            Outcome::ChangedSince { .. } => super::toast(
+                app,
+                crate::i18n::t!("toast.changedSince", name = u.name, key = u.key),
+                true,
+            ),
+            Outcome::Failed { error } => {
+                super::toast(app, format!("{}: {error}", u.name), false);
+            }
+            Outcome::Undone { .. } | Outcome::WouldUndo { .. } => {}
+        }
+    }
 }
 
 /// The settings that change what lenses find: saving the theme, the editor,

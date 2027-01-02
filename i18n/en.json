@@ -690,6 +690,7 @@
       "perLensNote": "Lenses that are on. A lens that is off is not notified either.",
       "managed": "Managed",
       "managedNote": "One that is off is left exactly as it is.",
+      "changed": "Changed by Lenstica",
       "repositories": "Repositories",
       "repositoriesNote": "Every repository and worktree found under the folders above. Turning one off adds it to Exclude; leaving out a repository leaves out its worktrees too.",
       "agentTools": "Skill and MCP server",
@@ -743,6 +744,10 @@
       "notifyFixesLabel": "Notify about automatic fixes",
       "notifyLens": "Notify about {lens}",
       "applyNow": "Apply now",
+      "undo": "Put {name}'s {key} back, and leave it alone",
+      "undoAll": "Undo all",
+      "was": "Was {value}",
+      "wasNotSet": "Was not set",
       "applyTitle": "Write the minimum age into every package manager that is on",
       "leftAlone": "Left alone",
       "leave": "Leave {name} alone",
@@ -864,6 +869,11 @@
     "installedSkill": "Installed the skill at {path}",
     "noScheduler": "Checks aren't running in this copy of Lenstica: another one is already monitoring this machine.",
     "lensBusy": "That lens is running; try again when it finishes",
+    "undone": {
+      "one": "{count} setting put back",
+      "other": "{count} settings put back"
+    },
+    "changedSince": "{name}'s {key} was changed since, so it stays as it is",
     "applied": {
       "one": "{count} package manager set to {days} days",
       "other": "{count} package managers set to {days} days"

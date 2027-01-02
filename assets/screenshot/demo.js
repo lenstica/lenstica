@@ -75,6 +75,7 @@
     systemLanguages: ["en-US"], categories,
     prompts: { defaults: { finding: "", findings: "", item: "" }, values: { finding: [], findings: [], item: [] } },
     managers: ["npm", "pnpm", "yarn", "bun", "uv", "pip", "poetry", "cargo"].map((id) => ({ id, name: id, enabled: true })),
+    changes: [],
     agent: { skillInstalled: true, skillPath: "~/.claude/skills/lenstica/SKILL.md", mcpCommand: "lenstica mcp", mcpJson: "{}" },
     configPath: "~/.config/lenstica/lenstica.toml", configError: null, alertSeverity: "medium",
     settings: { min_days: 7, window: { language: "en", appearance: theme }, updates: { automatic: true }, lenses: {}, repositories: {} },

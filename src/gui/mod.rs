@@ -58,8 +58,8 @@ pub enum Request {
         offline: bool,
     },
     ApplyAll,
-    /// Put back one setting Lenstica changed, or all of them.
-    Undo(Option<Setting>),
+    /// Put back these settings Lenstica changed, or all of them when empty.
+    Undo(Vec<Setting>),
     Fix {
         lens: String,
         key: String,

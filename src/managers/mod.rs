@@ -23,7 +23,6 @@ use serde::{Deserialize, Serialize};
 use crate::config::Config;
 use crate::duration::{DAY, humanize, parse_age};
 use crate::exec;
-use crate::files::Key;
 use crate::paths::tilde;
 use crate::undo::{self, Place, Setting};
 use crate::version::Version;

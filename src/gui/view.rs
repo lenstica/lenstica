@@ -362,6 +362,8 @@ mod tests {
                 .into_iter()
                 .map(|m| ManagerView::new(&cfg, m))
                 .collect(),
+            changes: Vec::new(),
+            unasked: Vec::new(),
             agent: AgentView::new(),
             config_path: String::new(),
             config_error: None,
@@ -391,6 +393,8 @@ mod tests {
                 "categories",
                 "prompts",
                 "managers",
+                "changes",
+                "unasked",
                 "agent",
                 "configPath",
                 "configError",
@@ -433,7 +437,7 @@ mod tests {
         );
         assert_eq!(
             v["managers"][0],
-            serde_json::json!({"id": "npm", "name": "npm", "enabled": true})
+            serde_json::json!({"id": "npm", "name": "npm", "enabled": true, "byChoice": false})
         );
         assert_eq!(
             keys(&v["agent"]),

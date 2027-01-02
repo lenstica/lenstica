@@ -13,10 +13,8 @@
   const names = (of: typeof managers) => list(of.map((m) => m.name));
 
   const told = () => post({ type: "told" });
-  async function undo() {
-    await post({ type: "undo", settings: risky.map((m) => m.id) });
-    await told();
-  }
+  // What is undone leaves the list by itself, once it really is.
+  const undo = () => post({ type: "undo", settings: risky.map((m) => m.id) });
   function review() {
     go("settings", "managers");
     told();

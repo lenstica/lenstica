@@ -34,13 +34,13 @@
   <SettingsGroup id="homebrew" />
   {#if model.state!.changes.length}
     {#snippet undoAll()}
-      <Button onclick={() => post({ type: "undo" })}><Undo2 size={14} />{t("settings.fields.undoAll")}</Button>
+      <Button onclick={() => post({ type: "undo", settings: [] })}><Undo2 size={14} />{t("settings.fields.undoAll")}</Button>
     {/snippet}
     <SectionHeading level={3} title={t("settings.groups.changed")} action={undoAll} class="mt-7" />
     <Card>
       {#each model.state!.changes as { setting, name, key, before } (setting)}
         <FieldRow label="{name} · {key}" note={before === null ? t("settings.fields.wasNotSet") : t("settings.fields.was", { value: before })}>
-          <IconButton icon={Undo2} label={t("settings.fields.undo", { name, key })} onclick={() => post({ type: "undo", setting })} />
+          <IconButton icon={Undo2} label={t("settings.fields.undo", { name, key })} onclick={() => post({ type: "undo", settings: [setting] })} />
         </FieldRow>
       {/each}
     </Card>

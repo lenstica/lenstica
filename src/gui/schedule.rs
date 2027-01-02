@@ -241,8 +241,8 @@ impl Scheduler {
             Request::Undo(_) if WRITERS.iter().any(|id| self.running().contains(*id)) => {
                 super::toast(&self.app, crate::i18n::t!("toast.lensBusy"), false);
             }
-            Request::Undo(setting) => {
-                match undo_now(setting) {
+            Request::Undo(settings) => {
+                match undo_now(&settings) {
                     Ok(done) => tell_undone(&self.app, &done),
                     Err(e) => super::toast(&self.app, format!("{e:#}"), false),
                 }
@@ -310,9 +310,9 @@ fn apply_all() -> Result<(String, Vec<String>)> {
 /// The lenses that set what [`undo`] puts back.
 const WRITERS: [&str; 3] = ["package-managers", "install-scripts", "homebrew-updates"];
 
-fn undo_now(setting: Option<Setting>) -> Result<Vec<Undone>> {
+fn undo_now(only: &[Setting]) -> Result<Vec<Undone>> {
     let cfg = settings::get()?;
-    undo::undo_all(setting.as_slice(), &Ctx::new(&cfg))
+    undo::undo_all(only, &Ctx::new(&cfg))
 }
 
 /// What undoing did: what went back, and, one by one, what did not.

@@ -24,7 +24,7 @@ fn backup(file: &Path) -> PathBuf {
 }
 
 fn undo(sb: &Sandbox, settings: &[&str]) -> serde_json::Value {
-    let run = sb.run(&[&["undo", "--json"], settings].concat());
+    let run = sb.run(&[&["undo", "--json"][..], settings].concat());
     run.ok();
     run.json()
 }

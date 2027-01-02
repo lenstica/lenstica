@@ -42,9 +42,9 @@ const ICONS = {
 };
 
 /** The systems and what each is; their installers are release.ts's INSTALLERS. */
-const SYSTEMS: { os: keyof typeof ICONS; name: string; about: string }[] = [
+const SYSTEMS: { os: keyof typeof ICONS; name: string; about: string; warning?: string }[] = [
   { os: "macos", name: "macOS", about: "Apple silicon and Intel · macOS 11 or later" },
-  { os: "windows", name: "Windows", about: "Windows 10 or later, x64" },
+  { os: "windows", name: "Windows", about: "Windows 10 or later, x64", warning: "Not signed yet. If SmartScreen stops it: More info → Run anyway." },
   { os: "linux", name: "Linux", about: "x86-64 · Ubuntu 22.04 or later, or alike" },
 ];
 
@@ -54,7 +54,7 @@ const plainDate = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { d
 export function downloadsHtml(release: GitHubRelease): string | null {
   const version = release.tag_name.replace(/^v/, "");
   const url = (end: string) => release.assets.find((a) => a.name.endsWith(end) && !a.name.endsWith(".sig"))?.browser_download_url;
-  const cards = SYSTEMS.map(({ os, name, about }) => {
+  const cards = SYSTEMS.map(({ os, name, about, warning }) => {
     const links = INSTALLERS.filter((i) => i.system === os && i.download)
       .map(({ download: end, label }, i) => {
         const href = url(end!);
@@ -62,7 +62,7 @@ export function downloadsHtml(release: GitHubRelease): string | null {
       })
       .filter(Boolean);
     if (!links.length) return "";
-    return `<div class="dl" data-os="${os}"><div class="os">${ICONS[os]}${name}</div><p class="about">${escape(about)}</p><div class="files">${links.join("")}</div></div>`;
+    return `<div class="dl" data-os="${os}"><div class="os">${ICONS[os]}${name}</div><p class="about">${escape(about)}</p>${warning ? `<p class="about">${escape(warning)}</p>` : ""}<div class="files">${links.join("")}</div></div>`;
   }).filter(Boolean);
   if (!cards.length) return null;
   const date = release.published_at ? `, released ${plainDate(release.published_at)}` : "";

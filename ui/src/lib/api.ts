@@ -46,7 +46,7 @@ export type Action =
   | { type: "toggleExclude"; path: string; excluded: boolean }
   | { type: "autostart"; enabled: boolean }
   | { type: "apply" }
-  | { type: "undo"; setting?: string }
+  | { type: "undo"; settings: string[] }
   | { type: "told" }
   | { type: "testNotification" }
   | { type: "installSkill" }

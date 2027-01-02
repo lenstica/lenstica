@@ -108,7 +108,7 @@
         <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
         <picture>
           <source srcset="/window-dark.webp" media="(prefers-color-scheme: dark)">
-          <img src="/window-light.webp" width="1200" height="888" alt="The Lenstica window: 9 findings need attention, across AI agents, packages, secrets, malware and network">
+          <img src="/window-light.webp" width="1200" height="888" alt="The Lenstica window: 7 findings need attention, across AI agents, packages, software, secrets and network">
         </picture>
       </figure>
     </div>
@@ -143,14 +143,14 @@
           <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg>AI agents</h3>
           <ul class="finds">
             <li class="high"><b>CLAUDE.md</b><span>hidden instructions</span></li>
-            <li class="medium"><b>.mcp.json</b><span>runs an unpinned download</span></li>
+            <li class="low"><b>.mcp.json</b><span>runs an unpinned download</span></li>
           </ul>
         </div>
         <div class="card">
           <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/></svg>Network</h3>
           <ul class="finds">
             <li class="high"><b>postgres :5432</b><span>open to your Wi-Fi</span></li>
-            <li class="high"><b>node :9229</b><span>debugger open to your Wi-Fi</span></li>
+            <li class="critical"><b>node :9229</b><span>debugger open to your Wi-Fi</span></li>
           </ul>
         </div>
         <div class="card">
@@ -161,6 +161,7 @@
           </ul>
         </div>
       </div>
+      <p class="plus">Malware and vulnerability checks are off until you turn them on.</p>
     </div>
   </section>
 
@@ -220,7 +221,7 @@
         </div>
         <div class="card">
           <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>Network only for lookups</h3>
-          <p>Public package names to their registries, and installed apps' versions to their release sites, to date them; its own updates from GitHub. OSV.dev and Aikido only after you turn them on.</p>
+          <p>Names and versions of packages and software, to their registries and release sites, to date them; its own updates from GitHub. OSV.dev and Aikido only after you turn them on. <a href="https://github.com/lenstica/lenstica#privacy">What is sent</a></p>
         </div>
       </div>
     </div>

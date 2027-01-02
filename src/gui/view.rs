@@ -356,6 +356,7 @@ mod tests {
                 .into_iter()
                 .map(|m| ManagerView::new(&cfg, m))
                 .collect(),
+            changes: Vec::new(),
             agent: AgentView::new(),
             config_path: String::new(),
             config_error: None,

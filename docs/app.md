@@ -168,9 +168,9 @@ installed (in `/Applications` or `~/Applications`), from the menu bar app and
 the CLI alike, and are managed under System Settings → Notifications →
 Lenstica. A bare binary without the app falls back to `osascript`, which shows
 no icon. `lenstica test-notification` (or Settings → Notifications → Send a
-test) shows one and says which way it went. Apple's newer notification API
-needs a Developer ID signature; ad-hoc builds use the older one, which macOS
-still supports.
+test) shows one and says which way it went. Lenstica uses Apple's older
+notification API, which macOS still supports and which works for builds that
+aren't signed with a Developer ID too.
 
 ## Updates
 

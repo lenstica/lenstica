@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## [0.1.0-alpha.5](https://github.com/lenstica/lenstica/compare/v0.1.0-alpha.4...v0.1.0-alpha.5) (2027-01-02)
 
 **Lenstica asks first.** The first launch opens one screen: which package managers should hold back new versions, which folders to search, and whether to turn on two checks that use a third party. Nothing is checked or set until you choose Start.
 
@@ -15,6 +15,12 @@ Known limits:
 - The Windows and Linux apps have only been tested automatically, not tried by hand.
 - On Windows, a settings file Lenstica changes takes its folder's access rules, and loses any of its own ([#211](https://github.com/lenstica/lenstica/issues/211)).
 - Where an environment variable decides a setting, Lenstica says so but still offers a fix, which it then refuses ([#212](https://github.com/lenstica/lenstica/issues/212)).
+
+### Features
+
+- **app:** the first launch asks before anything is set ([#205](https://github.com/lenstica/lenstica/pull/205))
+- **packages:** uv and pip are set only when chosen ([#204](https://github.com/lenstica/lenstica/pull/204))
+- **packages:** undo every setting Lenstica changed ([#202](https://github.com/lenstica/lenstica/pull/202))
 
 ## [0.1.0-alpha.4](https://github.com/lenstica/lenstica/compare/v0.1.0-alpha.3...v0.1.0-alpha.4) (2026-12-03)
 

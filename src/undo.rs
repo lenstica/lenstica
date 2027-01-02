@@ -173,6 +173,9 @@ pub struct Change {
     /// may have chosen the same value themself.
     #[serde(default)]
     pub unsure: bool,
+    /// Set by an earlier version, which didn't ask.
+    #[serde(default)]
+    unasked: bool,
 }
 
 impl Change {
@@ -244,6 +247,8 @@ enum Plan {
 struct Changes {
     /// Whether what versions before this file existed had set was looked for.
     earlier: bool,
+    /// Whether what was set without asking was told, and kept or undone.
+    told: bool,
     made: Vec<Change>,
 }
 
@@ -286,6 +291,29 @@ pub fn changes() -> Vec<Change> {
     load().made
 }
 
+/// The package managers whose cooldown an earlier version set without asking,
+/// until [`told`].
+pub fn unasked() -> Vec<ManagerId> {
+    let changes = load();
+    if changes.told {
+        return Vec::new();
+    }
+    changes
+        .made
+        .iter()
+        .filter(|c| c.unasked)
+        .filter_map(|c| match c.setting {
+            Setting::Cooldown(id) => Some(id),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The user has seen what was set without asking: say it no more.
+pub fn told() -> Result<()> {
+    update(|changes| changes.told = true)
+}
+
 /// Run `write`, which sets `setting` to `wanted` in `path`, after keeping what
 /// was there. Not if the settings no longer have it `allowed`: they may have
 /// changed since the caller read them.
@@ -326,6 +354,7 @@ pub fn noting(
                 wanted: wanted.to_string(),
                 after: None,
                 unsure: false,
+                unasked: false,
             },
         };
         // First, so that stopping half way loses nothing.
@@ -555,5 +584,6 @@ fn earlier_change(id: ManagerId, ctx: &Ctx) -> Result<Option<Change>> {
         wanted,
         after: Some(after),
         unsure,
+        unasked: true,
     }))
 }

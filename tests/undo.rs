@@ -335,3 +335,25 @@ fn a_change_interrupted_half_way_can_be_undone() {
     assert_eq!(of(&undone, "bun")["action"], "changed_since");
     assert!(!sb.manager_file(Fake::Bun).exists());
 }
+
+/// The same is said once in the terminal too; what was set stays.
+#[test]
+fn what_was_set_without_asking_is_said_once() {
+    let sb = set_by_an_earlier_version("undo-unasked");
+    let first = sb.run(&["status"]);
+    first.ok();
+    assert!(first.stderr.contains("without asking"), "{}", first.stderr);
+    assert!(first.stderr.contains("lenstica undo ") && first.stderr.contains(" uv"));
+    let second = sb.run(&["status"]);
+    assert!(
+        !second.stderr.contains("without asking"),
+        "{}",
+        second.stderr
+    );
+    assert_eq!(sb.setting(Fake::Uv), Some(Fake::Uv.target(7)));
+
+    // Nothing to say where nothing was set that way.
+    let sb = Sandbox::new("undo-asked");
+    sb.run(&["apply"]).ok();
+    assert!(!sb.run(&["status"]).stderr.contains("without asking"));
+}

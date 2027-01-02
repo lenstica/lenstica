@@ -634,16 +634,16 @@
     "copyTitle": "Copy it (⌘↩)"
   },
   "unasked": {
-    "text": "An earlier Lenstica set the cooldown in {names} without asking.",
-    "catch": "In {names} it can break projects you share.",
+    "text": "Earlier versions of Lenstica set a cooldown without asking. These have one: {names}.",
+    "catch": "In {names} it can break installs, here or for others.",
     "undo": "Undo {names}",
     "review": "Review",
     "keep": "Keep"
   },
   "settings": {
     "catch": {
-      "uv": "Ends up in a project's uv.lock, and breaks its check for others",
-      "pip": "Stops pip 26.0 from installing, in every Python here"
+      "uv": "Its cooldown gets into a project's uv.lock, and breaks the check for others",
+      "pip": "Its cooldown stops pip 26.0 from installing, in every Python here"
     },
     "title": "Settings",
     "editFile": "Edit settings file…",

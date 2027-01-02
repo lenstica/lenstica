@@ -4,6 +4,7 @@
   import { Check, Plus } from "@lucide/svelte";
   import { start, welcomeOffer } from "../api";
   import Button from "../components/Button.svelte";
+  import Callout from "../components/Callout.svelte";
   import Card from "../components/Card.svelte";
   import Chip from "../components/Chip.svelte";
   import FieldRow from "../components/FieldRow.svelte";
@@ -12,7 +13,6 @@
   import TextField from "../components/TextField.svelte";
   import { list, t, tOr } from "../i18n/index.svelte";
   import { model } from "../model.svelte";
-  import { repos } from "../repos.svelte";
   import { toast } from "../toasts.svelte";
   import type { Offer } from "../types";
 
@@ -21,6 +21,8 @@
   let folders = $state<string[]>([]);
   let lenses = $state<string[]>([]);
   let typed = $state("");
+  /** Why what to offer could not be found out. */
+  let problem = $state("");
   let starting = $state(false);
 
   const shown = $derived(model.state!.managers.filter((m) => offer?.managers.includes(m.id)));
@@ -28,18 +30,19 @@
   const left = $derived(shown.filter((m) => m.byChoice && !managers.includes(m.id)));
   const toggled = (on: string[], item: string) => (on.includes(item) ? on.filter((i) => i !== item) : [...on, item]);
 
-  welcomeOffer().then(
-    (found) => {
+  async function look() {
+    problem = "";
+    try {
+      const found = await welcomeOffer();
       offer = found;
       // Those whose cooldown has a catch are left for the person to choose.
       managers = model.state!.managers.filter((m) => found.managers.includes(m.id) && !m.byChoice).map((m) => m.id);
       folders = found.folders;
-    },
-    (e) => {
-      offer = { managers: [], folders: [], lenses: [] };
-      toast(String(e), false);
-    },
-  );
+    } catch (e) {
+      problem = String(e);
+    }
+  }
+  look();
 
   function add(e: SubmitEvent) {
     e.preventDefault();
@@ -59,8 +62,7 @@
     addTyped();
     starting = true;
     try {
-      await start({ managers, folders, lenses });
-      repos.load();
+      await start({ offered: offer!.managers, managers, folders, lenses });
     } catch (e) {
       toast(String(e), false);
     } finally {
@@ -77,7 +79,12 @@
     <h1 class="m-0 text-[26px] font-semibold tracking-tight">{t("welcome.title")}</h1>
     <p class="mb-7 mt-1 text-base text-muted">{t("welcome.lead")}</p>
 
-    {#if !offer}
+    {#if problem}
+      <Callout tone="critical" class="flex items-center justify-between gap-3">
+        <span>{problem}</span>
+        <Button onclick={look}>{t("welcome.retry")}</Button>
+      </Callout>
+    {:else if !offer}
       <p class="text-sm text-muted" role="status">{t("welcome.looking")}</p>
     {:else}
       <SectionHeading title={t("welcome.cooldown")} note={t("welcome.cooldownNote", { days: model.state!.settings.min_days })} />
@@ -98,7 +105,7 @@
       <SectionHeading title={t("welcome.folders")} note={t("welcome.foldersNote")} class="mt-7" />
       <div class="flex flex-wrap gap-2">
         {#each offer.folders as folder (folder)}
-          <Chip selected={folders.includes(folder)} onclick={() => (folders = toggled(folders, folder))}>{@render tick(folders.includes(folder))}{folder}</Chip>
+          <Chip selected={folders.includes(folder)} onclick={() => (folders = toggled(folders, folder))}>{@render tick(folders.includes(folder))}<span class="max-w-[420px] truncate" title={folder}>{folder}</span></Chip>
         {/each}
         <form class="flex min-w-[240px] flex-1 gap-2" onsubmit={add}>
           <TextField bind:value={typed} placeholder={t("welcome.addFolder")} aria-label={t("welcome.addFolder")} class="min-w-0 flex-1" />
@@ -110,8 +117,9 @@
       <Card>
         {#each offer.lenses as id (id)}
           {@const label = tOr(`welcome.check.${id}`, id)}
-          <FieldRow {label} note={tOr(`welcome.check.${id}Note`, "")}>
-            <Switch checked={lenses.includes(id)} {label} onchange={() => (lenses = toggled(lenses, id))} />
+          {@const note = tOr(`welcome.check.${id}Note`, "")}
+          <FieldRow {label} {note}>
+            <Switch checked={lenses.includes(id)} label="{label}. {note}" onchange={() => (lenses = toggled(lenses, id))} />
           </FieldRow>
         {/each}
       </Card>

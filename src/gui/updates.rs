@@ -207,7 +207,13 @@ pub fn start(app: &AppHandle) {
     std::thread::spawn(move || {
         std::thread::sleep(FIRST_LOOK);
         loop {
-            if settings::get().is_ok_and(|cfg| cfg.updates.automatic) {
+            let cfg = settings::get().unwrap_or_default();
+            if !cfg.monitor.started {
+                // Nothing is asked of anyone before the first screen is answered.
+                std::thread::sleep(FIRST_LOOK);
+                continue;
+            }
+            if cfg.updates.automatic {
                 check(&app, Look::Regular);
             }
             // By the wall clock, in short naps: `sleep` stops counting while the

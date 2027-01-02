@@ -17,7 +17,7 @@ the right value into each one and keeps it there.
 The app asks which to set when it first opens, and writes nothing before you
 answer. From then on the `package-managers` lens keeps the ones you chose in
 place (`monitor.auto_apply`). From a terminal, nothing is written until you run
-`lenstica apply`.
+`lenstica apply` or `lenstica set`, or fix a finding.
 
 | id | Setting it writes | Unit (7 days =) | Needs | User-level file |
 |----|-------------------|-----------------|-------|-----------------|
@@ -26,7 +26,7 @@ place (`monitor.auto_apply`). From a terminal, nothing is written until you run
 | `yarn` | `npmMinimalAgeGate` | minutes (`10080`) | Yarn 4.10 | `~/.yarnrc.yml` |
 | `bun` | `[install] minimumReleaseAge` | seconds (`604800`) | Bun 1.3 | `~/.bunfig.toml` (or `$XDG_CONFIG_HOME/.bunfig.toml`) |
 | `uv` | `exclude-newer` | duration (`"7 days"`) | uv 0.9.17 | `~/.config/uv/uv.toml` (`%APPDATA%\uv\uv.toml`) |
-| `pip` | `[install] uploaded-prior-to` | ISO 8601 (`P7D`) | pip 26.1 | pip user config (via `pip config --user set`) |
+| `pip` | `[install] uploaded-prior-to` | ISO 8601 (`P7D`) | pip 26.1 | pip's user config (`~/.config/pip/pip.conf`; on macOS `~/Library/Application Support/pip/pip.conf` when that folder exists; `%APPDATA%\pip\pip.ini`) |
 | `poetry` | `solver.min-release-age` | days (`7`) | Poetry 2.4 | Poetry config |
 | `cargo` | `[registry] global-min-publish-age` (and `[registries.crates-io] min-publish-age` if set) | duration (`"7 days"`) | Cargo 1.100 | `$CARGO_HOME/config.toml` (`~/.cargo/config.toml`) |
 

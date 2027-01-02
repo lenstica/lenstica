@@ -106,24 +106,40 @@ fn exit(problems: bool) -> ExitCode {
 }
 
 /// Once: an earlier version set cooldowns without asking, and how to undo it.
-fn tell_unasked(cfg: &Config) -> Result<()> {
-    undo::note_earlier(cfg, &Ctx::new(cfg))?;
-    let ids: Vec<&str> = undo::unasked().iter().map(|id| id.as_str()).collect();
-    if ids.is_empty() {
+fn tell_unasked() -> Result<()> {
+    let unasked = undo::unasked();
+    if unasked.is_empty() {
         return Ok(());
     }
-    eprintln!(
-        "{}\nIt stays unless you put it back: `lenstica undo {}`.\n",
-        i18n::t!("unasked.text", names = ids.join(", ")),
-        ids.join(" ")
-    );
+    let names = |unsure: bool| -> Vec<String> {
+        let of = unasked.iter().filter(|c| c.unsure == unsure);
+        of.map(|c| c.setting.to_string()).collect()
+    };
+    let all: Vec<String> = unasked.iter().map(|c| c.setting.to_string()).collect();
+    eprintln!("{}", i18n::t!("unasked.text", names = all.join(", ")));
+    let (sure, unsure) = (names(false), names(true));
+    if !sure.is_empty() {
+        eprintln!("To put it back: `lenstica undo {}`.", sure.join(" "));
+    }
+    if !unsure.is_empty() {
+        eprintln!(
+            "{} To put one back, name it: `lenstica undo {}`.",
+            i18n::t!("unasked.unsure", names = unsure.join(", ")),
+            unsure[0]
+        );
+    }
+    eprintln!();
     undo::told()
 }
 
 fn status(json: bool, no_run: bool) -> Result<ExitCode> {
     let cfg = Config::load()?;
+    if !no_run {
+        // It asks the package managers their version.
+        undo::note_earlier(&cfg, &Ctx::new(&cfg))?;
+    }
     if !json {
-        tell_unasked(&cfg)?;
+        tell_unasked()?;
     }
     if !no_run {
         run_lenses(&cfg, false, &[], false);

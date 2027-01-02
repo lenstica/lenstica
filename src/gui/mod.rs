@@ -45,7 +45,6 @@ use crate::paths;
 use crate::prompt::FindingRef;
 use crate::system::{self, InstanceLock};
 use crate::undo::{self, Setting};
-use crate::welcome;
 use view::{
     AgentView, CategoryView, ChangeView, LensView, ManagerView, PromptsView, Toast, WindowState,
 };
@@ -219,7 +218,7 @@ pub fn run(open_window: Option<String>) -> Result<()> {
             // The first start of a new version opens the window where the update is told.
             if updates::after_update(app.handle()) {
                 show_page(app.handle(), "settings");
-            } else if welcome::pending() {
+            } else if settings::get().is_ok_and(|cfg| !cfg.monitor.started) {
                 show_window(app.handle());
             } else if let Some(page) = &open_window {
                 show_page(app.handle(), page);
@@ -405,8 +404,8 @@ fn state(app: &AppHandle) -> Value {
             .map(|m| ManagerView::new(&cfg, m))
             .collect(),
         changes: undo::changes().iter().map(ChangeView::from).collect(),
-        unasked: undo::unasked(),
-        welcome: welcome::pending(),
+        unasked: undo::unasked().iter().map(ChangeView::from).collect(),
+        welcome: !cfg.monitor.started,
         agent: AgentView::new(),
         config_path: paths::tilde(&config::path()),
         config_error: settings::problem(),

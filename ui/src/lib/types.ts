@@ -78,6 +78,11 @@ export interface Offer {
   lenses: string[];
 }
 
+/** What was ticked there, of the package managers offered. */
+export interface Answers extends Offer {
+  offered: string[];
+}
+
 /** A setting of one of the user's tools that Lenstica changed (src/undo.rs). */
 export interface Change {
   setting: string;
@@ -110,8 +115,8 @@ export interface State {
   };
   managers: Manager[];
   changes: Change[];
-  /** The package managers an earlier version set without asking, until that was told. */
-  unasked: string[];
+  /** Those an earlier version set without asking, until that was told. */
+  unasked: Change[];
   /** The first screen is still to be answered. */
   welcome: boolean;
   agent: { skillInstalled: boolean; skillPath: string; mcpCommand: string; mcpJson: string };

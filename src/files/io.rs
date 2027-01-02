@@ -102,16 +102,7 @@ pub fn read_backup(path: &Path) -> Result<Option<String>> {
     read_optional(&backup_path(&follow(path)?))
 }
 
-/// Write `path` with Lenstica's changes taken out, as it is now: no backup is
-/// made, and the one there is goes once it is the same as the file.
-pub fn replace(path: &Path, contents: &str) -> Result<()> {
-    rewrite(path, contents)?;
-    drop_backup(path, contents);
-    Ok(())
-}
-
-/// Write `path` without keeping a backup: it may hold a token, and a copy next
-/// to it could end up somewhere it is not expected.
+/// Write `path` as [`write_atomic`] does, without keeping a backup.
 pub fn rewrite(path: &Path, contents: &str) -> Result<()> {
     let permissions = fs::metadata(path).ok().map(|m| m.permissions());
     write_with(path, contents, permissions)
@@ -119,15 +110,14 @@ pub fn rewrite(path: &Path, contents: &str) -> Result<()> {
 
 /// Remove a file that was not there before Lenstica made it.
 pub fn remove(path: &Path) -> Result<()> {
-    fs::remove_file(path).with_context(|| format!("cannot remove {}", path.display()))?;
-    drop_backup(path, "");
-    Ok(())
+    fs::remove_file(path).with_context(|| format!("cannot remove {}", path.display()))
 }
 
-fn drop_backup(path: &Path, contents: &str) {
+/// Remove `path`'s backup, now that the file is back to `contents`, if that is
+/// all the backup holds.
+pub fn drop_backup(path: &Path, contents: &str) {
     let backup = backup_path(path);
     if read_optional(&backup).is_ok_and(|b| b.as_deref() == Some(contents)) {
-        // Left behind, it is only a copy of the file.
         let _ = fs::remove_file(backup);
     }
 }

@@ -241,15 +241,17 @@ fn a_first_check_changes_no_tool() {
     let config = sb.read_config();
     assert!(config.contains("\nauto_apply = false\n"), "{config}");
     assert!(!sb.state_home.join("lenstica").join("changes.json").exists());
-    // The app still has to ask; someone who had settings already is not asked.
-    let note = |sb: &Sandbox| {
-        sb.state_home
-            .join("lenstica")
-            .join("not-asked-yet")
-            .exists()
-    };
-    assert!(note(&sb));
+    // The app still has to ask.
+    assert!(config.contains("\nstarted = false\n"), "{config}");
+
+    // Someone who had settings already is not asked, and keeps what they say.
     let sb = Sandbox::new("had-settings");
+    let mine = common::BASE_CONFIG.replace("auto_apply = false", "auto_apply = true");
+    sb.write_config(&mine);
     sb.run(&["check", "package-managers", "--offline"]);
-    assert!(!note(&sb));
+    let config = sb.read_config();
+    assert!(config.contains("\nstarted = true\n"), "{config}");
+    assert!(config.contains("auto_apply = true"), "{config}");
+    assert!(config.contains("disabled = []"), "{config}");
+    assert!(config.contains("roots = [\"~/code\"]"), "{config}");
 }

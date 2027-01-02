@@ -24,6 +24,8 @@ pub use edit::{ListSetting, add_to_list, set_min_days, set_value};
 #[cfg(feature = "tray")]
 pub use edit::{edits, remove_from_list, set_values};
 pub use path::{path, set_path_override};
+#[cfg(feature = "tray")]
+pub use template::{USUAL_FOLDERS, usual_folders};
 pub use template::{ensure_exists, prepare_file};
 
 /// The longest cooldown, in days.
@@ -240,6 +242,8 @@ fn default_true() -> bool {
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Monitor {
+    /// The app's first screen was answered; until then it checks nothing.
+    pub started: bool,
     pub interval_minutes: u64,
     pub auto_apply: bool,
     pub notify: bool,
@@ -318,6 +322,7 @@ impl Default for Monitor {
     fn default() -> Self {
         Self {
             interval_minutes: 15,
+            started: true,
             // Nothing is written to anyone's tools before they say so.
             auto_apply: false,
             notify: true,

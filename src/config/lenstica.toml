@@ -1,14 +1,18 @@
 # Lenstica - the single place that decides how old a package version must be
 # before any package manager on this machine may install it.
 #
-# `lenstica apply` writes this into every detected package manager's own
-# user-level config; the menu bar app and `lenstica watch` keep it that way.
+# `lenstica apply` writes this into the user-level config of every package
+# manager below that isn't left alone; with monitor.auto_apply on, the app and
+# `lenstica watch` keep it that way.
 
 # Minimum age, in days, of a newly published version before it can be installed (1-365).
 # Recommended: 7. Most malicious releases are caught and pulled within a week.
 min_days = 7
 
 [monitor]
+# Whether the app's first screen has been answered. While it is false the app
+# checks nothing and looks for no updates; a new settings file starts that way.
+started = true
 # How often the menu bar app and `lenstica watch` re-check, in minutes.
 interval_minutes = 15
 # Keep the minimum age set: put it back when a package manager is missing it or

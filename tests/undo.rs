@@ -325,6 +325,99 @@ fn an_unusual_file_is_left_as_it_is() {
     assert_eq!(action("bun"), "changed", "{outcomes:#}");
 }
 
+/// What a check does by itself never lowers a stronger setting, even one that
+/// something else hides; and a value npm is given another way is left alone.
+#[cfg(unix)]
+#[test]
+fn a_stronger_setting_is_never_lowered_by_itself() {
+    let sb = Sandbox::new("undo-stronger");
+    sb.write_config(&BASE_CONFIG.replace("auto_apply = false", "auto_apply = true"));
+    let npmrc = sb.manager_file(Fake::Npm);
+    write(&npmrc, "min-release-age=14\n");
+    // An npm that reports 1, as with a project's or an administrator's setting.
+    let npm = sb.bin.join("npm");
+    let script = read(&npm).replace("echo \"${value:-undefined}\"", "echo 1");
+    std::fs::write(&npm, script).unwrap();
+    sb.run(&["check", "package-managers", "--offline"]);
+    assert_eq!(read(&npmrc), "min-release-age=14\n");
+    // Asked for, it is set.
+    sb.run(&["apply", "npm"]);
+    assert_eq!(read(&npmrc), "min-release-age=7\n");
+}
+
+/// Nor is one it can't read, which may be stronger.
+#[test]
+fn a_value_that_is_not_understood_is_replaced_only_when_asked() {
+    let sb = Sandbox::new("undo-expression");
+    sb.write_config(&BASE_CONFIG.replace("auto_apply = false", "auto_apply = true"));
+    let yarnrc = sb.manager_file(Fake::Yarn);
+    let own = "npmMinimalAgeGate: \"${MY_AGE:-20160}\"\n";
+    write(&yarnrc, own);
+    sb.run(&["check", "package-managers", "--offline"]);
+    assert_eq!(read(&yarnrc), own);
+    sb.run(&["apply", "yarn"]).ok();
+    assert_eq!(sb.setting(Fake::Yarn), Some(Fake::Yarn.target(7)));
+    undo(&sb, &["yarn"]);
+    assert_eq!(read(&yarnrc), own);
+}
+
+/// What the environment says wins over the file, so the file alone is no proof.
+#[test]
+fn a_setting_the_environment_overrides_does_not_pass() {
+    let sb = Sandbox::new("undo-environment");
+    sb.run(&["apply", "yarn"]).ok();
+    let check = |env: &[(&str, &str)]| {
+        let args = [
+            "check",
+            "package-managers",
+            "install-scripts",
+            "--offline",
+            "--json",
+        ];
+        let out = sb
+            .command(&args)
+            .envs(env.iter().copied())
+            .output()
+            .unwrap();
+        String::from_utf8(out.stdout).unwrap()
+    };
+    assert!(!check(&[]).contains("yarn|"));
+    let found = check(&[("YARN_NPM_MINIMAL_AGE_GATE", "1440")]);
+    assert!(found.contains("\"yarn|Error"), "{found}");
+    assert!(
+        found.contains("YARN_NPM_MINIMAL_AGE_GATE is set"),
+        "{found}"
+    );
+    // Nor is the file changed for nothing, or said to be.
+    let file = sb.manager_file(Fake::Yarn);
+    write(&file, "npmMinimalAgeGate: 60\n");
+    let out = sb
+        .command(&["apply", "yarn", "--dry-run", "--json"])
+        .env("YARN_NPM_MINIMAL_AGE_GATE", "1440")
+        .output()
+        .unwrap();
+    assert!(String::from_utf8_lossy(&out.stdout).contains("\"failed\""));
+    assert_eq!(read(&file), "npmMinimalAgeGate: 60\n");
+
+    write(&file, "enableScripts: false\n");
+    assert!(!check(&[]).contains("open|yarn"));
+    assert!(check(&[("YARN_ENABLE_SCRIPTS", "true")]).contains("open|yarn"));
+}
+
+/// A backup Lenstica did not make is not its to remove.
+#[cfg(unix)]
+#[test]
+fn someone_elses_backup_stays() {
+    let sb = Sandbox::new("undo-backup");
+    let npmrc = sb.manager_file(Fake::Npm);
+    write(&npmrc, "a=1\n");
+    write(&backup(&npmrc), "a=1\n");
+    sb.run(&["apply", "npm"]).ok();
+    undo(&sb, &[]);
+    assert_eq!(read(&npmrc), "a=1\n");
+    assert!(backup(&npmrc).exists());
+}
+
 /// What npm and pip themselves would have dropped.
 #[cfg(unix)]
 #[test]
@@ -387,10 +480,27 @@ fn a_change_interrupted_half_way_can_be_undone() {
 #[test]
 fn what_was_set_without_asking_is_said_once() {
     let sb = set_by_an_earlier_version("undo-unasked");
+    // Told to run nothing, it doesn't look.
+    let none = sb.run(&["status", "--no-run"]);
+    assert!(!none.stderr.contains("without asking"), "{}", none.stderr);
+    assert!(!journal(&sb).exists());
     let first = sb.run(&["status"]);
     first.ok();
     assert!(first.stderr.contains("without asking"), "{}", first.stderr);
     assert!(first.stderr.contains("lenstica undo ") && first.stderr.contains(" uv"));
+    if !cfg!(windows) {
+        // pip's may be someone's own, so it is not among those to put back.
+        let sure = first
+            .stderr
+            .lines()
+            .find(|l| l.starts_with("To put it back"));
+        assert!(!sure.unwrap().contains("pip"), "{}", first.stderr);
+        assert!(
+            first.stderr.contains("set these yourself: npm"),
+            "{}",
+            first.stderr
+        );
+    }
     let second = sb.run(&["status"]);
     assert!(
         !second.stderr.contains("without asking"),
@@ -403,4 +513,23 @@ fn what_was_set_without_asking_is_said_once() {
     let sb = Sandbox::new("undo-asked");
     sb.run(&["apply"]).ok();
     assert!(!sb.run(&["status"]).stderr.contains("without asking"));
+}
+
+/// A settings file without the list leaves uv and pip alone, and still does
+/// once something else is added to it.
+#[test]
+fn leaving_one_alone_does_not_take_on_others() {
+    let sb = Sandbox::new("undo-inline");
+    let config = BASE_CONFIG.replace("[managers]\ndisabled = []\n", "");
+    sb.write_config(&format!("managers = {{ extra_path = [] }}\n{config}"));
+    sb.run(&["apply", "bun"]).ok();
+    undo(&sb, &["bun"]);
+    let config = sb.read_config();
+    for id in ["uv", "pip", "bun"] {
+        assert!(config.contains(&format!("\"{id}\"")), "{config}");
+    }
+    sb.run(&["apply"]).ok();
+    assert_eq!(sb.setting(Fake::Uv), None);
+    assert_eq!(sb.setting(Fake::Bun), None);
+    assert_eq!(sb.setting(Fake::Yarn), Some(Fake::Yarn.target(7)));
 }

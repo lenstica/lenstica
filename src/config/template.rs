@@ -8,24 +8,43 @@ use anyhow::{Context, Result};
 use toml_edit::DocumentMut;
 
 use super::{Config, path};
-use crate::{files, paths, welcome};
+use crate::{files, paths};
 
 /// The template; `__ROOTS__` becomes the search roots found on this machine.
 pub(super) const TEMPLATE: &str = include_str!("lenstica.toml");
 
-/// The template for this machine.
-pub(super) fn render() -> String {
-    let roots = welcome::code_folders(&paths::home())
+/// Folder names people keep code in.
+pub const USUAL_FOLDERS: [&str; 8] = [
+    "Developer",
+    "Projects",
+    "src",
+    "code",
+    "dev",
+    "repos",
+    "source",
+    "workspace",
+];
+
+/// Those that exist here, as `~/...`.
+pub fn usual_folders() -> Vec<String> {
+    USUAL_FOLDERS
         .iter()
-        .map(|r| format!("\"{r}\""))
-        .collect::<Vec<_>>()
-        .join(", ");
-    TEMPLATE.replace("__ROOTS__", &roots)
+        .filter(|name| paths::home().join(name).is_dir())
+        .map(|name| format!("~/{name}"))
+        .collect()
 }
 
+/// The template for this machine.
+pub(super) fn render() -> String {
+    let roots: Vec<String> = usual_folders().iter().map(|f| format!("\"{f}\"")).collect();
+    TEMPLATE.replace("__ROOTS__", &roots.join(", "))
+}
+
+/// A new settings file, for which the app's first screen is still to be
+/// answered. One from before there was such a screen is added `started = true`.
 fn create() -> Result<()> {
-    files::write_atomic(&path(), &render())?;
-    welcome::begin()
+    let text = render().replace("\nstarted = true\n", "\nstarted = false\n");
+    files::write_atomic(&path(), &text)
 }
 
 /// Make sure the settings file exists (from the documented template), without

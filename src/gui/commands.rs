@@ -127,14 +127,16 @@ pub async fn welcome_offer() -> Result<Offer, CommandError> {
     .await
 }
 
-/// The first screen's Start: save what was ticked, and run the first checks.
+/// The first screen's Start: save what was ticked, which lets the scheduler run.
 #[tauri::command]
 pub async fn start(app: AppHandle, answers: Answers) -> Result<(), CommandError> {
     blocking(move || {
-        let cfg = settings::get()?;
-        welcome::save(&answers, &cfg)?;
+        welcome::save(&answers)?;
         super::refresh(&app);
-        app.state::<AppState>().send(Request::CheckAll)
+        // Without a scheduler here, `lenstica watch` is monitoring, and reads
+        // the same settings.
+        let _ = app.state::<AppState>().send(Request::CheckAll);
+        Ok(())
     })
     .await
 }

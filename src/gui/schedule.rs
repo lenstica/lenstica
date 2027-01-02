@@ -21,7 +21,6 @@ use crate::lenses::{self, store::RunResult};
 use crate::managers::{self, Action, Ctx, Mode};
 use crate::paths;
 use crate::undo::{self, Outcome, Undone};
-use crate::welcome;
 
 fn mtime(path: &Path) -> Option<SystemTime> {
     std::fs::metadata(path).and_then(|m| m.modified()).ok()
@@ -138,7 +137,7 @@ impl Scheduler {
                 seen = Some(Arc::clone(&cfg));
             }
             // Nothing is checked before the first screen is answered.
-            if !welcome::pending() {
+            if cfg.monitor.started {
                 self.launch_due(&cfg, settings_changed);
             }
         }

@@ -33,8 +33,8 @@ pub struct WindowState<'a> {
     pub managers: Vec<ManagerView>,
     /// The settings of the user's tools that Lenstica changed.
     pub changes: Vec<ChangeView>,
-    /// The package managers an earlier version set without asking, until that was told.
-    pub unasked: Vec<ManagerId>,
+    /// Those an earlier version set without asking, until that was told.
+    pub unasked: Vec<ChangeView>,
     /// The first screen is still to be answered.
     pub welcome: bool,
     pub agent: AgentView,

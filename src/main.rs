@@ -29,12 +29,13 @@ mod scan;
 mod system;
 mod undo;
 mod version;
-mod welcome;
 
 #[cfg(feature = "tray")]
 mod gui;
 #[cfg(feature = "tray")]
 mod icon;
+#[cfg(feature = "tray")]
+mod welcome;
 
 fn main() -> std::process::ExitCode {
     cli::main()

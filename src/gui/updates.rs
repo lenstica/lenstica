@@ -213,7 +213,7 @@ pub fn start(app: &AppHandle) {
                 std::thread::sleep(FIRST_LOOK);
                 continue;
             }
-            if cfg.updates.automatic {
+            if looks_by_itself(&cfg) {
                 check(&app, Look::Regular);
             }
             // By the wall clock, in short naps: `sleep` stops counting while the
@@ -224,6 +224,12 @@ pub fn start(app: &AppHandle) {
             }
         }
     });
+}
+
+/// Not before the first screen is answered, which is where people learn that
+/// Lenstica asks anyone anything.
+fn looks_by_itself(cfg: &Config) -> bool {
+    cfg.monitor.started && cfg.updates.automatic
 }
 
 /// Looks for a newer release and, as `look` and the settings say, downloads
@@ -487,6 +493,14 @@ fn choose(releases: Vec<Release>, current: &Version, wait: Duration, now: DateTi
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn no_update_is_looked_for_before_the_first_screen_is_answered() {
+        let mut cfg = Config::default();
+        assert!(looks_by_itself(&cfg));
+        cfg.monitor.started = false;
+        assert!(!looks_by_itself(&cfg));
+    }
 
     #[test]
     fn the_first_start_of_a_new_version_says_what_it_replaced() {

@@ -1,9 +1,10 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 
-use super::{Ctx, Manager, ManagerId, Spec, Tool, cli_get, cli_set};
+use super::{Ctx, Manager, ManagerId, Spec, Tool, cli_get};
 use crate::duration::DAY;
+use crate::files::Key;
 use crate::paths;
 use crate::version::Version;
 
@@ -12,6 +13,24 @@ pub struct Poetry;
 
 const KEY: &str = "solver.min-release-age";
 
+fn config_dir() -> PathBuf {
+    if let Some(dir) = std::env::var_os("POETRY_CONFIG_DIR").filter(|d| !d.is_empty()) {
+        return PathBuf::from(dir);
+    }
+    if cfg!(windows) {
+        paths::appdata().join("pypoetry")
+    } else if let Some(xdg) = paths::xdg_config_home() {
+        xdg.join("pypoetry")
+    } else if cfg!(target_os = "macos") {
+        paths::home()
+            .join("Library")
+            .join("Application Support")
+            .join("pypoetry")
+    } else {
+        paths::home().join(".config").join("pypoetry")
+    }
+}
+
 const SPEC: Spec = Spec {
     id: ManagerId::Poetry,
     name: "Poetry",
@@ -19,6 +38,8 @@ const SPEC: Spec = Spec {
     min_version: Version::new(2, 4, 0),
     setting: KEY,
     bare_unit: DAY,
+    backup: false,
+    overrides: &["POETRY_SOLVER_MIN_RELEASE_AGE"],
 };
 
 impl Manager for Poetry {
@@ -26,27 +47,15 @@ impl Manager for Poetry {
         &SPEC
     }
     fn location(&self, _tool: &Tool) -> PathBuf {
-        if let Some(dir) = std::env::var_os("POETRY_CONFIG_DIR").filter(|d| !d.is_empty()) {
-            return PathBuf::from(dir).join("config.toml");
-        }
-        let dir = if let Some(xdg) = paths::xdg_config_home() {
-            xdg.join("pypoetry")
-        } else if cfg!(target_os = "macos") {
-            paths::home()
-                .join("Library")
-                .join("Application Support")
-                .join("pypoetry")
-        } else if cfg!(windows) {
-            paths::appdata().join("pypoetry")
-        } else {
-            paths::home().join(".config").join("pypoetry")
-        };
-        dir.join("config.toml")
+        config_dir().join("config.toml")
+    }
+    fn keys(&self, _file: &Path) -> Vec<Key> {
+        vec![Key::Toml(&["solver", "min-release-age"])]
+    }
+    fn reads_what_counts(&self) -> bool {
+        true
     }
     fn read(&self, tool: &Tool, ctx: &Ctx) -> Result<Option<String>> {
         cli_get(tool, ctx, &["config", KEY], None)
-    }
-    fn write(&self, tool: &Tool, value: &str, ctx: &Ctx) -> Result<()> {
-        cli_set(tool, ctx, &["config", KEY, value])
     }
 }

@@ -1,10 +1,22 @@
 //! Reading and changing one value in a TOML file, keeping its comments
 //! and layout (`toml_edit`).
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use toml_edit::{DocumentMut, InlineTable, Item, Table, TableLike, Value};
 
 pub fn toml_get(src: &str, keys: &[&str]) -> Result<Option<String>> {
+    Ok(toml_value(src, keys)?.map(|value| match value {
+        Value::String(s) => s.into_value(),
+        other => other.to_string(),
+    }))
+}
+
+/// The value at `keys` as TOML writes it: `"7 days"` with its quotes, `604800`.
+pub fn toml_literal(src: &str, keys: &[&str]) -> Result<Option<String>> {
+    Ok(toml_value(src, keys)?.map(|value| value.to_string()))
+}
+
+fn toml_value(src: &str, keys: &[&str]) -> Result<Option<Value>> {
     let doc: DocumentMut = src.parse().context("invalid TOML")?;
     let mut item: &Item = doc.as_item();
     for key in keys {
@@ -13,16 +25,55 @@ pub fn toml_get(src: &str, keys: &[&str]) -> Result<Option<String>> {
             None => return Ok(None),
         }
     }
-    Ok(match item.as_value() {
-        Some(Value::String(s)) => Some(s.value().clone()),
-        Some(other) => {
-            // Without its decor: `604800 # 7 days` is the number alone.
-            let mut bare = other.clone();
-            bare.decor_mut().clear();
-            Some(bare.to_string())
+    Ok(item.as_value().cloned().map(|mut value| {
+        // Without its decor: `604800 # 7 days` is the number alone.
+        value.decor_mut().clear();
+        value
+    }))
+}
+
+/// Whether the table at `keys` is there.
+pub fn toml_has_table(src: &str, keys: &[&str]) -> Result<bool> {
+    let doc: DocumentMut = src.parse().context("invalid TOML")?;
+    let mut item = Some(doc.as_item());
+    for key in keys {
+        item = item.and_then(|i| i.get(key));
+    }
+    Ok(item.is_some())
+}
+
+/// An error when what is at `keys` is a table, which a value would replace.
+pub fn toml_check(src: &str, keys: &[&str]) -> Result<()> {
+    if toml_has_table(src, keys)? && toml_value(src, keys)?.is_none() {
+        bail!("{} is a table there", keys.join("."));
+    }
+    Ok(())
+}
+
+/// `src` without the value at `keys`, nor, with `tables`, the tables that held
+/// nothing else.
+pub fn toml_remove(src: &str, keys: &[&str], tables: bool) -> Result<String> {
+    let mut doc: DocumentMut = src.parse().context("invalid TOML")?;
+    remove(doc.as_table_mut(), keys, tables);
+    Ok(doc.to_string())
+}
+
+fn remove(table: &mut dyn TableLike, keys: &[&str], tables: bool) {
+    match keys {
+        [] => {}
+        [last] => {
+            table.remove(last);
         }
-        None => None,
-    })
+        [key, rest @ ..] => {
+            let Some(inner) = table.get_mut(key).and_then(Item::as_table_like_mut) else {
+                return;
+            };
+            remove(inner, rest, tables);
+            if tables && inner.is_empty() {
+                table.remove(key);
+            }
+        }
+    }
 }
 
 /// Set `keys` to `value`, creating tables as needed. A comment on a replaced

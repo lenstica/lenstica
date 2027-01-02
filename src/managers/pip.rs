@@ -1,15 +1,15 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 
-use super::{Ctx, Manager, ManagerId, Spec, Tool, cli_get, cli_set};
+use super::{Ctx, Manager, ManagerId, Spec, Tool, cli_get};
 use crate::duration::DAY;
+use crate::files::Key;
 use crate::paths;
 use crate::version::Version;
 
 /// pip >= 26.1: `[install] uploaded-prior-to = P7D` (26.0 took absolute
-/// timestamps only). Goes through `pip config --user`, which picks the right
-/// file for the platform; every Python's pip shares that user file.
+/// timestamps only). Every Python's pip shares the user's file.
 pub struct Pip;
 
 const KEY: &str = "install.uploaded-prior-to";
@@ -21,6 +21,8 @@ const SPEC: Spec = Spec {
     min_version: Version::new(26, 1, 0),
     setting: KEY,
     bare_unit: DAY,
+    backup: false,
+    overrides: &["PIP_UPLOADED_PRIOR_TO", "PIP_CONFIG_FILE"],
 };
 
 impl Manager for Pip {
@@ -58,10 +60,22 @@ impl Manager for Pip {
             paths::config_root().join("pip").join("pip.conf")
         }
     }
+    fn keys(&self, _file: &Path) -> Vec<Key> {
+        vec![Key::Ini(Some("install"), "uploaded-prior-to")]
+    }
     fn read(&self, tool: &Tool, ctx: &Ctx) -> Result<Option<String>> {
         cli_get(tool, ctx, &["config", "get", KEY], Some("No such key"))
     }
-    fn write(&self, tool: &Tool, value: &str, ctx: &Ctx) -> Result<()> {
-        cli_set(tool, ctx, &["config", "--user", "set", KEY, value])
+    /// On macOS pip prefers a `pip` folder in `$XDG_DATA_HOME`.
+    fn refuses(&self) -> Option<String> {
+        let data = std::env::var_os("XDG_DATA_HOME").filter(|d| !d.is_empty());
+        let elsewhere = cfg!(target_os = "macos")
+            && data.is_some_and(|d| PathBuf::from(d).join("pip").is_dir());
+        if elsewhere {
+            return Some(format!(
+                "pip reads $XDG_DATA_HOME/pip/pip.conf: set {KEY} there by hand"
+            ));
+        }
+        super::overridden(SPEC.overrides)
     }
 }

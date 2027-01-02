@@ -20,6 +20,7 @@ use crate::config::{self, Config};
 use crate::lenses::{self, store::RunResult};
 use crate::managers::{self, Action, Ctx, Mode};
 use crate::paths;
+use crate::undo::{self, Outcome, Undone};
 
 fn mtime(path: &Path) -> Option<SystemTime> {
     std::fs::metadata(path).and_then(|m| m.modified()).ok()
@@ -67,6 +68,16 @@ pub fn start(app: AppHandle, inbox: Receiver<Request>) {
                 s.remember(r);
             }
         }
+        // Once, what versions before this kept no note of. On its own thread, as
+        // it asks each package manager its version.
+        let app = s.app.clone();
+        thread::spawn(move || {
+            let noted = settings::get().and_then(|cfg| undo::note_earlier(&cfg, &Ctx::new(&cfg)));
+            if let Err(e) = noted {
+                eprintln!("lenstica: {e:#}");
+            }
+            super::refresh(&app);
+        });
         super::refresh(&s.app);
         // A panic in the loop must not leave every Run and Check button dead:
         // report it and carry on with the same requests.
@@ -230,6 +241,13 @@ impl Scheduler {
                 self.force_all = true;
             }
             Request::Fix { lens, key } => self.fix(lens, key),
+            Request::Undo(settings, file) => {
+                match undo::undo(&settings, file.as_deref()) {
+                    Ok(done) => tell_undone(&self.app, &done),
+                    Err(e) => super::toast(&self.app, format!("{e:#}"), false),
+                }
+                super::refresh(&self.app);
+            }
         }
     }
 
@@ -287,6 +305,31 @@ fn apply_all() -> Result<(String, Vec<String>)> {
         crate::i18n::t!("toast.applied", count = changed, days = cfg.min_days),
         failed,
     ))
+}
+
+/// What undoing did: what went back, and, one by one, what did not.
+fn tell_undone(app: &AppHandle, done: &[Undone]) {
+    let back = done
+        .iter()
+        .filter(|u| matches!(u.outcome, Outcome::Undone { .. }))
+        .count();
+    if back > 0 {
+        super::toast(app, crate::i18n::t!("toast.undone", count = back), true);
+    }
+    for u in done {
+        match &u.outcome {
+            Outcome::ChangedSince { .. } => super::toast(
+                app,
+                crate::i18n::t!("toast.changedSince", name = u.name, key = u.key),
+                true,
+            ),
+            Outcome::Failed { error } => {
+                super::toast(app, format!("{}: {error}", u.name), false);
+            }
+            // Those still listed in Settings say so themselves.
+            Outcome::Undone { .. } | Outcome::WouldUndo { .. } | Outcome::Unsure { .. } => {}
+        }
+    }
 }
 
 /// The settings that change what lenses find: saving the theme, the editor,

@@ -13,7 +13,9 @@ use lenstica_lens::{
 use crate::config::Config;
 use crate::exec;
 use crate::files;
+use crate::managers::{self, npm, yarn};
 use crate::paths;
+use crate::undo::{self, Setting};
 use crate::version::Version;
 
 pub struct InstallScripts {
@@ -29,9 +31,10 @@ impl InstallScripts {
     }
 }
 
-fn yarnrc() -> PathBuf {
-    paths::home().join(".yarnrc.yml")
-}
+pub(crate) const NPM_KEY: &str = "ignore-scripts";
+pub(crate) const YARN_KEY: &str = "enableScripts";
+/// Yarn uses this over any file.
+const YARN_ENV: &str = "YARN_ENABLE_SCRIPTS";
 
 /// A manager that runs dependency install scripts, and how to stop it.
 struct Open {
@@ -52,28 +55,33 @@ fn npm_runs_scripts(npm: &Path, search: &OsStr) -> Result<bool> {
 }
 
 fn yarn_runs_scripts() -> Result<bool> {
-    let src = files::read_optional(&yarnrc())?.unwrap_or_default();
-    Ok(files::yaml_get_top(&src, "enableScripts").as_deref() != Some("false"))
+    if let Some(value) = std::env::var_os(YARN_ENV).filter(|v| !v.is_empty()) {
+        return Ok(value != "false" && value != "0");
+    }
+    let src = files::read_optional(&yarn::rc_path())?.unwrap_or_default();
+    Ok(files::yaml_get_top(&src, YARN_KEY).as_deref() != Some("false"))
 }
 
-fn block(id: &str, search: &OsStr) -> Result<String> {
+/// `automatic`: for `install_scripts.block`, not asked for by a click.
+fn block(id: &str, search: &OsStr, automatic: bool) -> Result<String> {
+    let allowed = |cfg: &Config, _: &[&str]| !automatic || cfg.install_scripts.block;
+    if let Some(why) = managers::overridden(match id {
+        "npm" => &["NPM_CONFIG_IGNORE_SCRIPTS"],
+        _ => &[YARN_ENV],
+    }) {
+        bail!("{why}");
+    }
     match id {
         "npm" => {
             let npm = exec::find("npm", search).context("npm is not installed")?;
-            let out = exec::run(
-                &npm,
-                &["config", "set", "ignore-scripts=true", "--location=user"],
-                search,
-            )?;
-            if !out.success {
-                bail!("npm config set failed: {}", out.error_text());
+            undo::set(Setting::NpmScripts, &npm::user_config(), "true", allowed)?;
+            if npm_runs_scripts(&npm, search)? {
+                bail!("set ignore-scripts=true in the user's .npmrc, but npm still runs them");
             }
             Ok("npm: set ignore-scripts=true".to_string())
         }
         "yarn" => {
-            let path = yarnrc();
-            let src = files::read_optional(&path)?.unwrap_or_default();
-            files::write_atomic(&path, &files::yaml_set_top(&src, "enableScripts", "false"))?;
+            undo::set(Setting::YarnScripts, &yarn::rc_path(), "false", allowed)?;
             Ok("Yarn: set enableScripts: false".to_string())
         }
         other => bail!("Lenstica does not manage install scripts for {other}"),
@@ -118,7 +126,7 @@ impl Lens for InstallScripts {
                     id: "yarn",
                     name: "Yarn",
                     setting: "enableScripts: false",
-                    path: yarnrc(),
+                    path: yarn::rc_path(),
                     error: None,
                 });
             } else if modern {
@@ -142,7 +150,7 @@ impl Lens for InstallScripts {
 
         let mut actions = Vec::new();
         if self.block {
-            open.retain_mut(|o| match block(o.id, search) {
+            open.retain_mut(|o| match block(o.id, search, true) {
                 Ok(done) => {
                     actions.push(format!("Blocked install scripts. {done}."));
                     false
@@ -203,12 +211,12 @@ impl Lens for InstallScripts {
             .summary(summary)
             .passing(passing)
             .actions(actions)
-            .watch(vec![locations::npmrc(), yarnrc()]))
+            .watch(vec![locations::npmrc(), yarn::rc_path()]))
     }
 
     fn fix(&self, cx: &Context, finding: &Finding) -> Result<String> {
         match finding.key.strip_prefix("open|") {
-            Some(id) => block(id, cx.search_path),
+            Some(id) => block(id, cx.search_path, false),
             None => bail!("nothing to apply for {}", finding.key),
         }
     }

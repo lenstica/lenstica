@@ -27,6 +27,7 @@ mod prompt;
 mod report;
 mod scan;
 mod system;
+mod undo;
 mod version;
 
 #[cfg(feature = "tray")]

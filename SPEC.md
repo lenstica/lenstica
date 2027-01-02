@@ -281,6 +281,7 @@ Kinds:
 | R-11 | Install, update and remove third-party lenses safely | 📋 F-10 |
 | R-12 | Lenses that rely on a third party (a service, or a tool they run or recommend) are off until the user turns them on | ✅ |
 | R-13 | Assets: list identities (names only), repositories, applications, containers, virtual machines and extensions, each linked to its findings, in the window, the CLI and the MCP server ([4.5](#45-assets)) | ✅ |
+| R-14 | Undo every setting of the user's tools Lenstica changed, one or all, and leave it alone from then on (`src/undo.rs`) | ✅ |
 
 ### 6.2 Non-functional
 
@@ -289,7 +290,7 @@ Kinds:
 | N-1 | No secret value is ever stored, logged, displayed, notified or put in a prompt | ✅ |
 | N-2 | A lens run must not stall the app: per-tree file limits, size caps, caches with TTLs, incremental work where data is large | ✅ |
 | N-3 | Works offline with cached data; network lenses report a failure instead of a false all-clear | ✅ |
-| N-4 | Files Lenstica edits itself, not through a package manager's own command, keep a one-time `.lenstica-backup` | ✅ |
+| N-4 | Files Lenstica edits keep a one-time `.lenstica-backup`, except npm's, pnpm's, pip's and Poetry's: `.npmrc` can hold a token, so only the value changed is kept, to undo it (R-14) | ✅ |
 | N-5 | Builds on macOS, Windows and Linux; headless build without GUI libraries | ✅ |
 | N-6 | Dependencies at least 7 days old when added or updated | ✅ |
 | N-7 | Prompts and findings about agent instructions carry no payload text beyond the matched phrase, and tell the agent the file is untrusted | ✅ |

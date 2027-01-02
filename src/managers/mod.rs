@@ -4,12 +4,12 @@
 
 mod bun;
 mod cargo;
-mod npm;
+pub(crate) mod npm;
 mod pip;
 mod pnpm;
 mod poetry;
 mod uv;
-mod yarn;
+pub(crate) mod yarn;
 
 use std::ffi::OsString;
 use std::fmt;
@@ -23,7 +23,9 @@ use serde::{Deserialize, Serialize};
 use crate::config::Config;
 use crate::duration::{DAY, humanize, parse_age};
 use crate::exec;
+use crate::files::Key;
 use crate::paths::tilde;
+use crate::undo::{self, Setting};
 use crate::version::Version;
 
 pub struct Ctx {
@@ -138,6 +140,11 @@ pub struct Spec {
     pub setting: &'static str,
     /// Seconds per unit of a bare number in the setting.
     pub bare_unit: i64,
+    /// Whether a changed file keeps a backup beside it: not for those Lenstica
+    /// used to change with the manager's own command, as `.npmrc` can hold a token.
+    pub backup: bool,
+    /// Environment variables that take the place of the setting or its file.
+    pub overrides: &'static [&'static str],
 }
 
 pub struct Tool {
@@ -154,6 +161,15 @@ pub enum Gate {
     Note(String),
 }
 
+/// Says so when one of these environment variables is set, in any case.
+pub(crate) fn overridden(names: &[&str]) -> Option<String> {
+    std::env::vars_os()
+        .filter(|(_, value)| !value.is_empty())
+        .map(|(name, _)| name.to_string_lossy().into_owned())
+        .find(|name| names.iter().any(|n| n.eq_ignore_ascii_case(name)))
+        .map(|name| format!("{name} is set, and is used instead of the file Lenstica changes"))
+}
+
 pub trait Manager: Send + Sync {
     fn spec(&self) -> &'static Spec;
     /// The value that enforces `days`, in this manager's syntax: by default
@@ -167,10 +183,23 @@ pub trait Manager: Send + Sync {
     fn accepts(&self, raw: &str) -> bool {
         crate::duration::unquote(raw).parse::<u64>().is_ok()
     }
-    /// Where the user-level setting is stored, for display.
+    /// The user-level file the setting is kept in.
     fn location(&self, tool: &Tool) -> PathBuf;
+    /// The setting's keys in that file.
+    fn keys(&self, file: &Path) -> Vec<Key>;
     fn read(&self, tool: &Tool, ctx: &Ctx) -> Result<Option<String>>;
-    fn write(&self, tool: &Tool, value: &str, ctx: &Ctx) -> Result<()>;
+    /// The value as the file writes it.
+    fn literal(&self, value: &str) -> String {
+        value.to_string()
+    }
+    /// Why the user's file is not the one to change, when it isn't.
+    fn refuses(&self) -> Option<String> {
+        overridden(self.spec().overrides)
+    }
+    /// Whether [`Manager::read`] gives the value in force, whatever sets it.
+    fn reads_what_counts(&self) -> bool {
+        false
+    }
 
     fn gate(&self, version: Option<Version>) -> Gate {
         default_gate(self.spec().min_version, version)
@@ -407,6 +436,13 @@ pub fn inspect(m: &dyn Manager, tool: &Tool, ctx: &Ctx) -> ManagerStatus {
         Gate::Note(note) => status.note = Some(note),
         Gate::Supported => {}
     }
+    if !m.reads_what_counts()
+        && let Some(why) = m.refuses()
+    {
+        status.state = State::Error;
+        status.detail = Some(why);
+        return status;
+    }
     match m.read(tool, ctx) {
         Err(e) => {
             status.state = State::Error;
@@ -483,10 +519,28 @@ pub fn apply(m: &dyn Manager, ctx: &Ctx, mode: Mode, dry_run: bool) -> Option<Ou
     let from = before.current.clone();
     let action = if !wanted {
         Action::Unchanged
+    } else if let Some(error) = m.refuses() {
+        Action::Failed { error }
     } else if dry_run {
         Action::WouldChange { from, to: target }
     } else {
-        match m.write(&tool, &target, ctx) {
+        // Problems are fixed without being asked only while `auto_apply` is on,
+        // and never by replacing a value that is stronger, or not understood.
+        let weaker = |value: &&str| {
+            parse_age(value, m.spec().bare_unit, ctx.now)
+                .is_some_and(|secs| secs <= i64::from(ctx.days) * DAY)
+        };
+        let allowed = |cfg: &Config, held: &[&str]| {
+            cfg.is_enabled(m.spec().id)
+                && (mode == Mode::Exact || (cfg.monitor.auto_apply && held.iter().all(weaker)))
+        };
+        let set = undo::set(
+            Setting::Cooldown(m.spec().id),
+            &m.location(&tool),
+            &m.literal(&target),
+            allowed,
+        );
+        match set {
             Err(e) => Action::Failed {
                 error: format!("{e:#}"),
             },
@@ -497,9 +551,10 @@ pub fn apply(m: &dyn Manager, ctx: &Ctx, mode: Mode, dry_run: bool) -> Option<Ou
                 } else {
                     Action::Failed {
                         error: format!(
-                            "wrote {target}, but {} now reports {}",
+                            "wrote {target}, but {} now reports {}{}",
                             m.spec().name,
-                            after.current.as_deref().unwrap_or("nothing")
+                            after.current.as_deref().unwrap_or("nothing"),
+                            after.detail.map_or_else(String::new, |d| format!(" ({d})"))
                         ),
                     }
                 }
@@ -565,9 +620,9 @@ pub(crate) fn days_text(days: u32) -> String {
     format!("{days} {}", if days == 1 { "day" } else { "days" })
 }
 
-fn program(tool: &Tool) -> String {
-    tool.bin.file_stem().map_or_else(
-        || tool.bin.display().to_string(),
+fn program(bin: &Path) -> String {
+    bin.file_stem().map_or_else(
+        || bin.display().to_string(),
         |s| s.to_string_lossy().into_owned(),
     )
 }
@@ -588,7 +643,7 @@ pub(crate) fn cli_get(
         }
         bail!(
             "`{} {}` failed: {}",
-            program(tool),
+            program(&tool.bin),
             args.join(" "),
             out.error_text()
         );
@@ -599,20 +654,6 @@ pub(crate) fn cli_get(
         .map(str::to_string))
 }
 
-/// Set a setting with the tool itself (`npm config set x=1`).
-pub(crate) fn cli_set(tool: &Tool, ctx: &Ctx, args: &[&str]) -> Result<()> {
-    let out = exec::run(&tool.bin, args, &ctx.search)?;
-    if !out.success {
-        bail!(
-            "`{} {}` failed: {}",
-            program(tool),
-            args.join(" "),
-            out.error_text()
-        );
-    }
-    Ok(())
-}
-
 /// Read `keys` from a TOML settings file; `None` when the file or key is missing.
 pub(crate) fn toml_file_get(path: &Path, keys: &[&str]) -> Result<Option<String>> {
     use anyhow::Context as _;
@@ -620,13 +661,4 @@ pub(crate) fn toml_file_get(path: &Path, keys: &[&str]) -> Result<Option<String>
         Some(src) => crate::files::toml_get(&src, keys).with_context(|| path.display().to_string()),
         None => Ok(None),
     }
-}
-
-/// Set `keys` in a TOML settings file, creating it if needed.
-pub(crate) fn toml_file_set(path: &Path, keys: &[&str], value: toml_edit::Value) -> Result<()> {
-    use anyhow::Context as _;
-    let src = crate::files::read_optional(path)?.unwrap_or_default();
-    let updated =
-        crate::files::toml_set(&src, keys, value).with_context(|| path.display().to_string())?;
-    crate::files::write_atomic(path, &updated)
 }

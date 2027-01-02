@@ -4,6 +4,7 @@
 - [The window](#the-window)
 - [Schedules and notifications](#schedules-and-notifications)
 - [Start at login](#start-at-login)
+- [Uninstalling](#uninstalling)
 
 ## The menu
 
@@ -130,7 +131,8 @@ frames the window, and the pages sit inside it in a rounded panel.
     fixes are announced, and per lens.
   - **Package managers**: a switch per package manager (one switched off is
     left exactly as it is), blocking install scripts, and Homebrew's
-    auto-update.
+    auto-update; and every setting of these Lenstica **changed**, with what it
+    was before, to put back one by one or all at once.
   - **Projects**: which folders to include and exclude, and every
     **repository and worktree** found there, each with a switch (off adds it
     to `scan.exclude`).
@@ -205,3 +207,31 @@ Launched with no arguments outside a terminal (Finder, Explorer, a login item)
 the binary starts the menu bar app; in a terminal it prints `lenstica status`.
 Opening the app again, or `lenstica window`, opens the window in the running
 instance.
+
+## Uninstalling
+
+1. Put your tools' settings back, if you don't want to keep them: Settings →
+   Package managers → **Undo all**, or `lenstica undo`. Check that nothing is
+   left under Changed by Lenstica, as step 4 deletes what it remembers. The
+   cooldowns work without Lenstica, so keeping them is fine too.
+2. Turn off **Start at login** in Settings → General (or run
+   `lenstica autostart uninstall`), then quit Lenstica from its menu.
+3. Remove the app: on a Mac, move it from Applications to the Trash; on
+   Windows, Settings → Apps → Installed apps; on Linux, delete the AppImage or
+   run `sudo apt remove lenstica`.
+4. Delete what it kept:
+
+| What | macOS | Linux | Windows |
+|------|-------|-------|---------|
+| Settings | `~/.config/lenstica` | `~/.config/lenstica` | `%USERPROFILE%\.config\lenstica` |
+| Results, caches and what to undo | `~/.local/state/lenstica` | `~/.local/state/lenstica` | `%USERPROFILE%\.local\state\lenstica` |
+| The window's and updates' caches | `~/Library/Caches/com.lenstica.Lenstica`, `~/Library/WebKit/com.lenstica.Lenstica` | `~/.cache/com.lenstica.Lenstica`, `~/.local/share/com.lenstica.Lenstica` | `%LOCALAPPDATA%\com.lenstica.Lenstica` |
+| The agent skill, if you installed it | `~/.claude/skills/lenstica` | the same | `%USERPROFILE%\.claude\skills\lenstica` |
+
+With `XDG_CONFIG_HOME`, `XDG_STATE_HOME` or `LENSTICA_CONFIG` set, the first two
+are there instead; a skill installed with `--dir` is where you put it. A
+`.lenstica-backup` may remain beside a file Lenstica edited
+([where](configuration.md#undoing)).
+
+If you added the MCP server to an agent, remove it there too
+(`claude mcp remove --scope user lenstica`).

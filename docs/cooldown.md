@@ -19,18 +19,22 @@ them in place (`monitor.auto_apply`).
 
 | id | Setting it writes | Unit (7 days =) | Needs | User-level file |
 |----|-------------------|-----------------|-------|-----------------|
-| `npm` | `min-release-age` | days (`7`) | npm 11.10 | `~/.npmrc` (via `npm config set --location=user`) |
-| `pnpm` | `minimumReleaseAge` | minutes (`10080`) | pnpm 10.16 | pnpm global config (via `pnpm config set --global`) |
+| `npm` | `min-release-age` | days (`7`) | npm 11.10 | `~/.npmrc` (or `NPM_CONFIG_USERCONFIG`) |
+| `pnpm` | `minimumReleaseAge` | minutes (`10080`) | pnpm 10.16 | pnpm's global `config.yaml` (`rc` before pnpm 11) |
 | `yarn` | `npmMinimalAgeGate` | minutes (`10080`) | Yarn 4.10 | `~/.yarnrc.yml` |
 | `bun` | `[install] minimumReleaseAge` | seconds (`604800`) | Bun 1.3 | `~/.bunfig.toml` (or `$XDG_CONFIG_HOME/.bunfig.toml`) |
 | `uv` | `exclude-newer` | duration (`"7 days"`) | uv 0.9.17 | `~/.config/uv/uv.toml` (`%APPDATA%\uv\uv.toml`) |
-| `pip` | `[install] uploaded-prior-to` | ISO 8601 (`P7D`) | pip 26.1 | pip user config (via `pip config --user set`) |
-| `poetry` | `solver.min-release-age` | days (`7`) | Poetry 2.4 | Poetry config (via `poetry config`) |
+| `pip` | `[install] uploaded-prior-to` | ISO 8601 (`P7D`) | pip 26.1 | pip's user config (`~/.config/pip/pip.conf`; on macOS `~/Library/Application Support/pip/pip.conf` when that folder exists; `%APPDATA%\pip\pip.ini`) |
+| `poetry` | `solver.min-release-age` | days (`7`) | Poetry 2.4 | Poetry config |
 | `cargo` | `[registry] global-min-publish-age` (and `[registries.crates-io] min-publish-age` if set) | duration (`"7 days"`) | Cargo 1.100 | `$CARGO_HOME/config.toml` (`~/.cargo/config.toml`) |
 
 Homebrew, RubyGems, Go, Composer, Deno, conda, pixi, NuGet, Maven, Gradle
 and CocoaPods are detected and listed as not covered: none has a user-level
 minimum-age setting (Deno has one per project, in `deno.json`).
+
+`lenstica undo` puts back what each one had before, or removes the setting
+where there was none, and leaves that package manager alone from then on
+([Undoing](configuration.md#undoing)).
 
 ## Setting the minimum age by hand
 

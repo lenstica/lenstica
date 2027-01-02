@@ -94,6 +94,12 @@ fn path() -> PathBuf {
     paths::state_dir().join("findings.json")
 }
 
+/// Whether this lens has run here. Only reads.
+pub fn has(lens: &str) -> bool {
+    files::read_json::<BTreeMap<String, serde_json::Value>>(&path())
+        .is_some_and(|all| all.contains_key(lens))
+}
+
 pub fn load() -> BTreeMap<String, RunResult> {
     let mut all: BTreeMap<String, RunResult> = files::read_state_or_default(&path());
     // Results saved before there were categories name an older one.

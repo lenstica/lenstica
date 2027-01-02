@@ -102,9 +102,55 @@ appear; see [Writing lenses](writing-lenses.md).
 |------|-------|
 | Settings | `~/.config/lenstica/lenstica.toml` (`$XDG_CONFIG_HOME`, `LENSTICA_CONFIG`) |
 | Results and caches | `~/.local/state/lenstica/` (`$XDG_STATE_HOME`) |
-| Backups of files Lenstica edits directly | `<name>.lenstica-backup`, next to the file, made once |
+| Backups of files Lenstica edits, but for npm's, pnpm's, pip's and Poetry's | `<name>.lenstica-backup`, next to the file, made once |
+| What it changed in your tools, to undo | `~/.local/state/lenstica/changes.json` |
 | Agent skill | `~/.claude/skills/lenstica/SKILL.md` (only when you install it) |
 | Login item | see [Start at login](app.md#start-at-login) |
+
+## Undoing
+
+Lenstica keeps what each setting of your tools was before it changed it: the
+package managers' cooldowns, npm's and Yarn's install scripts, and Homebrew's
+auto-update.
+
+```sh
+lenstica undo --dry-run     # what would go back to what
+lenstica undo               # put everything back
+lenstica undo uv pip        # only these
+```
+
+The window has the same under Settings → Package managers → Changed by
+Lenstica. What is put back is left alone from then on: a package manager is
+added to `managers.disabled`, and undoing everything also turns
+`monitor.auto_apply` off. A setting you changed after Lenstica did stays as you
+left it.
+
+What to know:
+
+- Lenstica sets and undoes a value by changing that one line in the tool's own
+  file, so undoing works after the tool is uninstalled. The other settings and
+  comments stay; a comment beside the value is lost, and blank lines around it
+  may be.
+- It leaves a file alone, and says so, when it can't be sure to read it as the
+  tool does (the setting twice or over several lines, or YAML beyond plain
+  `name: value` lines), or when an environment variable such as
+  `NPM_CONFIG_MIN_RELEASE_AGE` takes its place. Undoing also stops when the file
+  has moved since, for example to another linked folder.
+- Only the value and the file it is in are kept, not a copy of the file, as
+  `.npmrc` can hold tokens.
+- npm's and Yarn's install scripts share one switch (`install_scripts.block`):
+  undoing either turns it off for both.
+- Versions before 0.1.0-alpha.5 kept no note. A cooldown they set is known for
+  sure when the file's backup differs in nothing else. Otherwise, and always in
+  npm, pnpm, pip and Poetry, one that is exactly Lenstica's is listed as most
+  likely its own, and is undone only when you ask for it by name:
+  `lenstica undo npm`. What those versions set for install scripts and Homebrew
+  isn't listed.
+- By name means in every file Lenstica changed for that setting; the window's
+  button undoes the one file its row shows.
+- Files other than npm's, pnpm's, pip's and Poetry's also have a `.lenstica-backup`, which goes
+  once the file is the original again. Invisible characters removed from an
+  agent's instructions come back from that backup by hand.
 
 ## Things to know
 
@@ -129,5 +175,6 @@ appear; see [Writing lenses](writing-lenses.md).
   one added well before the last change can be missed.
 - **Yarn Classic** (1.x) has no age gate; Lenstica still writes
   `~/.yarnrc.yml`, which projects on Yarn 4.10+ read.
-- Files Lenstica edits directly are backed up once as `<name>.lenstica-backup`.
+- Files Lenstica edits are backed up once as `<name>.lenstica-backup`, but for
+  npm's, pnpm's, pip's and Poetry's, where it keeps only the value it changed.
 - `LENSTICA_DEBUG=1 lenstica tray` logs each action the window sends.

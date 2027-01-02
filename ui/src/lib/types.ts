@@ -69,6 +69,20 @@ export interface Manager {
   enabled: boolean;
 }
 
+/** A setting of one of the user's tools that Lenstica changed (src/undo.rs). */
+export interface Change {
+  setting: string;
+  name: string;
+  key: string;
+  /** The file, and how it is shown. */
+  file: string;
+  shown: string;
+  /** Null when it was not set. */
+  before: string | null;
+  /** An earlier version's, most likely: Undo all leaves it. */
+  unsure: boolean;
+}
+
 export type PromptKind = "finding" | "findings" | "item";
 
 export interface State {
@@ -86,6 +100,7 @@ export interface State {
     values: Record<PromptKind, { name: string; about: string }[]>;
   };
   managers: Manager[];
+  changes: Change[];
   agent: { skillInstalled: boolean; skillPath: string; mcpCommand: string; mcpJson: string };
   configPath: string;
   configError: string | null;

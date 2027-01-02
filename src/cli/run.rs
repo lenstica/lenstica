@@ -14,6 +14,7 @@ use super::args::{Command, ConfigAction};
 use super::commands::{assets_cmd, autostart_cmd, edit, network_cmd};
 use super::output::{
     Style, print_findings_detail, print_lenses, print_managers, print_outcomes, print_overview,
+    print_undone,
 };
 use crate::config::Config;
 use crate::lenses::Query;
@@ -21,6 +22,7 @@ use crate::lenses::store::RunResult;
 use crate::managers::{Action, Ctx, ManagerId, Mode};
 use crate::paths::tilde;
 use crate::prompt::FindingRef;
+use crate::undo::{self, Setting};
 use crate::{agent, config, i18n, lenses, managers, mcp, notify, prompt, system};
 
 pub(crate) fn run_lenses(
@@ -71,6 +73,11 @@ pub(crate) fn run(command: Command) -> Result<ExitCode> {
             dry_run,
             json,
         } => apply(&managers, dry_run, json),
+        Command::Undo {
+            settings,
+            dry_run,
+            json,
+        } => undo_cmd(&settings, dry_run, json),
         Command::Set { days, no_apply } => set(days, no_apply),
         Command::Audit { json, offline } => audit(json, offline),
         Command::Scan { json } => scan(json),
@@ -197,6 +204,28 @@ fn apply(only: &[ManagerId], dry_run: bool, json: bool) -> Result<ExitCode> {
             .iter()
             .any(|o| matches!(o.action, Action::Failed { .. })),
     ))
+}
+
+fn undo_cmd(only: &[Setting], dry_run: bool, json: bool) -> Result<ExitCode> {
+    let cfg = Config::load()?;
+    let ctx = Ctx::new(&cfg);
+    let done = if dry_run {
+        undo::preview(only, &cfg, &ctx)?
+    } else {
+        undo::note_earlier(&cfg, &ctx)?;
+        undo::undo(only, None)?
+    };
+    if json {
+        print_json(&done)?;
+    } else {
+        print_undone(&done);
+        if only.is_empty() && !dry_run {
+            println!("Automatic cooldowns are off now (`monitor.auto_apply`).");
+        }
+    }
+    Ok(exit(done.iter().any(|u| {
+        matches!(u.outcome, undo::Outcome::Failed { .. })
+    })))
 }
 
 fn set(days: u32, no_apply: bool) -> Result<ExitCode> {

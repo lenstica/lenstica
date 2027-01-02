@@ -16,6 +16,7 @@ use crate::network::{Listening, Reach};
 use crate::paths::tilde;
 use crate::prompt;
 use crate::scan::Repo;
+use crate::undo::{Change, Setting};
 
 /// Everything the window shows, sent as the `state` event.
 #[derive(Serialize)]
@@ -30,6 +31,8 @@ pub struct WindowState<'a> {
     pub categories: Vec<CategoryView>,
     pub prompts: PromptsView,
     pub managers: Vec<ManagerView>,
+    /// The settings of the user's tools that Lenstica changed.
+    pub changes: Vec<ChangeView>,
     pub agent: AgentView,
     pub config_path: String,
     pub config_error: Option<String>,
@@ -131,6 +134,35 @@ impl ManagerView {
             id: spec.id,
             name: spec.name,
             enabled: cfg.is_enabled(spec.id),
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub struct ChangeView {
+    pub setting: Setting,
+    pub name: &'static str,
+    pub key: &'static str,
+    /// The file, and how it is shown.
+    pub file: PathBuf,
+    pub shown: String,
+    /// What was there before; none when it was not set.
+    pub before: Option<String>,
+    /// An earlier version's, most likely: not sure enough for Undo all.
+    pub unsure: bool,
+}
+
+impl From<&Change> for ChangeView {
+    fn from(change: &Change) -> Self {
+        let (name, key) = change.setting.names();
+        Self {
+            setting: change.setting,
+            name,
+            key,
+            file: change.file.clone(),
+            shown: crate::paths::tilde(&change.file),
+            before: change.before().map(str::to_string),
+            unsure: change.unsure,
         }
     }
 }
@@ -332,6 +364,7 @@ mod tests {
                 .into_iter()
                 .map(|m| ManagerView::new(&cfg, m))
                 .collect(),
+            changes: Vec::new(),
             agent: AgentView::new(),
             config_path: String::new(),
             config_error: None,
@@ -361,6 +394,7 @@ mod tests {
                 "categories",
                 "prompts",
                 "managers",
+                "changes",
                 "agent",
                 "configPath",
                 "configError",

@@ -11,7 +11,6 @@
 //! (`~/.homebrew/brew.env`, or `$XDG_CONFIG_HOME/homebrew/brew.env`), which
 //! `brew` reads however it is started, unlike a line in a shell startup file.
 
-use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Result, bail};
@@ -21,6 +20,7 @@ use crate::config::Config;
 use crate::exec;
 use crate::files;
 use crate::paths;
+use crate::undo::{self, Setting};
 
 pub struct HomebrewUpdates {
     /// `homebrew.no_auto_update`: keep the variable set, not only report it.
@@ -35,7 +35,7 @@ impl HomebrewUpdates {
     }
 }
 
-const VAR: &str = "HOMEBREW_NO_AUTO_UPDATE";
+pub(crate) const VAR: &str = "HOMEBREW_NO_AUTO_UPDATE";
 const KEY: &str = "homebrew|auto-update";
 
 /// Homebrew's per-user environment file, as `brew` itself locates it.
@@ -101,18 +101,15 @@ fn shell_files() -> Vec<PathBuf> {
     .collect()
 }
 
-fn write_env_file() -> Result<String> {
+/// `automatic`: kept set by `homebrew.no_auto_update`, not asked for by a click.
+fn write_env_file(automatic: bool) -> Result<String> {
     let path = user_env_file();
     let src = files::read_optional(&path)?.unwrap_or_default();
     if env_file_sets_var(&src) {
         return Ok(format!("{VAR} is already set in {}", paths::tilde(&path)));
     }
-    let mut text = src;
-    if !text.is_empty() && !text.ends_with('\n') {
-        text.push('\n');
-    }
-    let _ = writeln!(text, "{VAR}=1");
-    files::write_atomic(&path, &text)?;
+    let allowed = |cfg: &Config, _: &[&str]| !automatic || cfg.homebrew.no_auto_update;
+    undo::set(Setting::HomebrewUpdates, &path, "1", allowed)?;
     Ok(format!(
         "Homebrew: set {VAR}=1 in {}; new versions now arrive only with `brew update`",
         paths::tilde(&path)
@@ -150,7 +147,7 @@ impl Lens for HomebrewUpdates {
         let in_env_file = watch.iter().find(|f| reads(f, env_file_sets_var)).cloned();
         let mut actions = Vec::new();
         let in_env_file = match in_env_file {
-            None if self.no_auto_update => match write_env_file() {
+            None if self.no_auto_update => match write_env_file(true) {
                 Ok(done) => {
                     actions.push(done);
                     Some(user_env_file())
@@ -223,7 +220,7 @@ impl Lens for HomebrewUpdates {
         if finding.key != KEY {
             bail!("nothing to apply for {}", finding.key);
         }
-        write_env_file()
+        write_env_file(false)
     }
 }
 

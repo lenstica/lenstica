@@ -7,7 +7,7 @@ use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use serde::de::DeserializeOwned;
 
 /// A file's text; `None` when there is no file.
@@ -41,26 +41,97 @@ fn backup_path(path: &Path) -> PathBuf {
     path.with_file_name(name)
 }
 
+/// Before the rename to Lenstica, backups were `<name>.cooldown-backup`; one
+/// of those already holds the original.
+fn old_backup_path(path: &Path) -> PathBuf {
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(".cooldown-backup");
+    path.with_file_name(name)
+}
+
+/// The file `path` is, when it is a link to one.
+fn follow(path: &Path) -> Result<PathBuf> {
+    if fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink()) {
+        fs::canonicalize(path).with_context(|| format!("cannot follow {}", path.display()))
+    } else {
+        Ok(path.to_path_buf())
+    }
+}
+
+/// Where `path` really is, every link on the way followed, so that it can be
+/// told later whether it is still the same file.
+pub fn resolve(path: &Path) -> Result<PathBuf> {
+    if !path.is_absolute() {
+        bail!("{} is not a full path", path.display());
+    }
+    // A file that isn't there yet is in the nearest folder that is.
+    let mut missing = Vec::new();
+    let mut at = path;
+    let mut real = loop {
+        match fs::canonicalize(at) {
+            Ok(real) => break plain(real),
+            Err(e) if e.kind() == ErrorKind::NotFound && fs::symlink_metadata(at).is_err() => {
+                let (Some(name), Some(parent)) = (at.file_name(), at.parent()) else {
+                    return Err(e).with_context(|| format!("cannot find {}", path.display()));
+                };
+                missing.push(name);
+                at = parent;
+            }
+            Err(e) => {
+                return Err(e).with_context(|| format!("cannot follow {}", path.display()));
+            }
+        }
+    };
+    real.extend(missing.into_iter().rev());
+    Ok(real)
+}
+
+/// `C:\x` for the `\\?\C:\x` Windows gives, as people write it.
+fn plain(path: PathBuf) -> PathBuf {
+    let short = path
+        .to_str()
+        .and_then(|p| p.strip_prefix(r"\\?\"))
+        .filter(|p| p.as_bytes().get(1) == Some(&b':'))
+        .map(PathBuf::from);
+    short.unwrap_or(path)
+}
+
+/// What a file held before Lenstica first wrote it, empty when there was none;
+/// `None` when it has no backup.
+pub fn read_backup(path: &Path) -> Result<Option<String>> {
+    read_optional(&backup_path(&follow(path)?))
+}
+
+/// Write `path` as [`write_atomic`] does, without keeping a backup.
+pub fn rewrite(path: &Path, contents: &str) -> Result<()> {
+    let permissions = fs::metadata(path).ok().map(|m| m.permissions());
+    write_with(path, contents, permissions)
+}
+
+/// Remove a file that was not there before Lenstica made it.
+pub fn remove(path: &Path) -> Result<()> {
+    fs::remove_file(path).with_context(|| format!("cannot remove {}", path.display()))
+}
+
+/// Remove `path`'s backup, now that the file is back to `contents`, if that is
+/// all the backup holds.
+pub fn drop_backup(path: &Path, contents: &str) {
+    let backup = backup_path(path);
+    if read_optional(&backup).is_ok_and(|b| b.as_deref() == Some(contents)) {
+        let _ = fs::remove_file(backup);
+    }
+}
+
 /// Write via a temp file and rename. The first time Lenstica touches a file,
 /// the original is kept next to it as `<name>.lenstica-backup` (empty when
 /// there was no file, so a later write never backs up Lenstica's own text).
 /// A symlinked file (dotfile managers) is written through the link, and the
 /// file keeps its permissions: some of these files hold registry tokens.
 pub fn write_atomic(path: &Path, contents: &str) -> Result<()> {
-    let is_link = fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink());
-    let target = if is_link {
-        fs::canonicalize(path).with_context(|| format!("cannot follow {}", path.display()))?
-    } else {
-        path.to_path_buf()
-    };
+    let target = follow(path)?;
     let path = target.as_path();
     let backup = backup_path(path);
-    // Before the rename to Lenstica, backups were `<name>.cooldown-backup`;
-    // one of those already holds the original.
-    let mut old = path.file_name().unwrap_or_default().to_os_string();
-    old.push(".cooldown-backup");
-    let backed_up = backup.exists() || path.with_file_name(old).exists();
-    if !backed_up {
+    if !backup.exists() && !old_backup_path(path).exists() {
         if path.exists() {
             fs::copy(path, &backup)
                 .with_context(|| format!("cannot back up {}", path.display()))?;

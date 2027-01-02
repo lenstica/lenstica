@@ -26,6 +26,7 @@ mod updates;
 mod view;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::path::PathBuf;
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
@@ -43,7 +44,10 @@ use crate::lenses::{self, store::RunResult};
 use crate::paths;
 use crate::prompt::FindingRef;
 use crate::system::{self, InstanceLock};
-use view::{AgentView, CategoryView, LensView, ManagerView, PromptsView, Toast, WindowState};
+use crate::undo::{self, Setting};
+use view::{
+    AgentView, CategoryView, ChangeView, LensView, ManagerView, PromptsView, Toast, WindowState,
+};
 
 /// What the scheduler is asked to do.
 pub enum Request {
@@ -55,6 +59,9 @@ pub enum Request {
         offline: bool,
     },
     ApplyAll,
+    /// Put back these settings Lenstica changed, or all of them when empty; in
+    /// one file, or wherever it changed them.
+    Undo(Vec<Setting>, Option<PathBuf>),
     Fix {
         lens: String,
         key: String,
@@ -392,6 +399,7 @@ fn state(app: &AppHandle) -> Value {
             .into_iter()
             .map(|m| ManagerView::new(&cfg, m))
             .collect(),
+        changes: undo::changes().iter().map(ChangeView::from).collect(),
         agent: AgentView::new(),
         config_path: paths::tilde(&config::path()),
         config_error: settings::problem(),

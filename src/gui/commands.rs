@@ -19,6 +19,7 @@ use crate::i18n::t;
 use crate::managers::ManagerId;
 use crate::prompt::{self, FindingRef, Templates};
 use crate::system;
+use crate::undo::Setting;
 
 /// The window's state, returned directly so the first paint never depends on an event.
 #[tauri::command]
@@ -209,6 +210,12 @@ enum Action {
         enabled: bool,
     },
     Apply,
+    /// Put back these settings Lenstica changed, or all of them when empty; in
+    /// one file, or wherever it changed them.
+    Undo {
+        settings: Vec<Setting>,
+        file: Option<PathBuf>,
+    },
     TestNotification,
     InstallSkill,
     CopyText {
@@ -419,6 +426,7 @@ fn handle(app: &AppHandle, action: Action) -> Result<()> {
             super::refresh(app);
         }
         Action::Apply => state.send(Request::ApplyAll)?,
+        Action::Undo { settings, file } => state.send(Request::Undo(settings, file))?,
         Action::TestNotification => {
             crate::notify::send(&t!("notify.title"), &t!("notify.test"))?;
         }

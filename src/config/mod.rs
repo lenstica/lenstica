@@ -20,9 +20,9 @@ use crate::duration::DAY;
 use crate::managers::ManagerId;
 use crate::{files, paths};
 
-pub use edit::set_min_days;
+pub use edit::{ListSetting, add_to_list, set_min_days, set_value};
 #[cfg(feature = "tray")]
-pub use edit::{ListSetting, add_to_list, edits, remove_from_list, set_value};
+pub use edit::{edits, remove_from_list};
 pub use path::{path, set_path_override};
 pub use template::{ensure_exists, prepare_file};
 

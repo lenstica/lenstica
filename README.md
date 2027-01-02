@@ -39,7 +39,7 @@ often a one-click fix.
 | **Inventory** | Lists what is on your machine: signed-in accounts (names only, never keys), repositories, apps with the permissions each holds (Full Disk Access, Accessibility, Screen Recording… on macOS; Flatpak sandboxes on Linux), containers, virtual machines, and editor and browser extensions, each with the findings about it |
 | **Package cooldown** | Sets a minimum release age (7 days by default) in npm, pnpm, Yarn, Bun, uv, pip, Poetry and Cargo, and restores it if something resets it ([why](#why-a-cooldown)) |
 | **Software ages** | Flags package managers, Homebrew formulae and casks, Rust toolchains and Node.js releases that are too new |
-| **One-click fixes** | Fixes findings from the menu or the CLI |
+| **One-click fixes** | Fixes findings from the menu or the CLI; every setting it changes in your tools can be put back with `lenstica undo` |
 | **Your own lenses** | Runs your own checks: a Rust crate, any CLI that prints JSON, or gitleaks, osv-scanner and trufflehog |
 | **Local first** | Runs on your machine, with no account and no telemetry |
 
@@ -95,6 +95,7 @@ cargo install --path .
 lenstica status             # run the lenses and show what needs attention
 lenstica apply              # set the 7-day cooldown in each supported package manager
 lenstica autostart install  # start the menu bar app at every login
+lenstica undo               # put back every setting it changed
 ```
 
 - Lenstica searches whichever of `~/Developer`, `~/Projects`, `~/src`,
@@ -191,7 +192,7 @@ then neither look it up nor check it.
 - [The cooldown](docs/cooldown.md): each package manager's setting
 - [Lenses](docs/lenses.md): every lens in detail
 - [Configuration](docs/configuration.md): the settings file
-- [The app](docs/app.md): menu bar, window and notifications
+- [The app](docs/app.md): menu bar, window and notifications, and [uninstalling](docs/app.md#uninstalling)
 - [AI agents](docs/ai-agents.md): prompts, skill and MCP server
 - [Writing lenses](docs/writing-lenses.md): how to add your own
 - [Translating](docs/translating.md): how to add a language

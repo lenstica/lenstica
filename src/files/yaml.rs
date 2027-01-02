@@ -1,6 +1,8 @@
 //! Top-level scalar keys of a YAML file (`.yarnrc.yml`,
 //! `pnpm-workspace.yaml`), read and replaced line by line.
 
+use anyhow::{Result, bail};
+
 use crate::duration::unquote;
 
 fn yaml_key_value<'a>(line: &'a str, key: &str) -> Option<&'a str> {
@@ -31,48 +33,110 @@ fn strip_yaml_comment(value: &str) -> &str {
 }
 
 pub fn yaml_get_top(src: &str, key: &str) -> Option<String> {
+    yaml_literal_top(src, key)
+        .map(|v| unquote(&v).to_string())
+        .filter(|v| !v.is_empty())
+}
+
+/// The same as the file writes it: `"60"` is text, and `60` a number.
+pub fn yaml_literal_top(src: &str, key: &str) -> Option<String> {
     src.lines()
         .filter_map(|line| yaml_key_value(line, key))
-        .map(|v| unquote(strip_yaml_comment(v)).to_string())
+        .map(|v| strip_yaml_comment(v).to_string())
         .next_back()
         .filter(|v| !v.is_empty() && v != "null" && v != "~")
 }
 
-/// Replace (or append) `key: value` at the top level, dropping any indented
-/// block that belonged to a previous value of the key. A comment on the
-/// replaced line described the old value and goes with it; the file's line
-/// endings stay.
+/// Replace (or append) `key: value` at the top level, in a file [`yaml_check`]
+/// accepts. A comment on the replaced line described the old value and goes
+/// with it; the file's line endings stay.
 pub fn yaml_set_top(src: &str, key: &str, value: &str) -> String {
+    let mut wanted = Some(format!("{key}: {value}"));
     let mut out: Vec<String> = Vec::new();
-    let mut replaced = false;
-    let mut skipping_block = false;
     for line in src.lines() {
-        if skipping_block {
-            if line.starts_with(' ') || line.starts_with('\t') {
-                continue;
-            }
-            skipping_block = false;
-        }
         if yaml_key_value(line, key).is_some() {
-            if !replaced {
-                out.push(format!("{key}: {value}"));
-                replaced = true;
-            }
-            skipping_block = true;
-            continue;
+            out.extend(wanted.take());
+        } else {
+            out.push(line.to_string());
         }
-        out.push(line.to_string());
     }
-    if !replaced {
+    if wanted.is_some() {
         while out.last().is_some_and(|l| l.trim().is_empty()) {
             out.pop();
         }
-        out.push(format!("{key}: {value}"));
+        out.extend(wanted);
     }
     let newline = if src.contains("\r\n") { "\r\n" } else { "\n" };
     let mut text = out.join(newline);
     text.push_str(newline);
     text
+}
+
+/// `src` without the line of a top-level `key`, which [`yaml_check`] says is
+/// all of it.
+pub fn yaml_remove_top(src: &str, key: &str) -> String {
+    src.split_inclusive('\n')
+        .filter(|line| yaml_key_value(line, key).is_none())
+        .collect()
+}
+
+/// An error when the file or `key` is written in a way that is not read or
+/// changed safely here: anything but plain `name: value` lines at the top, or
+/// the key more than once, over several lines or not a plain value.
+pub fn yaml_check(src: &str, key: &str) -> Result<()> {
+    let (mut started, mut values, mut ours) = (false, 0, false);
+    for line in src.lines() {
+        let content = line.trim();
+        if content.is_empty() || content.starts_with('#') || (!started && content == "---") {
+            continue;
+        }
+        let indented = line.starts_with([' ', '\t']);
+        let in_list = content == "-" || content.starts_with("- ");
+        if ours && (indented || in_list) {
+            bail!("{key} is written over several lines");
+        }
+        let plain = if indented || in_list {
+            started
+        } else {
+            plain_entry(content)
+        };
+        if !plain {
+            bail!("the file is not a plain list of settings");
+        }
+        started = true;
+        let value = yaml_key_value(line, key).map(strip_yaml_comment);
+        ours = value.is_some();
+        values += usize::from(ours);
+        if value.is_some_and(|v| v.starts_with(['|', '>', '&', '*', '!', '{', '['])) {
+            bail!("{key} is not a plain value");
+        }
+    }
+    if values > 1 {
+        bail!("{key} is set more than once");
+    }
+    Ok(())
+}
+
+/// Whether a line is `name: value`, its name written out: no marker, tag,
+/// anchor, merge or escape, which could stand for another name.
+fn plain_entry(line: &str) -> bool {
+    let (quoted, name) = match line.strip_prefix(['"', '\'']) {
+        Some(rest) => (true, rest),
+        None => (false, line),
+    };
+    let end = name
+        .find(|c: char| !(c.is_ascii_alphanumeric() || "_-./@".contains(c) || (quoted && c == ':')))
+        .unwrap_or(name.len());
+    let rest = &name[end..];
+    let rest = if quoted {
+        rest.strip_prefix(['"', '\'']).unwrap_or_default()
+    } else {
+        rest
+    };
+    let value = rest.trim_start().strip_prefix(':');
+    end > 0
+        && !line.starts_with("---")
+        && value.is_some_and(|v| v.is_empty() || v.starts_with([' ', '\t']))
 }
 
 #[cfg(test)]
@@ -90,6 +154,37 @@ mod tests {
             ),
             "a: 1\r\nenableScripts: false\r\n"
         );
+    }
+
+    #[test]
+    fn what_is_not_safe_to_change_is_refused() {
+        for src in [
+            "",
+            "# mine\n---\na: 1\nb:\n  - c\nd: |\n  a: 2\n",
+            "b:\n- c\na: \"1\" # one\n",
+            "'@x/y': 1\n'@x:registry': z\n\"b\": 2\na: 1\n# end\n",
+        ] {
+            assert!(yaml_check(src, "a").is_ok(), "{src}");
+        }
+        for src in [
+            "  a: 1\n  b: 2\n",
+            "{a: 1, b: 2}\n",
+            "a: 1\n  b: 2\n",
+            "a:\n- 1\n",
+            "a: 1\na: 2\n",
+            "a: |\n  1\n",
+            "a: &x 1\n",
+            "b: 1\n---\na: 1\n",
+            "b: 1\n... # end\n",
+            "--- {a: 1}\n",
+            "\"\\u0061\": 1\n",
+            "!!str a: 1\n",
+            "<<: *x\n",
+            "? a\n: 1\n",
+            "b: {\n}\n",
+        ] {
+            assert!(yaml_check(src, "a").is_err(), "{src}");
+        }
     }
 
     #[test]

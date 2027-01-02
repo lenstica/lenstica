@@ -86,8 +86,8 @@ Package **names** (and, for PyPI, versions) are sent to npm, PyPI and
 crates.io, and names and versions to OSV.dev when the `vulnerabilities` lens is
 on. Workspace, git, path, tarball and private-registry entries are skipped
 where the lockfile records the registry (npm, pnpm tarballs, Yarn 1, Bun, uv,
-Poetry, Cargo). Yarn 2+ lockfiles and pnpm's scoped registries do not, and
-neither do lists of globally installed packages, so a private package there is
+Poetry, Cargo). Yarn 2+ lockfiles and pnpm's scoped registries do not, and it is
+not checked for globally installed packages, so a private package there may be
 looked up by name as if it were public
 ([#30](https://github.com/lenstica/lenstica/issues/30)). The registry set as
 `audit.npm_registry` counts as public too. Publish times and advisories are

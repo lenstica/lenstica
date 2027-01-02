@@ -44,7 +44,7 @@ The key is on the maintainer's Mac as `~/.tauri/lenstica-updater.key` (and `.key
 
 ## The Mac app's signature
 
-With a Developer ID certificate in the repository's secrets, the Mac app is signed with it (the hardened runtime, a secure timestamp), so macOS knows who made it and that it hasn't changed, and with an App Store Connect key too, it's notarized by Apple, so it opens without a warning.
+With a Developer ID certificate in the repository's secrets, the Mac app is signed with it (the hardened runtime, a secure timestamp), so macOS knows who made it and that it hasn't changed, and with an App Store Connect key too, it's notarized by Apple.
 
 - **Without them** the app is signed ad hoc, the build says so in a warning, and the release notes say how to open it (System Settings → Privacy & Security → Open Anyway). An ad hoc signature is the code's own hash, so macOS treats each version as a new app: permissions granted to one, such as Full Disk Access, have to be granted again after an update. A Developer ID's designated requirement names the identifier and the team, which every signed version meets, so permissions carry over.
 - **The secrets:** `APPLE_CERTIFICATE` (the `.p12`, base64), `APPLE_CERTIFICATE_PASSWORD` and `APPLE_SIGNING_IDENTITY` (`Developer ID Application: Name (TEAMID)`); for notarizing, `APPLE_API_ISSUER`, `APPLE_API_KEY` and `APPLE_API_PRIVATE_KEY` (the `.p8` file's text). Tauri imports the certificate into a keychain of its own for the build, signs the app and the `.dmg`, notarizes the app and staples its ticket before making the `.dmg` and the update package, and the job notarizes and staples the `.dmg` as well.

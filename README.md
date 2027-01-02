@@ -179,11 +179,12 @@ It never sends:
   containers, virtual machines and extensions stays on it
 
 **Private packages:** Lenstica skips the ones it recognises by the registry in
-their lockfile. Yarn 2+ and pnpm lockfiles don't always name it, and lists of
-globally installed packages never do, so those are looked up as if they were
-public ([#30](https://github.com/lenstica/lenstica/issues/30)). Until that is
-fixed, add such a package by its full name (`@yourcompany/package`) to
-`audit.ignore` in the settings: it's then neither looked up nor checked.
+their lockfile. Yarn 2+ and pnpm lockfiles don't always name it, and Lenstica
+doesn't check it for globally installed packages, so those may be looked up as
+if they were public ([#30](https://github.com/lenstica/lenstica/issues/30)).
+Until that is fixed, add such a package by its full name
+(`@yourcompany/package`) to `audit.ignore` in the settings: the package lenses
+then neither look it up nor check it.
 
 ## Documentation
 

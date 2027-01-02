@@ -385,9 +385,10 @@ pub fn toast(app: &AppHandle, text: impl Into<String>, ok: bool) {
 }
 
 /// The apps Settings offers, the agent skill, and whether the app starts at
-/// login. Not looked for before the first screen is answered.
-fn found_here(cfg: &Config) -> (Installed, AgentView, bool) {
-    let look = cfg.monitor.started;
+/// login. Not looked for before the first screen is answered, nor while no
+/// settings could be read to say so.
+fn found_here(cfg: Option<&Config>) -> (Installed, AgentView, bool) {
+    let look = cfg.is_some_and(|cfg| cfg.monitor.started);
     (
         if look {
             apps::installed()
@@ -401,14 +402,15 @@ fn found_here(cfg: &Config) -> (Installed, AgentView, bool) {
 
 /// Everything the window shows, sent as the `state` event.
 fn state(app: &AppHandle) -> Value {
-    let cfg = settings::get().unwrap_or_default();
+    let loaded = settings::get().ok();
+    let (apps, agent, autostart) = found_here(loaded.as_deref());
+    let cfg = loaded.unwrap_or_default();
     let (results, running) = {
         let shared = app.state::<AppState>();
         let shared = shared.lock();
         (shared.results.clone(), shared.running.clone())
     };
     let registry = lenses::registry(&cfg);
-    let (apps, agent, autostart) = found_here(&cfg);
     let state = WindowState {
         version: env!("CARGO_PKG_VERSION"),
         repository: env!("CARGO_PKG_REPOSITORY"),

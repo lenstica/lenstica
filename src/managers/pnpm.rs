@@ -72,6 +72,9 @@ impl Manager for Pnpm {
             Key::Ini(None, INI_KEY)
         }]
     }
+    fn reads_what_counts(&self) -> bool {
+        true
+    }
     fn read(&self, tool: &Tool, ctx: &Ctx) -> Result<Option<String>> {
         cli_get(tool, ctx, &["config", "get", key(tool)], None)
     }

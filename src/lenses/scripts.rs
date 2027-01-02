@@ -33,6 +33,8 @@ impl InstallScripts {
 
 pub(crate) const NPM_KEY: &str = "ignore-scripts";
 pub(crate) const YARN_KEY: &str = "enableScripts";
+/// Yarn uses this over any file.
+const YARN_ENV: &str = "YARN_ENABLE_SCRIPTS";
 
 /// A manager that runs dependency install scripts, and how to stop it.
 struct Open {
@@ -53,6 +55,9 @@ fn npm_runs_scripts(npm: &Path, search: &OsStr) -> Result<bool> {
 }
 
 fn yarn_runs_scripts() -> Result<bool> {
+    if let Some(value) = std::env::var_os(YARN_ENV).filter(|v| !v.is_empty()) {
+        return Ok(value != "false" && value != "0");
+    }
     let src = files::read_optional(&yarn::rc_path())?.unwrap_or_default();
     Ok(files::yaml_get_top(&src, YARN_KEY).as_deref() != Some("false"))
 }
@@ -62,7 +67,7 @@ fn block(id: &str, search: &OsStr, automatic: bool) -> Result<String> {
     let allowed = |cfg: &Config, _: &[&str]| !automatic || cfg.install_scripts.block;
     if let Some(why) = managers::overridden(match id {
         "npm" => &["NPM_CONFIG_IGNORE_SCRIPTS"],
-        _ => &["YARN_ENABLE_SCRIPTS"],
+        _ => &[YARN_ENV],
     }) {
         bail!("{why}");
     }

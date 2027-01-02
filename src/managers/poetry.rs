@@ -52,6 +52,9 @@ impl Manager for Poetry {
     fn keys(&self, _file: &Path) -> Vec<Key> {
         vec![Key::Toml(&["solver", "min-release-age"])]
     }
+    fn reads_what_counts(&self) -> bool {
+        true
+    }
     fn read(&self, tool: &Tool, ctx: &Ctx) -> Result<Option<String>> {
         cli_get(tool, ctx, &["config", KEY], None)
     }

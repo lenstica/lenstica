@@ -45,6 +45,9 @@ impl Manager for Npm {
     fn keys(&self, _file: &Path) -> Vec<Key> {
         vec![Key::Ini(None, KEY)]
     }
+    fn reads_what_counts(&self) -> bool {
+        true
+    }
     fn read(&self, tool: &Tool, ctx: &Ctx) -> Result<Option<String>> {
         cli_get(tool, ctx, &["config", "get", KEY], None)
     }

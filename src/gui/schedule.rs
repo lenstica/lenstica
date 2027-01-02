@@ -20,7 +20,7 @@ use crate::config::{self, Config};
 use crate::lenses::{self, store::RunResult};
 use crate::managers::{self, Action, Ctx, Mode};
 use crate::paths;
-use crate::undo::{self, Outcome, Setting, Undone};
+use crate::undo::{self, Outcome, Undone};
 
 fn mtime(path: &Path) -> Option<SystemTime> {
     std::fs::metadata(path).and_then(|m| m.modified()).ok()

@@ -13,7 +13,7 @@ use lenstica_lens::{
 use crate::config::Config;
 use crate::exec;
 use crate::files;
-use crate::managers::{npm, yarn};
+use crate::managers::{self, npm, yarn};
 use crate::paths;
 use crate::undo::{self, Setting};
 use crate::version::Version;
@@ -59,7 +59,13 @@ fn yarn_runs_scripts() -> Result<bool> {
 
 /// `automatic`: for `install_scripts.block`, not asked for by a click.
 fn block(id: &str, search: &OsStr, automatic: bool) -> Result<String> {
-    let allowed = |cfg: &Config| !automatic || cfg.install_scripts.block;
+    let allowed = |cfg: &Config, _: &[&str]| !automatic || cfg.install_scripts.block;
+    if let Some(why) = managers::overridden(match id {
+        "npm" => &["NPM_CONFIG_IGNORE_SCRIPTS"],
+        _ => &["YARN_ENABLE_SCRIPTS"],
+    }) {
+        bail!("{why}");
+    }
     match id {
         "npm" => {
             let npm = exec::find("npm", search).context("npm is not installed")?;

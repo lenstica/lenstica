@@ -39,6 +39,7 @@ const SPEC: Spec = Spec {
     setting: KEY,
     bare_unit: DAY,
     backup: false,
+    overrides: &["POETRY_SOLVER_MIN_RELEASE_AGE"],
 };
 
 impl Manager for Poetry {

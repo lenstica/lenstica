@@ -325,6 +325,40 @@ fn an_unusual_file_is_left_as_it_is() {
     assert_eq!(action("bun"), "changed", "{outcomes:#}");
 }
 
+/// What a check does by itself never lowers a stronger setting, even one that
+/// something else hides; and a value npm is given another way is left alone.
+#[cfg(unix)]
+#[test]
+fn a_stronger_setting_is_never_lowered_by_itself() {
+    let sb = Sandbox::new("undo-stronger");
+    sb.write_config(&BASE_CONFIG.replace("auto_apply = false", "auto_apply = true"));
+    let npmrc = sb.manager_file(Fake::Npm);
+    write(&npmrc, "min-release-age=14\n");
+    // An npm that reports 1, as with a project's or an administrator's setting.
+    let npm = sb.bin.join("npm");
+    let script = read(&npm).replace("echo \"${value:-undefined}\"", "echo 1");
+    std::fs::write(&npm, script).unwrap();
+    sb.run(&["check", "package-managers", "--offline"]);
+    assert_eq!(read(&npmrc), "min-release-age=14\n");
+    // Asked for, it is set.
+    sb.run(&["apply", "npm"]);
+    assert_eq!(read(&npmrc), "min-release-age=7\n");
+}
+
+/// A backup Lenstica did not make is not its to remove.
+#[cfg(unix)]
+#[test]
+fn someone_elses_backup_stays() {
+    let sb = Sandbox::new("undo-backup");
+    let npmrc = sb.manager_file(Fake::Npm);
+    write(&npmrc, "a=1\n");
+    write(&backup(&npmrc), "a=1\n");
+    sb.run(&["apply", "npm"]).ok();
+    undo(&sb, &[]);
+    assert_eq!(read(&npmrc), "a=1\n");
+    assert!(backup(&npmrc).exists());
+}
+
 /// What npm and pip themselves would have dropped.
 #[cfg(unix)]
 #[test]

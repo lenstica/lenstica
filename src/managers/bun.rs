@@ -28,6 +28,7 @@ const SPEC: Spec = Spec {
     setting: "install.minimumReleaseAge",
     bare_unit: 1,
     backup: true,
+    overrides: &[],
 };
 
 impl Manager for Bun {

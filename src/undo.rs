@@ -228,7 +228,7 @@ enum Plan {
 impl Change {
     /// What was there before, as a person reads it; `None` when it was not set.
     pub fn before(&self) -> Option<&str> {
-        first(&self.before)
+        first(&self.before).map(|v| if v.is_empty() { "(empty)" } else { v })
     }
 
     fn plan(&self) -> Result<Plan> {
@@ -324,29 +324,33 @@ pub fn changes() -> Vec<Change> {
 }
 
 /// Set `setting` to `value`, as its file at `path` writes it, after keeping
-/// what was there. Not if the settings no longer have it `allowed`: they may
-/// have changed since the caller read them.
+/// what was there. Not if that isn't `allowed`, given the settings, which may
+/// have changed since the caller read them, and the values the file has now.
 pub fn set(
     setting: Setting,
     path: &Path,
     value: &str,
-    allowed: impl FnOnce(&Config) -> bool,
+    allowed: impl FnOnce(&Config, &[&str]) -> bool,
 ) -> Result<()> {
     system::exclusive(LOCK, || {
         let (name, key) = setting.names();
-        if !allowed(&Config::load()?) {
-            bail!("{name}'s {key} is to be left alone now");
-        }
         let file = files::resolve(path)?;
         let shown = || format!("{} was left as it is", paths::tilde(&file));
         let keys = setting.keys(path);
         let read = files::read_optional(&file)?;
         let text = read.as_deref().unwrap_or_default();
         let now = values(&keys, text).with_context(shown)?;
+        let held: Vec<&str> = now.iter().flatten().map(|v| unquote(v)).collect();
+        if !allowed(&Config::load()?, &held) {
+            bail!("{name}'s {key} is to be left as it is");
+        }
         // The first key, and the others where they are used already.
         let wanted: Values = (now.iter().enumerate())
             .map(|(i, v)| (i == 0 || v.is_some()).then(|| value.to_string()))
             .collect();
+        if now == wanted {
+            return Ok(());
+        }
         let new = with(&keys, text, &now, &wanted, &[]).with_context(shown)?;
         // Lenstica changing its own value (another age) keeps the first one; a
         // value someone set since then is what there was before.
@@ -523,10 +527,13 @@ fn put_back(
     read: &str,
     new: Option<String>,
 ) -> Result<Outcome> {
-    write(&change.file, Some(read), || match new {
-        Some(new) => files::replace(&change.file, &new),
+    write(&change.file, Some(read), || match &new {
+        Some(new) => files::rewrite(&change.file, new),
         None => files::remove(&change.file),
     })?;
+    if change.setting.backup() {
+        files::drop_backup(&change.file, new.as_deref().unwrap_or_default());
+    }
     // Nothing sets it again in between: that takes the lock held here.
     forget(change)?;
     Ok(Outcome::Undone {

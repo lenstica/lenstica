@@ -108,7 +108,7 @@ fn write_env_file(automatic: bool) -> Result<String> {
     if env_file_sets_var(&src) {
         return Ok(format!("{VAR} is already set in {}", paths::tilde(&path)));
     }
-    let allowed = |cfg: &Config| !automatic || cfg.homebrew.no_auto_update;
+    let allowed = |cfg: &Config, _: &[&str]| !automatic || cfg.homebrew.no_auto_update;
     undo::set(Setting::HomebrewUpdates, &path, "1", allowed)?;
     Ok(format!(
         "Homebrew: set {VAR}=1 in {}; new versions now arrive only with `brew update`",

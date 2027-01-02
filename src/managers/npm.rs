@@ -32,6 +32,7 @@ const SPEC: Spec = Spec {
     setting: KEY,
     bare_unit: DAY,
     backup: false,
+    overrides: &["NPM_CONFIG_MIN_RELEASE_AGE"],
 };
 
 impl Manager for Npm {

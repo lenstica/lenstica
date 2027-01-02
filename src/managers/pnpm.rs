@@ -49,6 +49,11 @@ const SPEC: Spec = Spec {
     setting: "minimumReleaseAge",
     bare_unit: MINUTE,
     backup: false,
+    overrides: &[
+        "PNPM_CONFIG_MINIMUM_RELEASE_AGE",
+        "NPM_CONFIG_MINIMUM_RELEASE_AGE",
+        "PNPM_CONFIG_HOME",
+    ],
 };
 
 impl Manager for Pnpm {

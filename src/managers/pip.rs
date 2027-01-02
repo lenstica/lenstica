@@ -22,6 +22,7 @@ const SPEC: Spec = Spec {
     setting: KEY,
     bare_unit: DAY,
     backup: false,
+    overrides: &["PIP_UPLOADED_PRIOR_TO", "PIP_CONFIG_FILE"],
 };
 
 impl Manager for Pip {
@@ -65,9 +66,16 @@ impl Manager for Pip {
     fn read(&self, tool: &Tool, ctx: &Ctx) -> Result<Option<String>> {
         cli_get(tool, ctx, &["config", "get", KEY], Some("No such key"))
     }
+    /// On macOS pip prefers a `pip` folder in `$XDG_DATA_HOME`.
     fn refuses(&self) -> Option<String> {
-        std::env::var_os("PIP_CONFIG_FILE")
-            .filter(|f| !f.is_empty())
-            .map(|_| format!("PIP_CONFIG_FILE is set: set {KEY} in that file by hand"))
+        let data = std::env::var_os("XDG_DATA_HOME").filter(|d| !d.is_empty());
+        let elsewhere = cfg!(target_os = "macos")
+            && data.is_some_and(|d| PathBuf::from(d).join("pip").is_dir());
+        if elsewhere {
+            return Some(format!(
+                "pip reads $XDG_DATA_HOME/pip/pip.conf: set {KEY} there by hand"
+            ));
+        }
+        super::overridden(SPEC.overrides)
     }
 }

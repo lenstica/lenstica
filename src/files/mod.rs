@@ -14,7 +14,7 @@ mod yaml;
 
 pub use ini::{ini_check, ini_get, ini_literal, ini_put, ini_section_at};
 pub use io::{
-    read_backup, read_json, read_optional, remove, replace, resolve, rewrite, unique_suffix,
+    drop_backup, read_backup, read_json, read_optional, remove, resolve, rewrite, unique_suffix,
     write_atomic, write_state,
 };
 pub use jsonc::jsonc_to_json;

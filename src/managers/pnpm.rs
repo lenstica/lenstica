@@ -49,6 +49,11 @@ const SPEC: Spec = Spec {
     setting: "minimumReleaseAge",
     bare_unit: MINUTE,
     backup: false,
+    overrides: &[
+        "PNPM_CONFIG_MINIMUM_RELEASE_AGE",
+        "NPM_CONFIG_MINIMUM_RELEASE_AGE",
+        "PNPM_CONFIG_HOME",
+    ],
 };
 
 impl Manager for Pnpm {
@@ -66,6 +71,9 @@ impl Manager for Pnpm {
         } else {
             Key::Ini(None, INI_KEY)
         }]
+    }
+    fn reads_what_counts(&self) -> bool {
+        true
     }
     fn read(&self, tool: &Tool, ctx: &Ctx) -> Result<Option<String>> {
         cli_get(tool, ctx, &["config", "get", key(tool)], None)

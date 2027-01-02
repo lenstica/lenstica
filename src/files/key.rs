@@ -27,6 +27,9 @@ impl Key {
     /// An error when the key is not read or changed safely in `src`, as it is
     /// written there.
     pub fn check(self, src: &str) -> Result<()> {
+        if src.starts_with('\u{feff}') {
+            bail!("the file starts with a byte order mark");
+        }
         match self {
             Self::Ini(section, key) => ini_check(src, section, key),
             Self::Yaml(key) => yaml_check(src, key),
@@ -85,7 +88,8 @@ fn env_value<'a>(line: &'a str, name: &str) -> Option<&'a str> {
 }
 
 fn env_put(src: &str, name: &str, value: Option<&str>) -> String {
-    let mut wanted = value.map(|v| format!("{name}={v}\n"));
+    let newline = if src.contains("\r\n") { "\r\n" } else { "\n" };
+    let mut wanted = value.map(|v| format!("{name}={v}{newline}"));
     let mut text = String::new();
     for line in src.split_inclusive('\n') {
         if env_value(line, name).is_none() {
@@ -96,7 +100,7 @@ fn env_put(src: &str, name: &str, value: Option<&str>) -> String {
     }
     if let Some(wanted) = wanted {
         if !text.is_empty() && !text.ends_with('\n') {
-            text.push('\n');
+            text.push_str(newline);
         }
         text.push_str(&wanted);
     }
@@ -144,6 +148,9 @@ mod tests {
                 "\"1 day\"",
             ),
             (ENV, "A=1\nHOMEBREW_NO_AUTO_UPDATE=0\nB=2\n", "1", "0"),
+            (ENV, "A=1\r\nHOMEBREW_NO_AUTO_UPDATE=0\r\n", "1", "0"),
+            // Empty is not the same as absent: to npm, `ignore-scripts=` is on.
+            (NPM, "a=1\nmin-release-age=\nb=2\n", "7", ""),
         ] {
             assert_eq!(key.get(src).unwrap().as_deref(), Some(back));
             let changed = key.put(src, Some(set), false).unwrap();

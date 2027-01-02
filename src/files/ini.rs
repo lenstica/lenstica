@@ -45,7 +45,7 @@ pub fn ini_get(src: &str, section: Option<&str>, key: &str) -> Option<String> {
         .filter(|v| !v.is_empty())
 }
 
-/// The same as the file writes it, quotes included.
+/// The same as the file writes it, quotes included, and empty when it is.
 pub fn ini_literal(src: &str, section: Option<&str>, key: &str) -> Option<String> {
     let mut current = None;
     let mut found = None;
@@ -58,7 +58,7 @@ pub fn ini_literal(src: &str, section: Option<&str>, key: &str) -> Option<String
             found = Some(value.to_string());
         }
     }
-    found.filter(|v| !v.is_empty())
+    found
 }
 
 /// The line `section`'s heading is on.
@@ -84,6 +84,12 @@ pub fn ini_check(src: &str, section: Option<&str>, key: &str) -> Result<()> {
             bail!("{key} or the line after it is indented");
         }
         ours = false;
+        if indented && heading(line).is_some() {
+            bail!("a section's heading is indented");
+        }
+        if section.is_none() && content.split([';', '#']).next().map(str::trim) == Some(key) {
+            bail!("{key} has no value");
+        }
         if let Some(name) = heading(line) {
             current = Some(name);
             ours = section.is_some() && current == section;
@@ -224,11 +230,14 @@ mod tests {
             "[install]\nb =\n  a = 1\n",
             "[install]\na = 1\n[install]\nb = 1\n",
             "[install]\na = 1\nA = 2\n",
+            "[global]\nb = 1\n  [install]\na = 1\n",
         ] {
             assert!(!pip(src), "{src}");
         }
         assert!(ini_check("  a=1\nb=2\n", None, "a").is_ok());
         assert!(ini_check("a=1\na=2\n", None, "a").is_err());
+        // To npm, on.
+        assert!(ini_check("a ; on\n", None, "a").is_err());
     }
 
     #[test]

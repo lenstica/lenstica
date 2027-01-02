@@ -32,6 +32,7 @@ const SPEC: Spec = Spec {
     setting: KEY,
     bare_unit: MINUTE,
     backup: true,
+    overrides: &["YARN_NPM_MINIMAL_AGE_GATE"],
 };
 
 impl Manager for Yarn {

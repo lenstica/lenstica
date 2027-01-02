@@ -42,6 +42,10 @@ const SPEC: Spec = Spec {
     setting: "registry.global-min-publish-age",
     bare_unit: DAY,
     backup: true,
+    overrides: &[
+        "CARGO_REGISTRY_GLOBAL_MIN_PUBLISH_AGE",
+        "CARGO_REGISTRIES_CRATES_IO_MIN_PUBLISH_AGE",
+    ],
 };
 
 impl Manager for Cargo {

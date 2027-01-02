@@ -102,7 +102,7 @@ appear; see [Writing lenses](writing-lenses.md).
 |------|-------|
 | Settings | `~/.config/lenstica/lenstica.toml` (`$XDG_CONFIG_HOME`, `LENSTICA_CONFIG`) |
 | Results and caches | `~/.local/state/lenstica/` (`$XDG_STATE_HOME`) |
-| Backups of files Lenstica edits directly | `<name>.lenstica-backup`, next to the file, made once |
+| Backups of files Lenstica edits, but for npm's, pnpm's, pip's and Poetry's | `<name>.lenstica-backup`, next to the file, made once |
 | What it changed in your tools, to undo | `~/.local/state/lenstica/changes.json` |
 | Agent skill | `~/.claude/skills/lenstica/SKILL.md` (only when you install it) |
 | Login item | see [Start at login](app.md#start-at-login) |
@@ -128,12 +128,14 @@ left it.
 What to know:
 
 - Lenstica sets and undoes a value by changing that one line in the tool's own
-  file, and runs none of the tools, so this works after one is uninstalled.
-  Nothing else in the file changes; only a comment beside the value is lost.
+  file, so undoing works after the tool is uninstalled. The other settings and
+  comments stay; a comment beside the value is lost, and blank lines around it
+  may be.
 - It leaves a file alone, and says so, when it can't be sure to read it as the
-  tool does: the setting twice, over several lines, or a YAML file that is all
-  indented. Undoing also stops when the file has moved since, for example to
-  another linked folder.
+  tool does (the setting twice or over several lines, or YAML beyond plain
+  `name: value` lines), or when an environment variable such as
+  `NPM_CONFIG_MIN_RELEASE_AGE` takes its place. Undoing also stops when the file
+  has moved since, for example to another linked folder.
 - Only the value and the file it is in are kept, not a copy of the file, as
   `.npmrc` can hold tokens.
 - npm's and Yarn's install scripts share one switch (`install_scripts.block`):
@@ -146,7 +148,7 @@ What to know:
   isn't listed.
 - By name means in every file Lenstica changed for that setting; the window's
   button undoes the one file its row shows.
-- A file Lenstica edits directly also has its `.lenstica-backup`, which goes
+- Files other than npm's, pnpm's, pip's and Poetry's also have a `.lenstica-backup`, which goes
   once the file is the original again. Invisible characters removed from an
   agent's instructions come back from that backup by hand.
 
@@ -173,5 +175,6 @@ What to know:
   one added well before the last change can be missed.
 - **Yarn Classic** (1.x) has no age gate; Lenstica still writes
   `~/.yarnrc.yml`, which projects on Yarn 4.10+ read.
-- Files Lenstica edits directly are backed up once as `<name>.lenstica-backup`.
+- Files Lenstica edits are backed up once as `<name>.lenstica-backup`, but for
+  npm's, pnpm's, pip's and Poetry's, where it keeps only the value it changed.
 - `LENSTICA_DEBUG=1 lenstica tray` logs each action the window sends.

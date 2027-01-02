@@ -39,6 +39,7 @@ const SPEC: Spec = Spec {
     setting: KEY,
     bare_unit: DAY,
     backup: false,
+    overrides: &["POETRY_SOLVER_MIN_RELEASE_AGE"],
 };
 
 impl Manager for Poetry {
@@ -50,6 +51,9 @@ impl Manager for Poetry {
     }
     fn keys(&self, _file: &Path) -> Vec<Key> {
         vec![Key::Toml(&["solver", "min-release-age"])]
+    }
+    fn reads_what_counts(&self) -> bool {
+        true
     }
     fn read(&self, tool: &Tool, ctx: &Ctx) -> Result<Option<String>> {
         cli_get(tool, ctx, &["config", KEY], None)

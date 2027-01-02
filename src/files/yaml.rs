@@ -47,36 +47,24 @@ pub fn yaml_literal_top(src: &str, key: &str) -> Option<String> {
         .filter(|v| !v.is_empty() && v != "null" && v != "~")
 }
 
-/// Replace (or append) `key: value` at the top level, dropping any indented
-/// block that belonged to a previous value of the key. A comment on the
-/// replaced line described the old value and goes with it; the file's line
-/// endings stay.
+/// Replace (or append) `key: value` at the top level, in a file [`yaml_check`]
+/// accepts. A comment on the replaced line described the old value and goes
+/// with it; the file's line endings stay.
 pub fn yaml_set_top(src: &str, key: &str, value: &str) -> String {
+    let mut wanted = Some(format!("{key}: {value}"));
     let mut out: Vec<String> = Vec::new();
-    let mut replaced = false;
-    let mut skipping_block = false;
     for line in src.lines() {
-        if skipping_block {
-            if line.starts_with(' ') || line.starts_with('\t') {
-                continue;
-            }
-            skipping_block = false;
-        }
         if yaml_key_value(line, key).is_some() {
-            if !replaced {
-                out.push(format!("{key}: {value}"));
-                replaced = true;
-            }
-            skipping_block = true;
-            continue;
+            out.extend(wanted.take());
+        } else {
+            out.push(line.to_string());
         }
-        out.push(line.to_string());
     }
-    if !replaced {
+    if wanted.is_some() {
         while out.last().is_some_and(|l| l.trim().is_empty()) {
             out.pop();
         }
-        out.push(format!("{key}: {value}"));
+        out.extend(wanted);
     }
     let newline = if src.contains("\r\n") { "\r\n" } else { "\n" };
     let mut text = out.join(newline);
@@ -93,8 +81,8 @@ pub fn yaml_remove_top(src: &str, key: &str) -> String {
 }
 
 /// An error when the file or `key` is written in a way that is not read or
-/// changed safely here: all of it indented or in braces, several documents,
-/// or the key more than once, over several lines or not a plain value.
+/// changed safely here: anything but plain `name: value` lines at the top, or
+/// the key more than once, over several lines or not a plain value.
 pub fn yaml_check(src: &str, key: &str) -> Result<()> {
     let (mut started, mut values, mut ours) = (false, 0, false);
     for line in src.lines() {
@@ -103,15 +91,19 @@ pub fn yaml_check(src: &str, key: &str) -> Result<()> {
             continue;
         }
         let indented = line.starts_with([' ', '\t']);
-        if (!started && (indented || content.starts_with(['{', '[', '%'])))
-            || (!indented && matches!(content, "---" | "..."))
-        {
+        let in_list = content == "-" || content.starts_with("- ");
+        if ours && (indented || in_list) {
+            bail!("{key} is written over several lines");
+        }
+        let plain = if indented || in_list {
+            started
+        } else {
+            plain_entry(content)
+        };
+        if !plain {
             bail!("the file is not a plain list of settings");
         }
         started = true;
-        if ours && (indented || content.starts_with("- ")) {
-            bail!("{key} is written over several lines");
-        }
         let value = yaml_key_value(line, key).map(strip_yaml_comment);
         ours = value.is_some();
         values += usize::from(ours);
@@ -123,6 +115,28 @@ pub fn yaml_check(src: &str, key: &str) -> Result<()> {
         bail!("{key} is set more than once");
     }
     Ok(())
+}
+
+/// Whether a line is `name: value`, its name written out: no marker, tag,
+/// anchor, merge or escape, which could stand for another name.
+fn plain_entry(line: &str) -> bool {
+    let (quoted, name) = match line.strip_prefix(['"', '\'']) {
+        Some(rest) => (true, rest),
+        None => (false, line),
+    };
+    let end = name
+        .find(|c: char| !(c.is_ascii_alphanumeric() || "_-./@".contains(c) || (quoted && c == ':')))
+        .unwrap_or(name.len());
+    let rest = &name[end..];
+    let rest = if quoted {
+        rest.strip_prefix(['"', '\'']).unwrap_or_default()
+    } else {
+        rest
+    };
+    let value = rest.trim_start().strip_prefix(':');
+    end > 0
+        && !line.starts_with("---")
+        && value.is_some_and(|v| v.is_empty() || v.starts_with([' ', '\t']))
 }
 
 #[cfg(test)]
@@ -148,6 +162,7 @@ mod tests {
             "",
             "# mine\n---\na: 1\nb:\n  - c\nd: |\n  a: 2\n",
             "b:\n- c\na: \"1\" # one\n",
+            "'@x/y': 1\n'@x:registry': z\n\"b\": 2\na: 1\n# end\n",
         ] {
             assert!(yaml_check(src, "a").is_ok(), "{src}");
         }
@@ -160,6 +175,13 @@ mod tests {
             "a: |\n  1\n",
             "a: &x 1\n",
             "b: 1\n---\na: 1\n",
+            "b: 1\n... # end\n",
+            "--- {a: 1}\n",
+            "\"\\u0061\": 1\n",
+            "!!str a: 1\n",
+            "<<: *x\n",
+            "? a\n: 1\n",
+            "b: {\n}\n",
         ] {
             assert!(yaml_check(src, "a").is_err(), "{src}");
         }

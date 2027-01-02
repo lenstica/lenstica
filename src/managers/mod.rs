@@ -16,7 +16,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
-use anyhow::{Result, anyhow, bail};
+use anyhow::{Result, bail};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
@@ -143,6 +143,8 @@ pub struct Spec {
     /// Whether a changed file keeps a backup beside it: not for those Lenstica
     /// used to change with the manager's own command, as `.npmrc` can hold a token.
     pub backup: bool,
+    /// Environment variables that take the place of the setting or its file.
+    pub overrides: &'static [&'static str],
 }
 
 pub struct Tool {
@@ -157,6 +159,15 @@ pub enum Gate {
     TooOld,
     /// Supported, with something the user should know.
     Note(String),
+}
+
+/// Says so when one of these environment variables is set, in any case.
+pub(crate) fn overridden(names: &[&str]) -> Option<String> {
+    std::env::vars_os()
+        .filter(|(_, value)| !value.is_empty())
+        .map(|(name, _)| name.to_string_lossy().into_owned())
+        .find(|name| names.iter().any(|n| n.eq_ignore_ascii_case(name)))
+        .map(|name| format!("{name} is set, and is used instead of the file Lenstica changes"))
 }
 
 pub trait Manager: Send + Sync {
@@ -183,7 +194,11 @@ pub trait Manager: Send + Sync {
     }
     /// Why the user's file is not the one to change, when it isn't.
     fn refuses(&self) -> Option<String> {
-        None
+        overridden(self.spec().overrides)
+    }
+    /// Whether [`Manager::read`] gives the value in force, whatever sets it.
+    fn reads_what_counts(&self) -> bool {
+        false
     }
 
     fn gate(&self, version: Option<Version>) -> Gate {
@@ -421,6 +436,13 @@ pub fn inspect(m: &dyn Manager, tool: &Tool, ctx: &Ctx) -> ManagerStatus {
         Gate::Note(note) => status.note = Some(note),
         Gate::Supported => {}
     }
+    if !m.reads_what_counts()
+        && let Some(why) = m.refuses()
+    {
+        status.state = State::Error;
+        status.detail = Some(why);
+        return status;
+    }
     match m.read(tool, ctx) {
         Err(e) => {
             status.state = State::Error;
@@ -497,22 +519,27 @@ pub fn apply(m: &dyn Manager, ctx: &Ctx, mode: Mode, dry_run: bool) -> Option<Ou
     let from = before.current.clone();
     let action = if !wanted {
         Action::Unchanged
+    } else if let Some(error) = m.refuses() {
+        Action::Failed { error }
     } else if dry_run {
         Action::WouldChange { from, to: target }
     } else {
-        // Problems are fixed without being asked only while `auto_apply` is on.
-        let allowed = |cfg: &Config| {
-            cfg.is_enabled(m.spec().id) && (mode == Mode::Exact || cfg.monitor.auto_apply)
+        // Problems are fixed without being asked only while `auto_apply` is on,
+        // and never by replacing a value that is stronger, or not understood.
+        let weaker = |value: &&str| {
+            parse_age(value, m.spec().bare_unit, ctx.now)
+                .is_some_and(|secs| secs <= i64::from(ctx.days) * DAY)
         };
-        let set = match m.refuses() {
-            Some(why) => Err(anyhow!(why)),
-            None => undo::set(
-                Setting::Cooldown(m.spec().id),
-                &m.location(&tool),
-                &m.literal(&target),
-                allowed,
-            ),
+        let allowed = |cfg: &Config, held: &[&str]| {
+            cfg.is_enabled(m.spec().id)
+                && (mode == Mode::Exact || (cfg.monitor.auto_apply && held.iter().all(weaker)))
         };
+        let set = undo::set(
+            Setting::Cooldown(m.spec().id),
+            &m.location(&tool),
+            &m.literal(&target),
+            allowed,
+        );
         match set {
             Err(e) => Action::Failed {
                 error: format!("{e:#}"),
@@ -524,9 +551,10 @@ pub fn apply(m: &dyn Manager, ctx: &Ctx, mode: Mode, dry_run: bool) -> Option<Ou
                 } else {
                     Action::Failed {
                         error: format!(
-                            "wrote {target}, but {} now reports {}",
+                            "wrote {target}, but {} now reports {}{}",
                             m.spec().name,
-                            after.current.as_deref().unwrap_or("nothing")
+                            after.current.as_deref().unwrap_or("nothing"),
+                            after.detail.map_or_else(String::new, |d| format!(" ({d})"))
                         ),
                     }
                 }

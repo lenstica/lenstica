@@ -29,6 +29,7 @@ const SPEC: Spec = Spec {
     setting: "exclude-newer",
     bare_unit: DAY,
     backup: true,
+    overrides: &["UV_EXCLUDE_NEWER", "UV_CONFIG_FILE", "UV_NO_CONFIG"],
 };
 
 impl Manager for Uv {

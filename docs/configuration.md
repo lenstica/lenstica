@@ -102,7 +102,7 @@ appear; see [Writing lenses](writing-lenses.md).
 |------|-------|
 | Settings | `~/.config/lenstica/lenstica.toml` (`$XDG_CONFIG_HOME`, `LENSTICA_CONFIG`) |
 | Results and caches | `~/.local/state/lenstica/` (`$XDG_STATE_HOME`) |
-| Backups of files Lenstica edits | `<name>.lenstica-backup`, next to the file, made once |
+| Backups of files Lenstica edits directly | `<name>.lenstica-backup`, next to the file, made once |
 | Agent skill | `~/.claude/skills/lenstica/SKILL.md` (only when you install it) |
 | Login item | see [Start at login](app.md#start-at-login) |
 

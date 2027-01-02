@@ -21,6 +21,9 @@ malicious and vulnerable packages, exposed credentials, poisoned AI-agent
 instructions and services other devices on your network can reach, and keeps
 your package managers from installing versions that are only days old.
 
+> **Lenstica is an alpha**: it will change, and some things may break.
+> Please [report](https://github.com/lenstica/lenstica/issues) what does.
+
 Each check is a **lens** that looks for one kind of risk. Findings appear in
 the menu bar, the window, the CLI and your AI agent, each with a remedy and
 often a one-click fix.
@@ -36,7 +39,7 @@ often a one-click fix.
 | **Inventory** | Lists what is on your machine: signed-in accounts (names only, never keys), repositories, apps with the permissions each holds (Full Disk Access, Accessibility, Screen Recording… on macOS; Flatpak sandboxes on Linux), containers, virtual machines, and editor and browser extensions, each with the findings about it |
 | **Package cooldown** | Sets a minimum release age (7 days by default) in npm, pnpm, Yarn, Bun, uv, pip, Poetry and Cargo, and restores it if something resets it ([why](#why-a-cooldown)) |
 | **Software ages** | Flags package managers, Homebrew formulae and casks, Rust toolchains and Node.js releases that are too new |
-| **One-click fixes** | Fixes findings from the menu or the CLI, and backs up every file it edits |
+| **One-click fixes** | Fixes findings from the menu or the CLI |
 | **Your own lenses** | Runs your own checks: a Rust crate, any CLI that prints JSON, or gitleaks, osv-scanner and trufflehog |
 | **Local first** | Runs on your machine, with no account and no telemetry |
 
@@ -65,7 +68,10 @@ uses from each.
 Download the app for macOS, Windows or Linux from
 [lenstica.com](https://lenstica.com/#download) or the
 [releases](https://github.com/lenstica/lenstica/releases), and open it.
-It updates itself, installing each new release once it has been out for
+The Mac app is signed and notarized. The Windows app isn't signed yet: if
+SmartScreen stops it, choose More info, then Run anyway.
+
+The app updates itself, installing each new release once it has been out for
 your cooldown, as it asks of your packages. For Linux servers and CI there is
 also the CLI alone, `lenstica-cli_<version>_linux_<arch>.tar.gz`.
 
@@ -154,8 +160,9 @@ Lenstica can hand its findings to Claude Code and other coding agents:
 Lenstica has no account and no telemetry. It sends only what it needs to look
 things up:
 
-- Names and versions of public packages, to their registries
-- Versions of installed software, to their release sites, to date them
+- Names of packages, with the version for PyPI, to npm, PyPI and crates.io
+- Names and versions of installed software, to their release sites, to date
+  them
 - Only if you turn on the `vulnerabilities` lens: package names and
   versions to OSV.dev
 - Only if you turn on the `aikido-malware` lens: a download of Aikido's
@@ -166,10 +173,18 @@ things up:
 It never sends:
 
 - Package names to Aikido
-- Anything about private-registry, git or local dependencies
+- Anything about a lockfile's git or local dependencies
 - Secret values, which it never stores, logs, shows or puts in prompts
 - What is on your machine: its list of accounts, repositories, apps,
   containers, virtual machines and extensions stays on it
+
+**Private packages:** Lenstica skips the ones it recognises by the registry in
+their lockfile. Yarn 2+ and pnpm lockfiles don't always name it, and Lenstica
+doesn't check it for globally installed packages, so those may be looked up as
+if they were public ([#30](https://github.com/lenstica/lenstica/issues/30)).
+Until that is fixed, add such a package by its full name
+(`@yourcompany/package`) to `audit.ignore` in the settings: the package lenses
+then neither look it up nor check it.
 
 ## Documentation
 

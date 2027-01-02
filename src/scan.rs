@@ -14,8 +14,8 @@ use walkdir::WalkDir;
 
 use crate::config::Config;
 use crate::duration::{humanize, parse_age};
-use crate::exec;
 use crate::files;
+use crate::git::{self, Checkout};
 use crate::managers::{self, ManagerId};
 use crate::paths::tilde;
 use lenstica_lens::Exclude;
@@ -234,7 +234,7 @@ pub struct Roots {
     pub label: String,
 }
 
-pub fn roots(cfg: &Config, base: Vec<PathBuf>, search: &OsStr) -> Roots {
+pub fn roots(cfg: &Config, base: Vec<PathBuf>) -> Roots {
     let exclude = cfg.exclude();
     let mut paths: Vec<PathBuf> = base.into_iter().filter(|p| !exclude.skips(p)).collect();
     let configured = paths
@@ -244,7 +244,7 @@ pub fn roots(cfg: &Config, base: Vec<PathBuf>, search: &OsStr) -> Roots {
         .join(", ");
     let mut worktrees = 0;
     if cfg.scan.worktrees {
-        for repo in repositories(&paths, cfg.scan.max_depth, search) {
+        for repo in repositories(&paths, cfg.scan.max_depth) {
             let Some(main) = &repo.worktree_of else {
                 continue;
             };
@@ -279,7 +279,7 @@ pub struct Repo {
 
 /// Every repository under `roots` and every worktree of each, ignoring
 /// `scan.exclude` (so settings can list what is left out, too).
-pub fn repositories(roots: &[PathBuf], max_depth: usize, search: &OsStr) -> Vec<Repo> {
+pub fn repositories(roots: &[PathBuf], max_depth: usize) -> Vec<Repo> {
     let repos = find_repos(roots, max_depth);
     let mut out: Vec<Repo> = repos
         .iter()
@@ -289,7 +289,7 @@ pub fn repositories(roots: &[PathBuf], max_depth: usize, search: &OsStr) -> Vec<
         })
         .collect();
     let mut seen: BTreeSet<PathBuf> = repos.iter().cloned().collect();
-    for (main, wt) in worktrees_of(&repos, search) {
+    for (main, wt) in worktrees_of(&repos) {
         if seen.insert(wt.clone()) {
             out.push(Repo {
                 path: wt,
@@ -325,8 +325,7 @@ fn find_repos(roots: &[PathBuf], max_depth: usize) -> Vec<PathBuf> {
             });
         while let Some(entry) = walker.next() {
             let Ok(entry) = entry else { continue };
-            // `.git` is a directory in a main checkout and a file in a linked worktree.
-            if entry.path().join(".git").exists() {
+            if git::is_checkout(entry.path()) {
                 repos.push(entry.into_path());
                 walker.skip_current_dir();
             }
@@ -336,11 +335,8 @@ fn find_repos(roots: &[PathBuf], max_depth: usize) -> Vec<PathBuf> {
 }
 
 /// (main checkout, worktree) for every linked worktree of `repos`.
-fn worktrees_of(repos: &[PathBuf], search: &OsStr) -> Vec<(PathBuf, PathBuf)> {
-    let Some(git) = exec::find("git", search) else {
-        return Vec::new();
-    };
-    // git prints paths its own way: forward slashes on Windows, symbolic links
+fn worktrees_of(repos: &[PathBuf]) -> Vec<(PathBuf, PathBuf)> {
+    // git keeps paths its own way: forward slashes on Windows, symbolic links
     // resolved. One that is a repository found here is given as found, so it
     // compares equal to the roots and exclusions it was found from.
     let known: Vec<(PathBuf, &PathBuf)> = repos
@@ -360,27 +356,14 @@ fn worktrees_of(repos: &[PathBuf], search: &OsStr) -> Vec<(PathBuf, PathBuf)> {
         if seen.contains(repo) {
             continue;
         }
-        let dir = repo.to_string_lossy().into_owned();
-        let Ok(out) = exec::run(
-            &git,
-            &["-C", &dir, "worktree", "list", "--porcelain"],
-            search,
-        ) else {
+        let Some(checkout) = Checkout::at(repo) else {
             continue;
         };
-        if !out.success {
-            continue;
-        }
-        // The first entry is always the main checkout.
-        let mut main: Option<PathBuf> = None;
-        for line in out.stdout.lines() {
-            let Some(path) = line.strip_prefix("worktree ") else {
-                continue;
-            };
-            let path = as_found(PathBuf::from(path));
-            let main = main.get_or_insert_with(|| path.clone()).clone();
-            if seen.insert(path.clone()) && path != main && path.is_dir() {
-                found.push((main, path));
+        let main = as_found(checkout.main().to_path_buf());
+        seen.insert(main.clone());
+        for path in checkout.worktrees().into_iter().map(as_found) {
+            if seen.insert(path.clone()) {
+                found.push((main.clone(), path));
             }
         }
     }
@@ -526,9 +509,8 @@ mod tests {
 
         // Canonical paths: git reports /private/var/... for macOS temp directories.
         let code = base.join("code").canonicalize().unwrap();
-        let search = exec::search_path(&[]);
         let mut cfg = Config::default();
-        let found = roots(&cfg, vec![code.clone()], &search);
+        let found = roots(&cfg, vec![code.clone()]);
         assert_eq!(found.paths.len(), 3, "{:?}", found.paths);
         assert!(
             found.label.ends_with("+ 2 git worktrees"),
@@ -544,10 +526,10 @@ mod tests {
 
         // Leaving out the main checkout leaves out its worktrees, wherever they are.
         cfg.scan.exclude = vec![code.join("app").to_string_lossy().into_owned()];
-        let left = roots(&cfg, vec![code.clone()], &search);
+        let left = roots(&cfg, vec![code.clone()]);
         assert_eq!(left.paths, vec![code.clone()], "{:?}", left.paths);
         assert!(scan(&left.paths, &cfg.exclude(), 6, 7 * DAY, Utc::now()).is_empty());
-        let listed = repositories(std::slice::from_ref(&code), 6, &search);
+        let listed = repositories(std::slice::from_ref(&code), 6);
         assert_eq!(listed.len(), 3, "{listed:?}");
         assert_eq!(listed.iter().filter(|r| r.worktree_of.is_some()).count(), 2);
         // The same with the folder as configured rather than as git prints it
@@ -555,11 +537,8 @@ mod tests {
         // a worktree's checkout is still the repository that was found.
         let raw = base.join("code");
         cfg.scan.exclude = vec![raw.join("app").to_string_lossy().into_owned()];
-        assert_eq!(
-            roots(&cfg, vec![raw.clone()], &search).paths,
-            vec![raw.clone()]
-        );
-        let listed = repositories(std::slice::from_ref(&raw), 6, &search);
+        assert_eq!(roots(&cfg, vec![raw.clone()]).paths, vec![raw.clone()]);
+        let listed = repositories(std::slice::from_ref(&raw), 6);
         let app = raw.join("app");
         assert!(
             listed
@@ -571,7 +550,7 @@ mod tests {
         cfg.scan.exclude.clear();
 
         cfg.scan.worktrees = false;
-        let plain = roots(&cfg, vec![code], &search);
+        let plain = roots(&cfg, vec![code]);
         assert_eq!(plain.paths.len(), 1);
         assert!(scan(&plain.paths, &Exclude::default(), 6, 7 * DAY, Utc::now()).is_empty());
         fs::remove_dir_all(&base).unwrap();

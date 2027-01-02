@@ -338,7 +338,7 @@ pub(crate) fn project_targets(
             .position(|c| AGENT_DIRS.contains(&c.as_str()))
             .map(|i| rel[i..].to_vec());
         // Config files only count at a repository's top, where the agent reads them.
-        let at_top = || path.parent().is_some_and(|d| d.join(".git").exists());
+        let at_top = || path.parent().is_some_and(crate::git::is_checkout);
         // Logs, images and other files in agent folders are not read as prompts.
         let Some(kind) = kind_of(path) else {
             continue;

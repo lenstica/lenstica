@@ -33,13 +33,13 @@ pub(super) fn git(ctx: &Ctx, found: &mut Found) {
     }
     // A repository can commit as someone else: its own `[user]` in .git/config.
     let cfg = ctx.cfg;
-    let repos = crate::scan::repositories(&cfg.scan_roots(), cfg.scan.max_depth, &ctx.search);
+    let repos = crate::scan::repositories(&cfg.scan_roots(), cfg.scan.max_depth);
     let configs: Vec<(PathBuf, String)> = repos
         .iter()
         .filter(|r| r.worktree_of.is_none())
         .filter_map(|r| {
-            let config = r.path.join(".git").join("config");
-            Some((r.path.clone(), std::fs::read_to_string(config).ok()?))
+            let config = crate::git::read(&r.path, "config")?;
+            Some((r.path.clone(), config))
         })
         .collect();
     found

@@ -5,7 +5,6 @@
 //!
 //! Also the few helpers the package lenses have in common.
 
-use std::ffi::OsStr;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -56,7 +55,7 @@ fn cached<K: PartialEq + Clone, V>(
     Ok(value)
 }
 
-pub fn roots(cfg: &Config, search: &OsStr) -> Arc<Roots> {
+pub fn roots(cfg: &Config) -> Arc<Roots> {
     let key = (
         cfg.scan_roots(),
         cfg.scan.exclude.clone(),
@@ -64,7 +63,7 @@ pub fn roots(cfg: &Config, search: &OsStr) -> Arc<Roots> {
         cfg.scan.max_depth,
     );
     cached(&ROOTS, key, ROOTS_TTL, || {
-        Ok(scan::roots(cfg, cfg.scan_roots(), search))
+        Ok(scan::roots(cfg, cfg.scan_roots()))
     })
     .expect("computing roots cannot fail")
 }

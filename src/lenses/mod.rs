@@ -236,7 +236,7 @@ pub fn live_results<'a>(
 /// Build what a lens sees and hand it to `f`.
 fn with_context<T>(cfg: &Config, id: &str, offline: bool, f: impl FnOnce(&Context) -> T) -> T {
     let ctx = Ctx::new(cfg);
-    let roots = shared::roots(cfg, &ctx.search);
+    let roots = shared::roots(cfg);
     let settings = settings_json(cfg, id);
     let exclude = cfg.exclude();
     let global = cfg.audit.global;

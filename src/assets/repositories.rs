@@ -12,16 +12,15 @@ use super::vocabulary::{FactKey, TagKey};
 pub(super) fn discover(ctx: &Ctx, found: &mut Found) {
     let cfg = ctx.cfg;
     let exclude = cfg.exclude();
-    let repos = crate::scan::repositories(&cfg.scan_roots(), cfg.scan.max_depth, &ctx.search);
+    let repos = crate::scan::repositories(&cfg.scan_roots(), cfg.scan.max_depth);
     for repo in repos.iter().filter(|r| r.worktree_of.is_none()) {
         let worktrees = repos
             .iter()
             .filter(|r| r.worktree_of.as_deref() == Some(repo.path.as_path()))
             .count();
-        let git = repo.path.join(".git");
-        let config = std::fs::read_to_string(git.join("config")).unwrap_or_default();
+        let config = crate::git::read(&repo.path, "config").unwrap_or_default();
         let remote = origin(&config);
-        let head = std::fs::read_to_string(git.join("HEAD")).unwrap_or_default();
+        let head = crate::git::read(&repo.path, "HEAD").unwrap_or_default();
         found.assets.push(
             Asset::new(
                 repo.path.to_string_lossy(),

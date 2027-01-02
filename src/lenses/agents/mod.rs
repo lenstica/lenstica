@@ -358,7 +358,11 @@ fn friendly_name(t: &Target) -> String {
         };
     }
     // In a repository: the file (after its folder when not at the top) and the repository.
-    if let Some(repo) = t.path.ancestors().skip(1).find(|d| d.join(".git").exists())
+    if let Some(repo) = t
+        .path
+        .ancestors()
+        .skip(1)
+        .find(|d| crate::git::is_checkout(d))
         && let Ok(inside) = t.path.strip_prefix(repo)
     {
         let name = repo

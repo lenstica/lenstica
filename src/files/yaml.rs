@@ -1,6 +1,8 @@
 //! Top-level scalar keys of a YAML file (`.yarnrc.yml`,
 //! `pnpm-workspace.yaml`), read and replaced line by line.
 
+use anyhow::{Result, bail};
+
 use crate::duration::unquote;
 
 fn yaml_key_value<'a>(line: &'a str, key: &str) -> Option<&'a str> {
@@ -82,18 +84,45 @@ pub fn yaml_set_top(src: &str, key: &str, value: &str) -> String {
     text
 }
 
-/// `src` without a top-level `key` and any block under it.
+/// `src` without the line of a top-level `key`, which [`yaml_check`] says is
+/// all of it.
 pub fn yaml_remove_top(src: &str, key: &str) -> String {
-    let mut skipping_block = false;
     src.split_inclusive('\n')
-        .filter(|line| {
-            if skipping_block && line.starts_with([' ', '\t']) {
-                return false;
-            }
-            skipping_block = yaml_key_value(line, key).is_some();
-            !skipping_block
-        })
+        .filter(|line| yaml_key_value(line, key).is_none())
         .collect()
+}
+
+/// An error when the file or `key` is written in a way that is not read or
+/// changed safely here: all of it indented or in braces, several documents,
+/// or the key more than once, over several lines or not a plain value.
+pub fn yaml_check(src: &str, key: &str) -> Result<()> {
+    let (mut started, mut values, mut ours) = (false, 0, false);
+    for line in src.lines() {
+        let content = line.trim();
+        if content.is_empty() || content.starts_with('#') || (!started && content == "---") {
+            continue;
+        }
+        let indented = line.starts_with([' ', '\t']);
+        if (!started && (indented || content.starts_with(['{', '[', '%'])))
+            || (!indented && matches!(content, "---" | "..."))
+        {
+            bail!("the file is not a plain list of settings");
+        }
+        started = true;
+        if ours && (indented || content.starts_with("- ")) {
+            bail!("{key} is written over several lines");
+        }
+        let value = yaml_key_value(line, key).map(strip_yaml_comment);
+        ours = value.is_some();
+        values += usize::from(ours);
+        if value.is_some_and(|v| v.starts_with(['|', '>', '&', '*', '!', '{', '['])) {
+            bail!("{key} is not a plain value");
+        }
+    }
+    if values > 1 {
+        bail!("{key} is set more than once");
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -111,6 +140,29 @@ mod tests {
             ),
             "a: 1\r\nenableScripts: false\r\n"
         );
+    }
+
+    #[test]
+    fn what_is_not_safe_to_change_is_refused() {
+        for src in [
+            "",
+            "# mine\n---\na: 1\nb:\n  - c\nd: |\n  a: 2\n",
+            "b:\n- c\na: \"1\" # one\n",
+        ] {
+            assert!(yaml_check(src, "a").is_ok(), "{src}");
+        }
+        for src in [
+            "  a: 1\n  b: 2\n",
+            "{a: 1, b: 2}\n",
+            "a: 1\n  b: 2\n",
+            "a:\n- 1\n",
+            "a: 1\na: 2\n",
+            "a: |\n  1\n",
+            "a: &x 1\n",
+            "b: 1\n---\na: 1\n",
+        ] {
+            assert!(yaml_check(src, "a").is_err(), "{src}");
+        }
     }
 
     #[test]

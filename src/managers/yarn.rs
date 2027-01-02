@@ -31,7 +31,7 @@ const SPEC: Spec = Spec {
     min_version: Version::new(4, 10, 0),
     setting: KEY,
     bare_unit: MINUTE,
-    own_command: false,
+    backup: true,
 };
 
 impl Manager for Yarn {
@@ -58,10 +58,5 @@ impl Manager for Yarn {
     }
     fn read(&self, _tool: &Tool, _ctx: &Ctx) -> Result<Option<String>> {
         Ok(files::read_optional(&rc_path())?.and_then(|src| files::yaml_get_top(&src, KEY)))
-    }
-    fn write(&self, _tool: &Tool, value: &str, _ctx: &Ctx) -> Result<()> {
-        let path = rc_path();
-        let src = files::read_optional(&path)?.unwrap_or_default();
-        files::write_atomic(&path, &files::yaml_set_top(&src, KEY, value))
     }
 }

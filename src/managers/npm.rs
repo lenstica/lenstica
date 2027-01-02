@@ -1,9 +1,8 @@
-use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 
-use super::{Ctx, Manager, ManagerId, Spec, Tool, cli_get, cli_set};
+use super::{Ctx, Manager, ManagerId, Spec, Tool, cli_get};
 use crate::duration::DAY;
 use crate::files::Key;
 use crate::paths;
@@ -18,17 +17,11 @@ pub(crate) fn user_config() -> PathBuf {
     ["NPM_CONFIG_USERCONFIG", "npm_config_userconfig"]
         .iter()
         .find_map(|v| std::env::var_os(v).filter(|p| !p.is_empty()))
-        .map_or_else(|| paths::home().join(".npmrc"), PathBuf::from)
-}
-
-/// Set a key of the user's `.npmrc`, with npm itself.
-pub(crate) fn set(npm: &Path, search: &OsStr, key: &str, value: &str) -> Result<()> {
-    let assignment = format!("{key}={value}");
-    cli_set(
-        npm,
-        search,
-        &["config", "set", &assignment, "--location=user"],
-    )
+        .map_or_else(
+            || paths::home().join(".npmrc"),
+            // npm expands `~/` itself.
+            |p| paths::expand(&p.to_string_lossy()),
+        )
 }
 
 const SPEC: Spec = Spec {
@@ -38,7 +31,7 @@ const SPEC: Spec = Spec {
     min_version: Version::new(11, 10, 0),
     setting: KEY,
     bare_unit: DAY,
-    own_command: true,
+    backup: false,
 };
 
 impl Manager for Npm {
@@ -53,8 +46,5 @@ impl Manager for Npm {
     }
     fn read(&self, tool: &Tool, ctx: &Ctx) -> Result<Option<String>> {
         cli_get(tool, ctx, &["config", "get", KEY], None)
-    }
-    fn write(&self, tool: &Tool, value: &str, ctx: &Ctx) -> Result<()> {
-        set(&tool.bin, &ctx.search, KEY, value)
     }
 }

@@ -68,12 +68,16 @@ pub fn start(app: AppHandle, inbox: Receiver<Request>) {
                 s.remember(r);
             }
         }
-        // Once, what versions before this kept no note of.
-        if let Ok(cfg) = settings::get()
-            && let Err(e) = undo::note_earlier(&cfg, &Ctx::new(&cfg))
-        {
-            eprintln!("lenstica: {e:#}");
-        }
+        // Once, what versions before this kept no note of. On its own thread, as
+        // it asks each package manager its version.
+        let app = s.app.clone();
+        thread::spawn(move || {
+            let noted = settings::get().and_then(|cfg| undo::note_earlier(&cfg, &Ctx::new(&cfg)));
+            if let Err(e) = noted {
+                eprintln!("lenstica: {e:#}");
+            }
+            super::refresh(&app);
+        });
         super::refresh(&s.app);
         // A panic in the loop must not leave every Run and Check button dead:
         // report it and carry on with the same requests.
@@ -237,8 +241,8 @@ impl Scheduler {
                 self.force_all = true;
             }
             Request::Fix { lens, key } => self.fix(lens, key),
-            Request::Undo(settings) => {
-                match undo::undo_all(&settings) {
+            Request::Undo(settings, file) => {
+                match undo::undo(&settings, file.as_deref()) {
                     Ok(done) => tell_undone(&self.app, &done),
                     Err(e) => super::toast(&self.app, format!("{e:#}"), false),
                 }

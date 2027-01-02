@@ -213,14 +213,14 @@ fn undo_cmd(only: &[Setting], dry_run: bool, json: bool) -> Result<ExitCode> {
         undo::preview(only, &cfg, &ctx)?
     } else {
         undo::note_earlier(&cfg, &ctx)?;
-        undo::undo_all(only)?
+        undo::undo(only, None)?
     };
     if json {
         print_json(&done)?;
     } else {
         print_undone(&done);
         if only.is_empty() && !dry_run {
-            println!("Lenstica sets nothing by itself from now on (`monitor.auto_apply`).");
+            println!("Automatic cooldowns are off now (`monitor.auto_apply`).");
         }
     }
     Ok(exit(done.iter().any(|u| {

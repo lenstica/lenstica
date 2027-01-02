@@ -38,10 +38,10 @@
     {/snippet}
     <SectionHeading level={3} title={t("settings.groups.changed")} action={undoAll} class="mt-7" />
     <Card>
-      {#each model.state!.changes as { setting, name, key, file, before, unsure } (setting + file)}
-        {@const was = unsure ? t("settings.fields.unsure") : before === null ? t("settings.fields.wasNotSet") : t("settings.fields.was", { value: before })}
-        <FieldRow label="{name} · {key}" note="{was} · {file}">
-          <IconButton icon={Undo2} label={t("settings.fields.undo", { name, key })} onclick={() => post({ type: "undo", settings: [setting] })} />
+      {#each model.state!.changes as { setting, name, key, file, shown, before, unsure } (setting + file)}
+        {@const was = before === null ? (unsure ? null : t("settings.fields.wasNotSet")) : t("settings.fields.was", { value: before })}
+        <FieldRow label="{name} · {key}" note={[unsure && t("settings.fields.unsure"), was, shown].filter(Boolean).join(" · ")}>
+          <IconButton icon={Undo2} label={t("settings.fields.undo", { name, key })} onclick={() => post({ type: "undo", settings: [setting], file })} />
         </FieldRow>
       {/each}
     </Card>

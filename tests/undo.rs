@@ -480,10 +480,27 @@ fn a_change_interrupted_half_way_can_be_undone() {
 #[test]
 fn what_was_set_without_asking_is_said_once() {
     let sb = set_by_an_earlier_version("undo-unasked");
+    // Told to run nothing, it doesn't look.
+    let none = sb.run(&["status", "--no-run"]);
+    assert!(!none.stderr.contains("without asking"), "{}", none.stderr);
+    assert!(!journal(&sb).exists());
     let first = sb.run(&["status"]);
     first.ok();
     assert!(first.stderr.contains("without asking"), "{}", first.stderr);
     assert!(first.stderr.contains("lenstica undo ") && first.stderr.contains(" uv"));
+    if !cfg!(windows) {
+        // pip's may be someone's own, so it is not among those to put back.
+        let sure = first
+            .stderr
+            .lines()
+            .find(|l| l.starts_with("To put it back"));
+        assert!(!sure.unwrap().contains("pip"), "{}", first.stderr);
+        assert!(
+            first.stderr.contains("set these yourself: npm"),
+            "{}",
+            first.stderr
+        );
+    }
     let second = sb.run(&["status"]);
     assert!(
         !second.stderr.contains("without asking"),
@@ -496,4 +513,23 @@ fn what_was_set_without_asking_is_said_once() {
     let sb = Sandbox::new("undo-asked");
     sb.run(&["apply"]).ok();
     assert!(!sb.run(&["status"]).stderr.contains("without asking"));
+}
+
+/// A settings file without the list leaves uv and pip alone, and still does
+/// once something else is added to it.
+#[test]
+fn leaving_one_alone_does_not_take_on_others() {
+    let sb = Sandbox::new("undo-inline");
+    let config = BASE_CONFIG.replace("[managers]\ndisabled = []\n", "");
+    sb.write_config(&format!("managers = {{ extra_path = [] }}\n{config}"));
+    sb.run(&["apply", "bun"]).ok();
+    undo(&sb, &["bun"]);
+    let config = sb.read_config();
+    for id in ["uv", "pip", "bun"] {
+        assert!(config.contains(&format!("\"{id}\"")), "{config}");
+    }
+    sb.run(&["apply"]).ok();
+    assert_eq!(sb.setting(Fake::Uv), None);
+    assert_eq!(sb.setting(Fake::Bun), None);
+    assert_eq!(sb.setting(Fake::Yarn), Some(Fake::Yarn.target(7)));
 }

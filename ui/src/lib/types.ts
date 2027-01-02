@@ -103,8 +103,8 @@ export interface State {
   };
   managers: Manager[];
   changes: Change[];
-  /** The package managers an earlier version set without asking, until that was told. */
-  unasked: string[];
+  /** Those an earlier version set without asking, until that was told. */
+  unasked: Change[];
   agent: { skillInstalled: boolean; skillPath: string; mcpCommand: string; mcpJson: string };
   configPath: string;
   configError: string | null;

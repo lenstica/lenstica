@@ -28,7 +28,7 @@ notify_severity = ""       # lowest severity notified; empty: alert_severity
 notify_fixes = true        # also announce settings Lenstica restored by itself
 
 [managers]
-disabled = []              # e.g. ["poetry"]
+disabled = ["uv", "pip"]   # left alone; take one off to set its cooldown
 extra_path = []            # more places to look for binaries, beyond PATH
 
 [scan]

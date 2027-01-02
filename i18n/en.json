@@ -635,6 +635,7 @@
   },
   "unasked": {
     "text": "Earlier versions of Lenstica set a cooldown without asking. These have one: {names}.",
+    "unsure": "You may have set these yourself: {names}.",
     "catch": "In {names} it can break installs, here or for others.",
     "undo": "Undo {names}",
     "review": "Review",

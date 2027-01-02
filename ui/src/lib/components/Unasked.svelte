@@ -1,37 +1,54 @@
 <script lang="ts">
   // Once, after an update: an earlier version set cooldowns without asking.
-  // They stay, unless undone here or in Settings.
+  // They stay, unless undone here or in Settings. Where it isn't certain that
+  // Lenstica set one, undoing is left to its own row in Settings.
   import { post } from "../api";
   import { list, t } from "../i18n/index.svelte";
   import { model } from "../model.svelte";
   import { go } from "../router.svelte";
+  import type { Change } from "../types";
   import Button from "./Button.svelte";
   import Callout from "./Callout.svelte";
 
-  const managers = $derived(model.state!.managers.filter((m) => model.state!.unasked.includes(m.id)));
-  const risky = $derived(managers.filter((m) => m.byChoice));
-  const names = (of: typeof managers) => list(of.map((m) => m.name));
+  const all = $derived(model.state!.unasked);
+  const unsure = $derived(all.filter((c) => c.unsure));
+  const byChoice = (c: Change) => !!model.state!.managers.find((m) => m.id === c.setting)?.byChoice;
+  const risky = $derived(all.filter(byChoice));
+  const undoable = $derived(risky.filter((c) => !c.unsure));
+  const names = (of: Change[]) => list(of.map((c) => c.name));
 
-  const told = () => post({ type: "told" });
+  /** What was asked is under way: until the state that follows, or a moment. */
+  let busy = $state(false);
+  $effect(() => {
+    void all;
+    busy = false;
+  });
+  function act(msg: Parameters<typeof post>[0]) {
+    busy = true;
+    setTimeout(() => (busy = false), 5000);
+    post(msg);
+  }
+
   // What is undone leaves the list by itself, once it really is.
-  const undo = () => post({ type: "undo", settings: risky.map((m) => m.id) });
+  const undo = () => act({ type: "undo", settings: undoable.map((c) => c.setting) });
   function review() {
     go("settings", "managers");
-    told();
+    act({ type: "told" });
   }
 </script>
 
-{#if managers.length}
+{#if all.length}
   <div class="mx-auto mt-5 max-w-page px-8">
-    <Callout class="flex items-center justify-between gap-3">
-      <span>
-        {t("unasked.text", { names: names(managers) })}
+    <Callout class="flex flex-wrap items-center justify-between gap-3">
+      <span class="min-w-[260px] flex-1">
+        {t("unasked.text", { names: names(all) })}
         {#if risky.length}{t("unasked.catch", { names: names(risky) })}{/if}
+        {#if unsure.length}{t("unasked.unsure", { names: names(unsure) })}{/if}
       </span>
-      <span class="flex shrink-0 gap-2">
-        {#if risky.length}<Button variant="primary" onclick={undo}>{t("unasked.undo", { names: names(risky) })}</Button>{/if}
-        <Button onclick={review}>{t("unasked.review")}</Button>
-        <Button onclick={told}>{t("unasked.keep")}</Button>
+      <span class="flex flex-wrap gap-2">
+        {#if undoable.length}<Button variant="primary" disabled={busy} onclick={undo}>{t("unasked.undo", { names: names(undoable) })}</Button>{/if}
+        <Button disabled={busy} onclick={review}>{t("unasked.review")}</Button>
+        <Button disabled={busy} onclick={() => act({ type: "told" })}>{t("unasked.keep")}</Button>
       </span>
     </Callout>
   </div>

@@ -328,22 +328,12 @@ pub fn changes() -> Vec<Change> {
     load().made
 }
 
-/// The package managers whose cooldown an earlier version set without asking,
-/// until [`told`].
-pub fn unasked() -> Vec<ManagerId> {
-    let changes = load();
-    if changes.told {
-        return Vec::new();
-    }
-    changes
-        .made
-        .iter()
-        .filter(|c| c.unasked)
-        .filter_map(|c| match c.setting {
-            Setting::Cooldown(id) => Some(id),
-            _ => None,
-        })
-        .collect()
+/// The cooldowns an earlier version set without asking, for sure or most
+/// likely, until [`told`].
+pub fn unasked() -> Vec<Change> {
+    let mut changes = load();
+    changes.made.retain(|c| c.unasked && !changes.told);
+    changes.made
 }
 
 /// The user has seen what was set without asking: say it no more.

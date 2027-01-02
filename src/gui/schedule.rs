@@ -72,7 +72,12 @@ pub fn start(app: AppHandle, inbox: Receiver<Request>) {
         // it asks each package manager its version.
         let app = s.app.clone();
         thread::spawn(move || {
-            let noted = settings::get().and_then(|cfg| undo::note_earlier(&cfg, &Ctx::new(&cfg)));
+            let noted = settings::get().and_then(|cfg| {
+                if cfg.monitor.started {
+                    undo::note_earlier(&cfg, &Ctx::new(&cfg))?;
+                }
+                Ok(())
+            });
             if let Err(e) = noted {
                 eprintln!("lenstica: {e:#}");
             }
@@ -167,10 +172,7 @@ impl Scheduler {
         let running = self.running();
         let now = Utc::now();
         let mut started = Vec::new();
-        for r in lenses::registry(cfg)
-            .into_iter()
-            .filter(|r| lenses::enabled(cfg, r))
-        {
+        for r in runnable(cfg) {
             let id = r.id().to_string();
             if running.contains(&id) {
                 continue;
@@ -222,6 +224,9 @@ impl Scheduler {
     }
 
     fn handle(&mut self, request: Request) {
+        if settings::get().is_ok_and(|cfg| !accepts(&cfg, &request)) {
+            return;
+        }
         match request {
             Request::CheckAll => self.force_all = true,
             Request::Run { lenses, offline } => {
@@ -332,6 +337,22 @@ fn tell_undone(app: &AppHandle, done: &[Undone]) {
     }
 }
 
+/// Before the first screen is answered nothing is set, fixed or undone, whoever asks.
+fn accepts(cfg: &Config, request: &Request) -> bool {
+    cfg.monitor.started || matches!(request, Request::CheckAll)
+}
+
+/// The lenses that are on; none before the first screen is answered.
+fn runnable(cfg: &Arc<Config>) -> Vec<lenses::Registered> {
+    if !cfg.monitor.started {
+        return Vec::new();
+    }
+    lenses::registry(cfg)
+        .into_iter()
+        .filter(|r| lenses::enabled(cfg, r))
+        .collect()
+}
+
 /// The settings that change what lenses find: saving the theme, the editor,
 /// how often to check or which severities notify doesn't rerun every lens.
 fn lens_inputs(cfg: &Config) -> Config {
@@ -353,6 +374,32 @@ fn lens_inputs(cfg: &Config) -> Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nothing_is_written_before_the_first_screen_is_answered() {
+        let writes = [
+            Request::ApplyAll,
+            Request::Undo(Vec::new(), None),
+            Request::Fix {
+                lens: "package-managers".into(),
+                key: "npm".into(),
+            },
+        ];
+        let mut cfg = Config::default();
+        assert!(writes.iter().all(|r| accepts(&cfg, r)));
+        cfg.monitor.started = false;
+        assert!(!writes.iter().any(|r| accepts(&cfg, r)));
+    }
+
+    /// No lens runs, so nothing is searched, looked up or set.
+    #[test]
+    fn nothing_runs_before_the_first_screen_is_answered() {
+        let mut cfg = Config::default();
+        cfg.monitor.auto_apply = true;
+        assert!(!runnable(&Arc::new(cfg.clone())).is_empty());
+        cfg.monitor.started = false;
+        assert!(runnable(&Arc::new(cfg)).is_empty());
+    }
 
     #[test]
     fn only_settings_lenses_use_rerun_them() {

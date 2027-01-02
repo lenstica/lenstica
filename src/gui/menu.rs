@@ -458,7 +458,14 @@ impl Builder<'_> {
             )?));
             items.push(Box::new(PredefinedMenuItem::separator(app)?));
         }
-        if self.results.is_empty() {
+        if !cfg.monitor.started {
+            items.push(Box::new(self.item(
+                "headline".into(),
+                &t!("menu.finishSetup"),
+                true,
+                Some(Click::OpenWindow),
+            )?));
+        } else if self.results.is_empty() {
             items.push(Box::new(self.icon_item(
                 "headline".into(),
                 &t!("menu.checking"),

@@ -212,3 +212,54 @@ fn an_external_tool_runs_as_a_lens() {
     assert_eq!(result["findings"][0]["lens"], "my-check");
     assert_eq!(result["findings"][0]["category"], "network");
 }
+
+/// The app's first screen asks; until then, and from the terminal, a check
+/// only looks.
+#[test]
+fn a_first_check_changes_no_tool() {
+    let sb = Sandbox::new("first-check");
+    std::fs::remove_file(&sb.config).unwrap();
+    let run = sb.run(&[
+        "check",
+        "package-managers",
+        "install-scripts",
+        "homebrew-updates",
+        "--offline",
+        "--json",
+    ]);
+    for fake in Sandbox::platform_fakes() {
+        assert_eq!(sb.setting(fake), None, "{}", fake.id());
+        assert!(!sb.manager_file(fake).exists(), "{}", fake.id());
+    }
+    // It says what is missing instead.
+    let found = &run.json()["package-managers"]["findings"];
+    assert!(
+        found.as_array().is_some_and(|f| !f.is_empty()),
+        "{}",
+        run.all()
+    );
+    let config = sb.read_config();
+    // Every setting that lets a check write is off in a new file.
+    for keys in [
+        ["monitor", "auto_apply"],
+        ["install_scripts", "block"],
+        ["homebrew", "no_auto_update"],
+    ] {
+        let value = common::toml_at(&config, &keys);
+        assert_eq!(value.as_deref(), Some("false"), "{keys:?}");
+    }
+    assert!(!sb.state_home.join("lenstica").join("changes.json").exists());
+    // The app still has to ask.
+    assert!(config.contains("\nstarted = false\n"), "{config}");
+
+    // Someone who had settings already is not asked, and keeps what they say.
+    let sb = Sandbox::new("had-settings");
+    let mine = common::BASE_CONFIG.replace("auto_apply = false", "auto_apply = true");
+    sb.write_config(&mine);
+    sb.run(&["check", "package-managers", "--offline"]);
+    let config = sb.read_config();
+    assert!(config.contains("\nstarted = true\n"), "{config}");
+    assert!(config.contains("auto_apply = true"), "{config}");
+    assert!(config.contains("disabled = []"), "{config}");
+    assert!(config.contains("roots = [\"~/code\"]"), "{config}");
+}

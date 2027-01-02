@@ -35,6 +35,8 @@ pub struct WindowState<'a> {
     pub changes: Vec<ChangeView>,
     /// Those an earlier version set without asking, until that was told.
     pub unasked: Vec<ChangeView>,
+    /// The first screen is still to be answered.
+    pub welcome: bool,
     pub agent: AgentView,
     pub config_path: String,
     pub config_error: Option<String>,
@@ -183,10 +185,11 @@ pub struct AgentView {
 }
 
 impl AgentView {
-    pub fn new() -> Self {
+    /// `look`: whether to look for the skill, or say there is none.
+    pub fn new(look: bool) -> Self {
         use crate::agent;
         Self {
-            skill_installed: agent::skill_installed(),
+            skill_installed: look && agent::skill_installed(),
             skill_path: tilde(&agent::default_skill_dir().join("SKILL.md")),
             mcp_command: agent::mcp_command(),
             mcp_json: agent::mcp_json(),
@@ -372,7 +375,8 @@ mod tests {
                 .collect(),
             changes: Vec::new(),
             unasked: Vec::new(),
-            agent: AgentView::new(),
+            welcome: false,
+            agent: AgentView::new(true),
             config_path: String::new(),
             config_error: None,
             alert_severity: Severity::Medium,
@@ -403,6 +407,7 @@ mod tests {
                 "managers",
                 "changes",
                 "unasked",
+                "welcome",
                 "agent",
                 "configPath",
                 "configError",

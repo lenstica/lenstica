@@ -77,6 +77,8 @@
     managers: ["npm", "pnpm", "yarn", "bun", "uv", "pip", "poetry", "cargo"].map((id) => ({ id, name: id, enabled: !["uv", "pip"].includes(id), byChoice: ["uv", "pip"].includes(id) })),
     changes: [],
     unasked: [],
+    // `?welcome` shows the first launch instead.
+    welcome: new URLSearchParams(location.search).has("welcome"),
     agent: { skillInstalled: true, skillPath: "~/.claude/skills/lenstica/SKILL.md", mcpCommand: "lenstica mcp", mcpJson: "{}" },
     configPath: "~/.config/lenstica/lenstica.toml", configError: null, alertSeverity: "medium",
     settings: { min_days: 7, window: { language: "en", appearance: theme }, updates: { automatic: true }, lenses: {}, repositories: {} },
@@ -91,6 +93,7 @@
       invoke(cmd) {
         switch (cmd) {
           case "get_state": return Promise.resolve(state);
+          case "welcome_offer": return Promise.resolve({ managers: ["npm", "pnpm", "yarn", "uv", "pip", "cargo"], folders: ["~/Developer", "~/work"], lenses: ["vulnerabilities", "aikido-malware"] });
           case "list_repos": return Promise.resolve(repos);
           case "list_listening": return Promise.resolve([]);
           case "list_assets": return Promise.resolve([]);

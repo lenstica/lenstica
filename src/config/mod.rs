@@ -22,8 +22,10 @@ use crate::{files, paths};
 
 pub use edit::{ListSetting, add_to_list, set_min_days, set_value};
 #[cfg(feature = "tray")]
-pub use edit::{edits, remove_from_list};
+pub use edit::{edits, remove_from_list, set_values};
 pub use path::{path, set_path_override};
+#[cfg(feature = "tray")]
+pub use template::{USUAL_FOLDERS, usual_folders};
 pub use template::{ensure_exists, prepare_file};
 
 /// The longest cooldown, in days.
@@ -240,6 +242,8 @@ fn default_true() -> bool {
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Monitor {
+    /// The app's first screen was answered; until then it checks nothing.
+    pub started: bool,
     pub interval_minutes: u64,
     pub auto_apply: bool,
     pub notify: bool,
@@ -318,7 +322,9 @@ impl Default for Monitor {
     fn default() -> Self {
         Self {
             interval_minutes: 15,
-            auto_apply: true,
+            started: true,
+            // Nothing is written to anyone's tools before they say so.
+            auto_apply: false,
             notify: true,
             alert_severity: Severity::Medium,
             notify_severity: None,
@@ -376,11 +382,11 @@ impl Default for Scan {
 }
 
 impl Config {
-    /// Read the settings file, or the template's settings while there is none.
+    /// Read the settings file, or a new one's settings while there is none.
     /// Never writes: [`prepare_file`] creates and upgrades the file at start-up.
     pub fn load() -> Result<Self> {
         let path = path();
-        let src = files::read_optional(&path)?.unwrap_or_else(template::render);
+        let src = files::read_optional(&path)?.unwrap_or_else(template::fresh);
         let cfg: Config = toml::from_str(&src).with_context(|| {
             // Not TOML at all, or TOML holding a value that is not a setting's.
             let what = if src.parse::<toml::Table>().is_ok() {

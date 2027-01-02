@@ -14,12 +14,13 @@ use super::view::{CommandError, ListeningView, PromptPreview, PromptText, RepoVi
 use super::{AppState, Request, settings};
 use crate::assets::{self, Discovery, Kind};
 use crate::autostart;
-use crate::config::{self, ListSetting};
+use crate::config::{self, Config, ListSetting};
 use crate::i18n::t;
-use crate::managers::ManagerId;
+use crate::managers::{Ctx, ManagerId};
 use crate::prompt::{self, FindingRef, Templates};
 use crate::system;
-use crate::undo::Setting;
+use crate::undo::{self, Setting};
+use crate::welcome::{self, Answers, Offer};
 
 /// The window's state, returned directly so the first paint never depends on an event.
 #[tauri::command]
@@ -42,15 +43,22 @@ async fn blocking<T: Send + 'static>(
 /// must not block the window.
 #[tauri::command]
 pub async fn list_repos() -> Result<Vec<RepoView>, CommandError> {
-    blocking(list_repos_now).await
+    blocking(|| {
+        let cfg = settings::get()?;
+        Ok(repos(&cfg))
+    })
+    .await
 }
 
-fn list_repos_now() -> Result<Vec<RepoView>> {
-    let cfg = settings::get()?;
+/// None before the first screen is answered.
+fn repos(cfg: &Config) -> Vec<RepoView> {
+    if !cfg.monitor.started {
+        return Vec::new();
+    }
     let search = crate::exec::search_path(&cfg.extra_path());
     let exclude = cfg.exclude();
     let repos = crate::scan::repositories(&cfg.scan_roots(), cfg.scan.max_depth, &search);
-    Ok(repos
+    repos
         .into_iter()
         .map(|r| {
             let excluded = exclude.skips(&r.path)
@@ -58,7 +66,7 @@ fn list_repos_now() -> Result<Vec<RepoView>> {
             let by_itself = exclude.paths.contains(&r.path);
             RepoView::new(r, excluded, by_itself)
         })
-        .collect())
+        .collect()
 }
 
 /// What prompt templates being edited in Settings would write: for one
@@ -102,6 +110,9 @@ pub fn prompt_text(app: AppHandle, items: Vec<FindingRef>) -> Result<PromptText,
 #[tauri::command]
 pub async fn list_listening() -> Result<Vec<ListeningView>, CommandError> {
     blocking(|| {
+        if !settings::get()?.monitor.started {
+            return Ok(Vec::new());
+        }
         let list = crate::network::listening()?;
         Ok(list.into_iter().map(ListeningView::from).collect())
     })
@@ -112,11 +123,46 @@ pub async fn list_listening() -> Result<Vec<ListeningView>, CommandError> {
 /// `kinds` (`identities`, `virtual-machines`). Async: it runs listing tools.
 #[tauri::command]
 pub async fn list_assets(kinds: Option<Vec<String>>) -> Result<Vec<Discovery>, CommandError> {
-    blocking(move || list_assets_now(kinds)).await
+    blocking(move || {
+        let cfg = settings::get()?;
+        assets_of(&cfg, kinds)
+    })
+    .await
 }
 
-fn list_assets_now(kinds: Option<Vec<String>>) -> Result<Vec<Discovery>> {
-    let cfg = settings::get()?;
+/// What the first screen offers: the package managers and the folders with
+/// code found here. Async: it looks through the home folder.
+#[tauri::command]
+pub async fn welcome_offer() -> Result<Offer, CommandError> {
+    blocking(|| {
+        let cfg = settings::get()?;
+        Ok(welcome::offer(&cfg))
+    })
+    .await
+}
+
+/// The first screen's Start: save what was ticked, which lets the scheduler run.
+#[tauri::command]
+pub async fn start(app: AppHandle, answers: Answers) -> Result<(), CommandError> {
+    blocking(move || {
+        // There was no earlier version here whose settings could be noted later.
+        let cfg = settings::get()?;
+        undo::note_earlier(&cfg, &Ctx::new(&cfg))?;
+        welcome::save(&answers)?;
+        super::refresh(&app);
+        // Without a scheduler here, `lenstica watch` is monitoring, and reads
+        // the same settings.
+        let _ = app.state::<AppState>().send(Request::CheckAll);
+        Ok(())
+    })
+    .await
+}
+
+/// None before the first screen is answered.
+fn assets_of(cfg: &Config, kinds: Option<Vec<String>>) -> Result<Vec<Discovery>> {
+    if !cfg.monitor.started {
+        return Ok(Vec::new());
+    }
     let kinds: Vec<Kind> = match kinds {
         Some(ids) => ids
             .iter()
@@ -124,7 +170,7 @@ fn list_assets_now(kinds: Option<Vec<String>>) -> Result<Vec<Discovery>> {
             .collect::<Result<_>>()?,
         None => Kind::ALL.to_vec(),
     };
-    Ok(assets::discover(&cfg, &kinds))
+    Ok(assets::discover(cfg, &kinds))
 }
 
 /// Start a container engine an Assets page found not running (its Start
@@ -429,7 +475,7 @@ fn handle(app: &AppHandle, action: Action) -> Result<()> {
         }
         Action::Apply => state.send(Request::ApplyAll)?,
         Action::Told => {
-            crate::undo::told()?;
+            undo::told()?;
             super::refresh(app);
         }
         Action::Undo { settings, file } => state.send(Request::Undo(settings, file))?,
@@ -459,6 +505,29 @@ fn handle(app: &AppHandle, action: Action) -> Result<()> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    /// Whatever the window asks for, this machine's repositories and accounts
+    /// are not looked at before the first screen is answered.
+    #[test]
+    fn nothing_is_listed_before_the_first_screen_is_answered() {
+        let dir = std::env::temp_dir().join(format!("lenstica-listed-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("app").join(".git")).unwrap();
+        let mut cfg = Config::default();
+        cfg.scan.roots = vec![dir.to_string_lossy().into_owned()];
+        assert_eq!(repos(&cfg).len(), 1);
+        let only = || Some(vec!["repositories".to_string()]);
+        assert!(!assets_of(&cfg, only()).unwrap().is_empty());
+        cfg.monitor.started = false;
+        assert!(repos(&cfg).is_empty());
+        assert!(assets_of(&cfg, only()).unwrap().is_empty());
+        // Nor anything else, and not while the settings can't be read either.
+        for settings in [Some(&cfg), None] {
+            let (apps, agent, autostart) = super::super::found_here(settings);
+            assert!(apps.editors.is_empty() && apps.terminals.is_empty() && apps.files.is_empty());
+            assert!(!agent.skill_installed && !autostart);
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     /// One of each message `ui/src` posts.
     #[test]

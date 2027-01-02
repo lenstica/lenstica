@@ -71,6 +71,18 @@ export interface Manager {
   byChoice: boolean;
 }
 
+/** What the first screen offers (src/welcome.rs). */
+export interface Offer {
+  managers: string[];
+  folders: string[];
+  lenses: string[];
+}
+
+/** What was ticked there, of the package managers offered. */
+export interface Answers extends Offer {
+  offered: string[];
+}
+
 /** A setting of one of the user's tools that Lenstica changed (src/undo.rs). */
 export interface Change {
   setting: string;
@@ -105,6 +117,8 @@ export interface State {
   changes: Change[];
   /** Those an earlier version set without asking, until that was told. */
   unasked: Change[];
+  /** The first screen is still to be answered. */
+  welcome: boolean;
   agent: { skillInstalled: boolean; skillPath: string; mcpCommand: string; mcpJson: string };
   configPath: string;
   configError: string | null;

@@ -118,9 +118,17 @@ class Model {
 
 export const model = new Model();
 
+let listed = false;
+
 /** Take a state from Rust, and the language it asks for: the one picked in Settings, else the system's. */
 function receive(s: State) {
   model.state = s;
+  // Nothing on this machine is listed before the first screen is answered.
+  if (!s.welcome && !listed) {
+    listed = true;
+    repos.load();
+    loadAssets();
+  }
   i18n.choice = s.settings.window?.language ?? "system";
   if (s.systemLanguages.length) i18n.system = s.systemLanguages;
 }
@@ -147,8 +155,6 @@ export async function init() {
     await listen<{ text: string; ok: boolean }>("toast", (t) => toast(t.text, t.ok));
     const first = await getState();
     if (!pushed) receive(first);
-    repos.load();
-    loadAssets();
     rendered();
   } catch (e) {
     model.loadError = String(e);

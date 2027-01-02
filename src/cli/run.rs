@@ -234,7 +234,8 @@ fn apply(only: &[ManagerId], dry_run: bool, json: bool) -> Result<ExitCode> {
             tilde(&config::path())
         );
     }
-    if outcomes.is_empty() && !only.is_empty() && !json {
+    let all_off = !only.is_empty() && !only.iter().any(|id| cfg.is_enabled(*id));
+    if all_off && !json {
         return Ok(ExitCode::SUCCESS);
     }
     if json {

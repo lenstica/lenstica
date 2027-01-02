@@ -1,10 +1,28 @@
 # The menu bar app and the window
 
+- [The first launch](#the-first-launch)
 - [The menu](#the-menu)
 - [The window](#the-window)
 - [Schedules and notifications](#schedules-and-notifications)
 - [Start at login](#start-at-login)
 - [Uninstalling](#uninstalling)
+
+## The first launch
+
+The window opens with one screen, and nothing is checked or set until you
+choose **Start**:
+
+- **Hold back new packages**: the package managers found here, ticked, but for
+  uv and pip, whose cooldown has a catch
+  ([why](cooldown.md#what-lenstica-configures)).
+- **Folders with your code**: the usual names and any folder in your home folder
+  with a repository in it. Desktop, Documents and the like are not looked into,
+  so add those yourself.
+- **More checks**: two that rely on a third party, off, each saying what it
+  sends or downloads.
+
+Everything here is in Settings afterwards. An update from an earlier version
+doesn't ask, and keeps the settings you have.
 
 ## The menu
 

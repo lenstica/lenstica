@@ -13,31 +13,41 @@ use crate::{files, paths};
 /// The template; `__ROOTS__` becomes the search roots found on this machine.
 pub(super) const TEMPLATE: &str = include_str!("lenstica.toml");
 
-/// The usual folders for code that exist here, as `~/...`.
-fn default_roots() -> Vec<String> {
-    [
-        "Developer",
-        "Projects",
-        "src",
-        "code",
-        "dev",
-        "repos",
-        "workspace",
-    ]
-    .iter()
-    .filter(|d| paths::home().join(d).is_dir())
-    .map(|d| format!("~/{d}"))
-    .collect()
+/// Folder names people keep code in.
+pub const USUAL_FOLDERS: [&str; 8] = [
+    "Developer",
+    "Projects",
+    "src",
+    "code",
+    "dev",
+    "repos",
+    "source",
+    "workspace",
+];
+
+/// Those that exist here, as `~/...`.
+pub fn usual_folders() -> Vec<String> {
+    USUAL_FOLDERS
+        .iter()
+        .filter(|name| paths::home().join(name).is_dir())
+        .map(|name| format!("~/{name}"))
+        .collect()
 }
 
 /// The template for this machine.
 pub(super) fn render() -> String {
-    let roots = default_roots()
-        .iter()
-        .map(|r| format!("\"{r}\""))
-        .collect::<Vec<_>>()
-        .join(", ");
-    TEMPLATE.replace("__ROOTS__", &roots)
+    let roots: Vec<String> = usual_folders().iter().map(|f| format!("\"{f}\"")).collect();
+    TEMPLATE.replace("__ROOTS__", &roots.join(", "))
+}
+
+/// A new settings file, for which the app's first screen is still to be
+/// answered. One from before there was such a screen is added `started = true`.
+pub(super) fn fresh() -> String {
+    render().replace("\nstarted = true\n", "\nstarted = false\n")
+}
+
+fn create() -> Result<()> {
+    files::write_atomic(&path(), &fresh())
 }
 
 /// Make sure the settings file exists (from the documented template), without
@@ -45,7 +55,7 @@ pub(super) fn render() -> String {
 pub fn ensure_exists() -> Result<PathBuf> {
     let path = path();
     if !path.exists() {
-        files::write_atomic(&path, &render())?;
+        create()?;
     }
     Ok(path)
 }
@@ -56,7 +66,7 @@ pub fn ensure_exists() -> Result<PathBuf> {
 pub fn prepare_file() -> Result<()> {
     let path = path();
     let Some(src) = files::read_optional(&path)? else {
-        return files::write_atomic(&path, &render());
+        return create();
     };
     match add_missing_settings(&src) {
         // Written only when the result still reads: a new key must never
@@ -125,7 +135,7 @@ mod tests {
             toml::from_str(&TEMPLATE.replace("__ROOTS__", "\"~/Developer\"")).unwrap();
         assert_eq!(cfg.min_days, 7);
         assert_eq!(cfg.monitor.interval_minutes, 15);
-        assert!(cfg.monitor.auto_apply && cfg.monitor.notify);
+        assert!(!cfg.monitor.auto_apply && cfg.monitor.notify);
         assert_eq!(cfg.scan.roots, vec!["~/Developer"]);
         assert_eq!(cfg.window.appearance, Appearance::System);
         assert_eq!(cfg.apps.editor, "system");

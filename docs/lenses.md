@@ -55,7 +55,7 @@ External tools under `[[external]]` are yours to add, so they run once declared.
 
 | id | What it finds | Severity |
 |----|---------------|----------|
-| `package-managers` | A package manager without the cooldown, a weaker one, or too old to have it. Re-applied automatically (`monitor.auto_apply`); click to fix. | high / medium |
+| `package-managers` | A package manager without the cooldown, a weaker one, or too old to have it. Put back by itself when `monitor.auto_apply` is on; click to fix. | high / medium |
 | `project-settings` | Repository files that lower the cooldown (`.npmrc`, `pnpm-workspace.yaml`, `.yarnrc.yml`, `bunfig.toml`, `uv.toml`, `pyproject.toml`, `poetry.toml`, `pip.conf`). Reported, never edited. | medium |
 | `package-age` | Locked or installed versions published less than N days ago; and ones that were that young when their lockfile last changed. | medium / info |
 | `vulnerabilities` (opt-in) | Known vulnerabilities and **malicious releases**, from [OSV.dev](https://osv.dev) (GitHub, PyPI, RustSec and OpenSSF malicious-packages advisories; RustSec's unmaintained and unsound notices are informational). Malicious releases go under Malware, always critical, with a remedy that assumes compromise. | per advisory; malware critical |

@@ -39,12 +39,13 @@ use tauri::{
 use lenstica_lens::Category;
 
 use crate::autostart;
-use crate::config::{self, Appearance};
+use crate::config::{self, Appearance, Config};
 use crate::lenses::{self, store::RunResult};
 use crate::paths;
 use crate::prompt::FindingRef;
 use crate::system::{self, InstanceLock};
 use crate::undo::{self, Setting};
+use apps::Installed;
 use view::{
     AgentView, CategoryView, ChangeView, LensView, ManagerView, PromptsView, Toast, WindowState,
 };
@@ -172,7 +173,9 @@ pub fn run(open_window: Option<String>) -> Result<()> {
             commands::prompt_text,
             commands::list_listening,
             commands::list_assets,
-            commands::start_engine
+            commands::start_engine,
+            commands::welcome_offer,
+            commands::start
         ])
         .setup(move |app| {
             #[cfg(target_os = "macos")]
@@ -216,6 +219,8 @@ pub fn run(open_window: Option<String>) -> Result<()> {
             // The first start of a new version opens the window where the update is told.
             if updates::after_update(app.handle()) {
                 show_page(app.handle(), "settings");
+            } else if settings::get().is_ok_and(|cfg| !cfg.monitor.started) {
+                show_window(app.handle());
             } else if let Some(page) = &open_window {
                 show_page(app.handle(), page);
             }
@@ -379,9 +384,27 @@ pub fn toast(app: &AppHandle, text: impl Into<String>, ok: bool) {
     );
 }
 
+/// The apps Settings offers, the agent skill, and whether the app starts at
+/// login. Not looked for before the first screen is answered, nor while no
+/// settings could be read to say so.
+fn found_here(cfg: Option<&Config>) -> (Installed, AgentView, bool) {
+    let look = cfg.is_some_and(|cfg| cfg.monitor.started);
+    (
+        if look {
+            apps::installed()
+        } else {
+            Installed::default()
+        },
+        AgentView::new(look),
+        look && autostart::installed().is_some(),
+    )
+}
+
 /// Everything the window shows, sent as the `state` event.
 fn state(app: &AppHandle) -> Value {
-    let cfg = settings::get().unwrap_or_default();
+    let loaded = settings::get().ok();
+    let (apps, agent, autostart) = found_here(loaded.as_deref());
+    let cfg = loaded.unwrap_or_default();
     let (results, running) = {
         let shared = app.state::<AppState>();
         let shared = shared.lock();
@@ -401,17 +424,18 @@ fn state(app: &AppHandle) -> Value {
             .collect(),
         changes: undo::changes().iter().map(ChangeView::from).collect(),
         unasked: undo::unasked().iter().map(ChangeView::from).collect(),
-        agent: AgentView::new(),
+        welcome: !cfg.monitor.started,
+        agent,
         config_path: paths::tilde(&config::path()),
         config_error: settings::problem(),
         alert_severity: lenses::threshold(&cfg),
         settings: &cfg,
-        apps: apps::installed(),
+        apps,
         lenses: registry
             .iter()
             .map(|r| LensView::new(&cfg, r, running.contains(r.id()), results.get(r.id())))
             .collect(),
-        autostart: autostart::installed().is_some(),
+        autostart,
         updates: updates::status(app),
         now: chrono::Utc::now(),
     };

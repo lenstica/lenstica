@@ -34,6 +34,8 @@ mod version;
 mod gui;
 #[cfg(feature = "tray")]
 mod icon;
+#[cfg(feature = "tray")]
+mod welcome;
 
 fn main() -> std::process::ExitCode {
     cli::main()

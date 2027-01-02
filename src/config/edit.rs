@@ -54,23 +54,35 @@ fn table_at<'a>(doc: &'a mut DocumentMut, keys: &[&str]) -> Result<&'a mut dyn T
 
 /// Set one value: `set_value(&["monitor", "notify"], false.into())`.
 pub fn set_value(keys: &[&str], value: Value) -> Result<()> {
-    let (last, tables) = keys.split_last().context("empty settings path")?;
+    update(|doc| put(doc, keys, value))
+}
+
+/// Set several values in one edit: all of them, or none.
+#[cfg(feature = "tray")]
+pub fn set_values(values: Vec<(Vec<&str>, Value)>) -> Result<()> {
     update(|doc| {
-        let table = table_at(doc, tables)?;
-        match table.get_mut(last).and_then(Item::as_value_mut) {
-            // Replace the value but keep its spacing and trailing comment; the key
-            // (and the comment lines above it) stays untouched.
-            Some(existing) => {
-                let decor = existing.decor().clone();
-                *existing = value;
-                *existing.decor_mut() = decor;
-            }
-            None => {
-                table.insert(last, Item::Value(value));
-            }
-        }
-        Ok(())
+        values
+            .into_iter()
+            .try_for_each(|(keys, value)| put(doc, &keys, value))
     })
+}
+
+fn put(doc: &mut DocumentMut, keys: &[&str], value: Value) -> Result<()> {
+    let (last, tables) = keys.split_last().context("empty settings path")?;
+    let table = table_at(doc, tables)?;
+    match table.get_mut(last).and_then(Item::as_value_mut) {
+        // Replace the value but keep its spacing and trailing comment; the key
+        // (and the comment lines above it) stays untouched.
+        Some(existing) => {
+            let decor = existing.decor().clone();
+            *existing = value;
+            *existing.decor_mut() = decor;
+        }
+        None => {
+            table.insert(last, Item::Value(value));
+        }
+    }
+    Ok(())
 }
 
 /// The list settings the window adds to and removes from.
@@ -180,7 +192,10 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let file = dir.join("lenstica.toml");
         set_path_override_for_test(&file);
+        // No file yet, or none any more: still to be answered.
+        assert!(!Config::load().unwrap().monitor.started);
         prepare_file().unwrap();
+        assert!(!Config::load().unwrap().monitor.started);
         set_value(&["monitor", "alert_severity"], "high".into()).unwrap();
         #[cfg(feature = "tray")]
         lists();

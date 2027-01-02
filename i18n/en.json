@@ -633,6 +633,32 @@
     "copy": "Copy prompt",
     "copyTitle": "Copy it (⌘↩)"
   },
+  "welcome": {
+    "title": "Welcome to Lenstica",
+    "lead": "Nothing changes until you choose Start, and you can undo it in Settings.",
+    "looking": "Looking at what is here…",
+    "cooldown": "Hold back new packages",
+    "cooldownNote": "The package managers you tick hold back versions under {days} days old, as most malicious ones are caught by then.",
+    "cooldownLater": "Ones you add later are included, except uv and pip.",
+    "byChoice": "Left out because it can break installs: {names}. Choose one to see how.",
+    "noManagers": "No package manager found yet.",
+    "folders": "Folders with your code",
+    "foldersNote": "Searched for risky packages, exposed secrets and bad instructions to AI agents. Lenstica only reads them, unless you fix something.",
+    "addFolder": "Add a folder, like ~/work",
+    "add": "Add",
+    "noFolder": "{path} is not a folder. Write it in full, or from ~.",
+    "checks": "More checks",
+    "checksNote": "Off unless you turn them on.",
+    "check": {
+      "vulnerabilities": "Known vulnerabilities and malicious versions",
+      "vulnerabilitiesNote": "Sends your packages' names and versions to OSV.dev, run by Google.",
+      "aikido-malware": "Aikido's malware lists",
+      "aikido-malwareNote": "Downloads the lists from Aikido Security. Sends nothing about your packages."
+    },
+    "sends": "To tell how old things are, Lenstica looks up package names, PyPI package versions, and your apps' names and versions at their registries and release sites.",
+    "retry": "Try again",
+    "start": "Start"
+  },
   "unasked": {
     "text": "Earlier versions of Lenstica set a cooldown without asking. These have one: {names}.",
     "unsure": "You may have set these yourself: {names}.",
@@ -828,6 +854,7 @@
   },
   "menu": {
     "checking": "Checking…",
+    "finishSetup": "Finish setting up Lenstica…",
     "new": "New",
     "newMore": "{count} more new in Lenstica",
     "clear": "Nothing needs attention · {days}-day cooldown",

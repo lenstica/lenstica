@@ -1,31 +1,131 @@
-//! INI-style files Lenstica only reads (`.npmrc`, `pip.conf`).
+//! INI-style files (`.npmrc`, pnpm's `rc`, `pip.conf`): one value read, set or
+//! removed, every other line kept.
 
 use crate::duration::unquote;
 
+/// A section's name, when the line is its heading.
+fn heading(line: &str) -> Option<String> {
+    let name = line.trim().strip_prefix('[')?.strip_suffix(']')?;
+    Some(name.trim().to_ascii_lowercase())
+}
+
+/// The value a line gives `key`, without a comment after it. Keys in a section
+/// are read as pip does: in any case, `_` for `-`, and the whole line the
+/// value. Those outside one as npm does: exactly, up to a `;` or `#`.
+fn assigned<'a>(line: &'a str, sectioned: bool, key: &str) -> Option<&'a str> {
+    let line = line.trim();
+    if line.starts_with([';', '#']) {
+        return None;
+    }
+    if sectioned {
+        let (name, value) = line.split_once(['=', ':'])?;
+        let name = name.trim().to_ascii_lowercase().replace('_', "-");
+        return (name == key).then(|| value.trim());
+    }
+    let (name, value) = line.split_once('=')?;
+    (name.trim() == key).then(|| without_comment(value.trim()))
+}
+
+fn without_comment(value: &str) -> &str {
+    if let Some(quote) = value.chars().next().filter(|c| matches!(c, '"' | '\''))
+        && let Some(end) = value[1..].find(quote)
+    {
+        return &value[..end + 2];
+    }
+    value
+        .split_once([';', '#'])
+        .map_or(value, |(value, _)| value.trim_end())
+}
+
 /// Last value of `key` in `section` (`None` = keys outside any section).
 pub fn ini_get(src: &str, section: Option<&str>, key: &str) -> Option<String> {
+    ini_literal(src, section, key)
+        .map(|v| unquote(&v).to_string())
+        .filter(|v| !v.is_empty())
+}
+
+/// The same as the file writes it, quotes included.
+pub fn ini_literal(src: &str, section: Option<&str>, key: &str) -> Option<String> {
     let mut current: Option<String> = None;
     let mut found = None;
-    for raw in src.lines() {
-        let line = raw.trim();
-        if line.is_empty() || line.starts_with(';') || line.starts_with('#') {
-            continue;
-        }
-        if let Some(name) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
-            current = Some(name.trim().to_ascii_lowercase());
-            continue;
-        }
-        if current.as_deref() != section {
-            continue;
-        }
-        let Some((k, v)) = line.split_once(['=', ':']) else {
-            continue;
-        };
-        if k.trim() == key {
-            found = Some(unquote(v).to_string());
+    for line in src.lines() {
+        if let Some(name) = heading(line) {
+            current = Some(name);
+        } else if current.as_deref() == section
+            && let Some(value) = assigned(line, section.is_some(), key)
+        {
+            found = Some(value.to_string());
         }
     }
     found.filter(|v| !v.is_empty())
+}
+
+/// The line `section`'s heading is on.
+pub fn ini_section_at(src: &str, section: &str) -> Option<usize> {
+    src.lines()
+        .position(|line| heading(line).as_deref() == Some(section))
+}
+
+/// `src` with `key` set to `value` where it was, or without it; `section` is
+/// added when missing and, with `drop_section`, goes once nothing is in it.
+pub fn ini_put(
+    src: &str,
+    section: Option<&str>,
+    key: &str,
+    value: Option<&str>,
+    drop_section: bool,
+) -> String {
+    let newline = if src.contains("\r\n") { "\r\n" } else { "\n" };
+    let equals = if section.is_some() { " = " } else { "=" };
+    let mut wanted = value.map(|v| format!("{key}{equals}{v}{newline}"));
+    let mut lines: Vec<String> = Vec::new();
+    let mut current: Option<String> = None;
+    for line in src.split_inclusive('\n') {
+        if let Some(name) = heading(line) {
+            current = Some(name);
+        } else if current.as_deref() == section && assigned(line, section.is_some(), key).is_some()
+        {
+            lines.extend(wanted.take());
+            continue;
+        }
+        lines.push(line.to_string());
+    }
+    if let Some(wanted) = wanted {
+        if let Some(last) = lines.last_mut().filter(|l| !l.ends_with('\n')) {
+            last.push_str(newline);
+        }
+        let at = match section {
+            // Before the first section: after one, it would be in it.
+            None => lines
+                .iter()
+                .position(|l| heading(l).is_some())
+                .unwrap_or(lines.len()),
+            Some(name) => match lines.iter().position(|l| heading(l).as_deref() == section) {
+                Some(heading) => heading + 1,
+                None => {
+                    lines.push(format!("[{name}]{newline}"));
+                    lines.len()
+                }
+            },
+        };
+        lines.insert(at, wanted);
+    } else if drop_section
+        && value.is_none()
+        && let Some(start) = section.and_then(|name| {
+            lines
+                .iter()
+                .position(|l| heading(l).as_deref() == Some(name))
+        })
+    {
+        let end = lines[start + 1..]
+            .iter()
+            .position(|l| !l.trim().is_empty())
+            .map_or(lines.len(), |i| start + 1 + i);
+        if lines.get(end).is_none_or(|l| heading(l).is_some()) {
+            lines.drain(start..end);
+        }
+    }
+    lines.concat()
 }
 
 #[cfg(test)]
@@ -46,6 +146,42 @@ mod tests {
             Some("P2D")
         );
         assert_eq!(ini_get(pip, Some("global"), "uploaded-prior-to"), None);
+    }
+
+    /// As npm and pip themselves read them.
+    #[test]
+    fn ini_values_are_read_as_their_tools_do() {
+        let npm = |src| ini_literal(src, None, "min-release-age");
+        assert_eq!(npm("min-release-age=2 ; note").as_deref(), Some("2"));
+        assert_eq!(npm("min-release-age = 2 # note").as_deref(), Some("2"));
+        assert_eq!(
+            npm("min-release-age=\"2\" ; note").as_deref(),
+            Some("\"2\"")
+        );
+        assert_eq!(npm("Min-Release-Age=2"), None);
+        assert_eq!(npm("; min-release-age=2"), None);
+        for src in [
+            "[install]\nUploaded-Prior-To = P1D\n",
+            "[install]\nuploaded_prior_to: P1D\n",
+        ] {
+            let value = ini_literal(src, Some("install"), "uploaded-prior-to");
+            assert_eq!(value.as_deref(), Some("P1D"), "{src}");
+        }
+    }
+
+    #[test]
+    fn a_key_stays_in_its_section() {
+        let set = |src, value| ini_put(src, None, "a", value, false);
+        assert_eq!(set("[x]\na=1\n", Some("2")), "a=2\n[x]\na=1\n");
+        assert_eq!(set("b=1", Some("2")), "b=1\na=2\n");
+        assert_eq!(set("a=1\r\nb=1\r\n", Some("2")), "a=2\r\nb=1\r\n");
+        // pip leaves a blank line after each section.
+        let pip = "[install]\na = 1\n\n[list]\nb = 1\n\n";
+        assert_eq!(
+            ini_put(pip, Some("install"), "a", None, true),
+            "[list]\nb = 1\n\n"
+        );
+        assert_eq!(ini_put(pip, Some("list"), "a", None, true), pip);
     }
 
     proptest! {

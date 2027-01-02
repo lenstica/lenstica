@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 
@@ -6,7 +6,6 @@ use super::{Ctx, Manager, ManagerId, Spec, Tool, cli_get, cli_set};
 use crate::duration::MINUTE;
 use crate::files::Key;
 use crate::paths;
-use crate::undo::Place;
 use crate::version::Version;
 
 /// pnpm >= 10.16: `minimumReleaseAge` in minutes. pnpm 11 moved global
@@ -14,16 +13,15 @@ use crate::version::Version;
 /// key and file follow the installed version. Writes go through `pnpm config`.
 pub struct Pnpm;
 
+const YAML_KEY: &str = "minimumReleaseAge";
+const INI_KEY: &str = "minimum-release-age";
+
 fn uses_yaml(tool: &Tool) -> bool {
     tool.version.is_none_or(|v| v >= Version::new(11, 0, 0))
 }
 
 fn key(tool: &Tool) -> &'static str {
-    if uses_yaml(tool) {
-        "minimumReleaseAge"
-    } else {
-        "minimum-release-age"
-    }
+    if uses_yaml(tool) { YAML_KEY } else { INI_KEY }
 }
 
 fn config_dir() -> PathBuf {
@@ -56,16 +54,17 @@ impl Manager for Pnpm {
     fn spec(&self) -> &'static Spec {
         &SPEC
     }
-    fn place(&self, tool: &Tool) -> Place {
-        let (file, key) = if uses_yaml(tool) {
-            ("config.yaml", Key::Yaml(key(tool)))
+    fn location(&self, tool: &Tool) -> PathBuf {
+        config_dir().join(if uses_yaml(tool) { "config.yaml" } else { "rc" })
+    }
+    /// By the file, which an older or newer pnpm may have written.
+    fn keys(&self, file: &Path) -> Vec<Key> {
+        let yaml = file.extension().is_some_and(|e| e == "yaml" || e == "yml");
+        vec![if yaml {
+            Key::Yaml(YAML_KEY)
         } else {
-            ("rc", Key::Ini(None, key(tool)))
-        };
-        Place {
-            path: config_dir().join(file),
-            keys: vec![key],
-        }
+            Key::Ini(None, INI_KEY)
+        }]
     }
     fn read(&self, tool: &Tool, ctx: &Ctx) -> Result<Option<String>> {
         cli_get(tool, ctx, &["config", "get", key(tool)], None)
@@ -76,15 +75,5 @@ impl Manager for Pnpm {
             &ctx.search,
             &["config", "set", "--global", key(tool), value],
         )
-    }
-    fn restore(&self, tool: &Tool, before: &[Option<String>], ctx: &Ctx) -> Result<()> {
-        match before.iter().flatten().next() {
-            Some(value) => self.write(tool, value, ctx),
-            None => cli_set(
-                &tool.bin,
-                &ctx.search,
-                &["config", "delete", "--global", key(tool)],
-            ),
-        }
     }
 }

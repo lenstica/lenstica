@@ -9,7 +9,7 @@ mod pip;
 mod pnpm;
 mod poetry;
 mod uv;
-mod yarn;
+pub(crate) mod yarn;
 
 use std::ffi::{OsStr, OsString};
 use std::fmt;
@@ -23,8 +23,9 @@ use serde::{Deserialize, Serialize};
 use crate::config::Config;
 use crate::duration::{DAY, humanize, parse_age};
 use crate::exec;
+use crate::files::Key;
 use crate::paths::tilde;
-use crate::undo::{self, Place, Setting};
+use crate::undo::{self, Setting};
 use crate::version::Version;
 
 pub struct Ctx {
@@ -150,17 +151,6 @@ pub struct Tool {
     pub version_text: Option<String>,
 }
 
-impl Tool {
-    /// One that is not installed (any more); its settings file may still be there.
-    pub fn missing() -> Self {
-        Self {
-            bin: PathBuf::new(),
-            version: None,
-            version_text: None,
-        }
-    }
-}
-
 pub enum Gate {
     Supported,
     TooOld,
@@ -181,14 +171,12 @@ pub trait Manager: Send + Sync {
     fn accepts(&self, raw: &str) -> bool {
         crate::duration::unquote(raw).parse::<u64>().is_ok()
     }
-    /// Where the user-level setting is stored.
-    fn place(&self, tool: &Tool) -> Place;
+    /// The user-level file the setting is kept in.
+    fn location(&self, tool: &Tool) -> PathBuf;
+    /// The setting's keys in that file.
+    fn keys(&self, file: &Path) -> Vec<Key>;
     fn read(&self, tool: &Tool, ctx: &Ctx) -> Result<Option<String>>;
     fn write(&self, tool: &Tool, value: &str, ctx: &Ctx) -> Result<()>;
-    /// Put back what [`Manager::place`] held before, each key as its file wrote it.
-    fn restore(&self, tool: &Tool, before: &[Option<String>], _ctx: &Ctx) -> Result<()> {
-        self.place(tool).put(before)
-    }
 
     fn gate(&self, version: Option<Version>) -> Gate {
         default_gate(self.spec().min_version, version)
@@ -392,7 +380,7 @@ fn blank(m: &dyn Manager, tool: &Tool, ctx: &Ctx) -> ManagerStatus {
         min_version: spec.min_version.to_string(),
         setting: spec.setting,
         location: String::new(),
-        path: m.place(tool).path,
+        path: m.location(tool),
         current: None,
         current_age: None,
         target: m.target(ctx.days),
@@ -505,8 +493,12 @@ pub fn apply(m: &dyn Manager, ctx: &Ctx, mode: Mode, dry_run: bool) -> Option<Ou
         Action::WouldChange { from, to: target }
     } else {
         let setting = Setting::Cooldown(m.spec().id);
+        // Problems are fixed without being asked only while `auto_apply` is on.
+        let allowed = |cfg: &Config| {
+            cfg.is_enabled(m.spec().id) && (mode == Mode::Exact || cfg.monitor.auto_apply)
+        };
         let write = || m.write(&tool, &target, ctx);
-        match undo::noting(setting, &m.place(&tool), write) {
+        match undo::noting(setting, &m.location(&tool), &target, allowed, write) {
             Err(e) => Action::Failed {
                 error: format!("{e:#}"),
             },
@@ -621,9 +613,6 @@ pub(crate) fn cli_get(
 
 /// Set a setting with the tool itself (`npm config set x=1`).
 pub(crate) fn cli_set(bin: &Path, search: &OsStr, args: &[&str]) -> Result<()> {
-    if bin.as_os_str().is_empty() {
-        bail!("it is not installed any more; change the setting in its file by hand");
-    }
     let out = exec::run(bin, args, search)?;
     if !out.success {
         bail!(

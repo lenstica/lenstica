@@ -143,20 +143,18 @@ impl Fake {
     /// `get KEY` (sets `$value`) and `put KEY VALUE` are defined.
     fn config_handler(self) -> &'static str {
         match self {
-            // npm config get KEY | npm config set KEY=VALUE --location=user | npm config delete KEY
+            // npm config get KEY | npm config set KEY=VALUE --location=user
             Fake::Npm => {
                 r#"case "$1 $2" in
   "config get") get "$3"; echo "${value:-undefined}" ;;
   "config set") put "${3%%=*}" "${3#*=}" ;;
-  "config delete") del "$3" ;;
 esac"#
             }
-            // pnpm config get KEY | pnpm config set --global KEY VALUE | pnpm config delete --global KEY
+            // pnpm config get KEY | pnpm config set --global KEY VALUE
             Fake::Pnpm => {
                 r#"case "$1 $2" in
   "config get") get "$3"; echo "${value:-undefined}" ;;
   "config set") put "$4" "$5" ;;
-  "config delete") del "$4" ;;
 esac"#
             }
             // pip config get KEY (fails when unset) | pip config --user set KEY VALUE
@@ -165,15 +163,13 @@ esac"#
   "config get") get "$3"
     if [ -z "$value" ]; then echo "ERROR: No such key - $3" >&2; exit 1; fi
     echo "$value" ;;
-  "config --user")
-    case "$3" in set) put "$4" "$5" ;; unset) del "$4" ;; esac ;;
+  "config --user") put "$4" "$5" ;;
 esac"#
             }
             // poetry config KEY (0 when unset) | poetry config KEY VALUE
             Fake::Poetry => {
                 r#"if [ "$1" = config ]; then
-  if [ "$3" = --unset ]; then del "$2"
-  elif [ $# -ge 3 ]; then put "$2" "$3"
+  if [ $# -ge 3 ]; then put "$2" "$3"
   else get "$2"; echo "${value:-0}"; fi
 fi"#
             }
@@ -378,12 +374,14 @@ get() {{
 del() {{
   key="${{1##*.}}$between"
   mkdir -p "${{store%/*}}"
-  [ -f "$store" ] || printf '%s' "${{header:+$header
+  [ -s "$store" ] || printf '%s' "${{header:+$header
 }}" > "$store"
   while IFS= read -r line; do
     case "$line" in "$key"*) ;; *) printf '%s\n' "$line" ;; esac
   done < "$store" > "$store.tmp"
-  mv "$store.tmp" "$store"
+  # Through a link, as the real ones write.
+  cat "$store.tmp" > "$store"
+  rm "$store.tmp"
 }}
 put() {{
   del "$1"

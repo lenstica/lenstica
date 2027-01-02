@@ -125,10 +125,22 @@ added to `managers.disabled`, and undoing everything also turns
 `monitor.auto_apply` off. A setting you changed after Lenstica did stays as you
 left it.
 
-Only the value is kept, not a copy of the file, as `.npmrc` can hold tokens. A
-file Lenstica edits directly also has its `.lenstica-backup`, which goes once
-the file is the original again. Invisible characters removed from an agent's
-instructions come back from that backup by hand.
+What to know:
+
+- Only the value and the file it is in are kept, not a copy of the file, as
+  `.npmrc` can hold tokens. A comment beside the value doesn't come back, nor
+  what npm or pnpm dropped when they rewrote their file.
+- Lenstica edits that file itself and runs none of the tools, so this works
+  after one is uninstalled. Nothing else in the file changes.
+- npm's and Yarn's install scripts share one switch (`install_scripts.block`):
+  undoing either turns it off for both.
+- Versions before 0.1.0-alpha.5 kept no note. A cooldown they set in Yarn, Bun,
+  uv or Cargo is known from the file's backup. In npm, pnpm, pip and Poetry one
+  that is exactly Lenstica's is listed as most likely its own, and goes only
+  when you ask for it by name: `lenstica undo npm`.
+- A file Lenstica edits directly also has its `.lenstica-backup`, which goes
+  once the file is the original again. Invisible characters removed from an
+  agent's instructions come back from that backup by hand.
 
 ## Things to know
 

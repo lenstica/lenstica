@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 
@@ -6,7 +6,6 @@ use super::{Ctx, Gate, Manager, ManagerId, Spec, Tool, default_gate};
 use crate::duration::MINUTE;
 use crate::files::{self, Key};
 use crate::paths;
-use crate::undo::Place;
 use crate::version::Version;
 
 /// Yarn >= 4.10: `npmMinimalAgeGate` in `~/.yarnrc.yml`. A bare number is
@@ -19,8 +18,10 @@ pub struct Yarn;
 
 const KEY: &str = "npmMinimalAgeGate";
 
-fn rc_path() -> PathBuf {
-    paths::home().join(".yarnrc.yml")
+/// The user's own Yarn settings, in the home folder.
+pub(crate) fn rc_path() -> PathBuf {
+    let name = std::env::var_os("YARN_RC_FILENAME").filter(|n| !n.is_empty());
+    paths::home().join(name.unwrap_or_else(|| ".yarnrc.yml".into()))
 }
 
 const SPEC: Spec = Spec {
@@ -41,11 +42,11 @@ impl Manager for Yarn {
     fn accepts(&self, _raw: &str) -> bool {
         true
     }
-    fn place(&self, _tool: &Tool) -> Place {
-        Place {
-            path: rc_path(),
-            keys: vec![Key::Yaml(KEY)],
-        }
+    fn location(&self, _tool: &Tool) -> PathBuf {
+        rc_path()
+    }
+    fn keys(&self, _file: &Path) -> Vec<Key> {
+        vec![Key::Yaml(KEY)]
     }
     fn gate(&self, version: Option<Version>) -> Gate {
         match version {

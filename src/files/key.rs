@@ -1,16 +1,19 @@
 //! One setting in a file of any of the formats Lenstica knows: read, set and
-//! removed as its file writes it, so what was there can be put back.
+//! removed in the file's text, so what was there can be put back without
+//! touching the rest of it.
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result};
 
 use super::{
-    ini_get, toml_literal, toml_remove, toml_set, yaml_get_top, yaml_remove_top, yaml_set_top,
+    ini_literal, ini_put, ini_section_at, toml_has_table, toml_literal, toml_remove, toml_set,
+    yaml_literal_top, yaml_remove_top, yaml_set_top,
 };
 
 /// Where a setting is in its file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Key {
-    /// Of an INI file's section (`None`: outside any). Only read.
+    /// Of an INI file: outside any section, as npm and pnpm have them, or in
+    /// one, as pip does.
     Ini(Option<&'static str>, &'static str),
     /// A top-level key of a YAML file.
     Yaml(&'static str),
@@ -21,10 +24,11 @@ pub enum Key {
 }
 
 impl Key {
+    /// The value as the file writes it, quotes included, without a comment after it.
     pub fn get(self, src: &str) -> Result<Option<String>> {
         Ok(match self {
-            Self::Ini(section, key) => ini_get(src, section, key),
-            Self::Yaml(key) => yaml_get_top(src, key),
+            Self::Ini(section, key) => ini_literal(src, section, key),
+            Self::Yaml(key) => yaml_literal_top(src, key),
             Self::Toml(keys) => toml_literal(src, keys)?,
             Self::Env(name) => src
                 .lines()
@@ -34,30 +38,28 @@ impl Key {
         })
     }
 
-    /// `src` with this key set to `value` (as [`Key::get`] gives it), or without it.
-    pub fn put(self, src: &str, value: Option<&str>) -> Result<String> {
+    /// Whether the section or table the key belongs in is there.
+    pub fn has_table(self, src: &str) -> Result<bool> {
+        Ok(match self {
+            Self::Ini(Some(section), _) => ini_section_at(src, section).is_some(),
+            Self::Toml([tables @ .., _]) => toml_has_table(src, tables)?,
+            Self::Ini(None, _) | Self::Toml([]) | Self::Yaml(_) | Self::Env(_) => true,
+        })
+    }
+
+    /// `src` with this key set to `value` (as [`Key::get`] gives it), or
+    /// without it. `table`: also without its section or table, once empty.
+    pub fn put(self, src: &str, value: Option<&str>, table: bool) -> Result<String> {
         Ok(match (self, value) {
-            (Self::Ini(..), _) => bail!("INI files are changed by their own tool"),
+            (Self::Ini(section, key), value) => ini_put(src, section, key, value, table),
             (Self::Yaml(key), Some(v)) => yaml_set_top(src, key, v),
             (Self::Yaml(key), None) => yaml_remove_top(src, key),
             (Self::Toml(keys), Some(v)) => {
                 let value = v.parse().with_context(|| format!("`{v}` is not TOML"))?;
                 toml_set(src, keys, value)?
             }
-            (Self::Toml(keys), None) => toml_remove(src, keys)?,
-            (Self::Env(name), value) => {
-                let mut text: String = src
-                    .split_inclusive('\n')
-                    .filter(|line| env_value(line, name).is_none())
-                    .collect();
-                if let Some(v) = value {
-                    if !text.is_empty() && !text.ends_with('\n') {
-                        text.push('\n');
-                    }
-                    text.push_str(&format!("{name}={v}\n"));
-                }
-                text
-            }
+            (Self::Toml(keys), None) => toml_remove(src, keys, table)?,
+            (Self::Env(name), value) => env_put(src, name, value),
         })
     }
 }
@@ -66,23 +68,52 @@ fn env_value<'a>(line: &'a str, name: &str) -> Option<&'a str> {
     line.trim().strip_prefix(name)?.strip_prefix('=')
 }
 
+fn env_put(src: &str, name: &str, value: Option<&str>) -> String {
+    let mut wanted = value.map(|v| format!("{name}={v}\n"));
+    let mut text = String::new();
+    for line in src.split_inclusive('\n') {
+        if env_value(line, name).is_none() {
+            text.push_str(line);
+        } else if let Some(wanted) = wanted.take() {
+            text.push_str(&wanted);
+        }
+    }
+    if let Some(wanted) = wanted {
+        if !text.is_empty() && !text.ends_with('\n') {
+            text.push('\n');
+        }
+        text.push_str(&wanted);
+    }
+    text
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use proptest::prelude::*;
 
+    const NPM: Key = Key::Ini(None, "min-release-age");
+    const PIP: Key = Key::Ini(Some("install"), "uploaded-prior-to");
     const YAML: Key = Key::Yaml("npmMinimalAgeGate");
     const TOML: Key = Key::Toml(&["install", "minimumReleaseAge"]);
+    const TOP: Key = Key::Toml(&["exclude-newer"]);
     const ENV: Key = Key::Env("HOMEBREW_NO_AUTO_UPDATE");
 
     #[test]
-    fn a_setting_goes_back_as_its_file_wrote_it() {
+    fn a_value_goes_back_as_its_file_wrote_it() {
         for (key, src, set, back) in [
+            (NPM, "a=1\nmin-release-age=1\nb=2\n", "7", "1"),
+            (
+                PIP,
+                "[install]\nuploaded-prior-to = P1D\n\n[list]\nformat = columns\n",
+                "P7D",
+                "P1D",
+            ),
             (
                 YAML,
-                "a: 1\nnpmMinimalAgeGate: 60\nb:\n  - c\n",
+                "a: 1\nnpmMinimalAgeGate: \"60\"\nb:\n  - c\n",
                 "10080",
-                "60",
+                "\"60\"",
             ),
             (
                 TOML,
@@ -96,47 +127,56 @@ mod tests {
                 "604800",
                 "\"1 day\"",
             ),
-            (ENV, "A=1\nHOMEBREW_NO_AUTO_UPDATE=0\n", "1", "0"),
+            (ENV, "A=1\nHOMEBREW_NO_AUTO_UPDATE=0\nB=2\n", "1", "0"),
         ] {
             assert_eq!(key.get(src).unwrap().as_deref(), Some(back));
-            let changed = key.put(src, Some(set)).unwrap();
-            assert_eq!(key.get(&changed).unwrap().as_deref(), Some(set));
-            assert_eq!(key.put(&changed, Some(back)).unwrap(), src);
+            let changed = key.put(src, Some(set), false).unwrap();
+            assert_eq!(
+                key.get(&changed).unwrap().as_deref(),
+                Some(set),
+                "{changed}"
+            );
+            assert_eq!(key.put(&changed, Some(back), false).unwrap(), src);
         }
     }
 
     #[test]
-    fn a_setting_that_was_not_there_goes_with_its_table() {
+    fn a_value_that_was_not_there_goes_and_nothing_else() {
         for (key, src, set) in [
+            (NPM, "; mine\nregistry=https://npm.example.com/\n", "7"),
+            (PIP, "", "P7D"),
+            (PIP, "[global]\ntimeout = 5\n", "P7D"),
+            (PIP, "[install]\n# mine\n", "P7D"),
             (YAML, "nodeLinker: node-modules\n", "10080"),
             (TOML, "", "604800"),
             (TOML, "# mine\n[run]\nshell = \"bun\"\n", "604800"),
             (TOML, "[install]\n# keep\nregistry = \"x\"\n", "604800"),
-            (
-                Key::Toml(&["exclude-newer"]),
-                "[pip]\nx = 1\n",
-                "\"7 days\"",
-            ),
-            (
-                Key::Toml(&["exclude-newer"]),
-                "offline = true\n",
-                "\"7 days\"",
-            ),
+            // A table of the user's own stays, empty as it was.
+            (TOML, "# mine\n[install]\n", "604800"),
+            (TOP, "[pip]\nx = 1\n", "\"7 days\""),
+            (TOP, "offline = true\n", "\"7 days\""),
             (ENV, "A=1\n", "1"),
         ] {
-            let changed = key.put(src, Some(set)).unwrap();
-            assert_eq!(key.put(&changed, None).unwrap(), src, "{changed}");
+            let made = !key.has_table(src).unwrap();
+            let changed = key.put(src, Some(set), false).unwrap();
+            assert_eq!(
+                key.get(&changed).unwrap().as_deref(),
+                Some(set),
+                "{changed}"
+            );
+            assert_eq!(key.put(&changed, None, made).unwrap(), src, "{changed}");
         }
-        assert!(Key::Ini(None, "x").put("", None).is_err());
     }
 
     proptest! {
-        /// Whatever else a YAML file holds, removing a setting leaves the rest.
+        /// Whatever else a file holds, setting and removing leaves the rest.
         #[test]
-        fn removing_keeps_every_other_line(lines in prop::collection::vec("[a-z]{1,6}: [a-z0-9]{1,6}", 0..6)) {
-            let src: String = lines.iter().map(|l| format!("{l}\n")).collect();
-            let changed = YAML.put(&src, Some("10080")).unwrap();
-            prop_assert_eq!(YAML.put(&changed, None).unwrap(), src);
+        fn removing_keeps_every_other_line(lines in prop::collection::vec("[a-z]{1,6}", 0..6)) {
+            for (key, between) in [(NPM, "="), (YAML, ": "), (ENV, "=")] {
+                let src: String = lines.iter().map(|l| format!("{l}{between}{l}\n")).collect();
+                let changed = key.put(&src, Some("1"), false).unwrap();
+                prop_assert_eq!(key.put(&changed, None, false).unwrap(), src);
+            }
         }
     }
 }

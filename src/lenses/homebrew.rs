@@ -19,9 +19,9 @@ use lenstica_lens::{Category, Context, Finding, Lens, Location, Report, Severity
 
 use crate::config::Config;
 use crate::exec;
-use crate::files::{self, Key};
+use crate::files;
 use crate::paths;
-use crate::undo::{self, Place, Setting};
+use crate::undo::{self, Setting};
 
 pub struct HomebrewUpdates {
     /// `homebrew.no_auto_update`: keep the variable set, not only report it.
@@ -49,14 +49,6 @@ fn user_env_file() -> PathBuf {
     match config {
         Some(dir) => dir.join("homebrew").join("brew.env"),
         None => paths::home().join(".homebrew").join("brew.env"),
-    }
-}
-
-/// Where [`write_env_file`] sets it.
-pub(crate) fn place() -> Place {
-    Place {
-        path: user_env_file(),
-        keys: vec![Key::Env(VAR)],
     }
 }
 
@@ -110,18 +102,20 @@ fn shell_files() -> Vec<PathBuf> {
     .collect()
 }
 
-fn write_env_file() -> Result<String> {
+/// `automatic`: kept set by `homebrew.no_auto_update`, not asked for by a click.
+fn write_env_file(automatic: bool) -> Result<String> {
     let path = user_env_file();
     let src = files::read_optional(&path)?.unwrap_or_default();
     if env_file_sets_var(&src) {
         return Ok(format!("{VAR} is already set in {}", paths::tilde(&path)));
     }
-    let mut text = src;
-    if !text.is_empty() && !text.ends_with('\n') {
-        text.push('\n');
-    }
-    let _ = writeln!(text, "{VAR}=1");
-    undo::noting(Setting::HomebrewUpdates, &place(), || {
+    let allowed = |cfg: &Config| !automatic || cfg.homebrew.no_auto_update;
+    undo::noting(Setting::HomebrewUpdates, &path, "1", allowed, || {
+        let mut text = files::read_optional(&path)?.unwrap_or_default();
+        if !text.is_empty() && !text.ends_with('\n') {
+            text.push('\n');
+        }
+        let _ = writeln!(text, "{VAR}=1");
         files::write_atomic(&path, &text)
     })?;
     Ok(format!(
@@ -161,7 +155,7 @@ impl Lens for HomebrewUpdates {
         let in_env_file = watch.iter().find(|f| reads(f, env_file_sets_var)).cloned();
         let mut actions = Vec::new();
         let in_env_file = match in_env_file {
-            None if self.no_auto_update => match write_env_file() {
+            None if self.no_auto_update => match write_env_file(true) {
                 Ok(done) => {
                     actions.push(done);
                     Some(user_env_file())
@@ -234,7 +228,7 @@ impl Lens for HomebrewUpdates {
         if finding.key != KEY {
             bail!("nothing to apply for {}", finding.key);
         }
-        write_env_file()
+        write_env_file(false)
     }
 }
 

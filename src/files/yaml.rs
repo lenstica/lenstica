@@ -31,9 +31,16 @@ fn strip_yaml_comment(value: &str) -> &str {
 }
 
 pub fn yaml_get_top(src: &str, key: &str) -> Option<String> {
+    yaml_literal_top(src, key)
+        .map(|v| unquote(&v).to_string())
+        .filter(|v| !v.is_empty())
+}
+
+/// The same as the file writes it: `"60"` is text, and `60` a number.
+pub fn yaml_literal_top(src: &str, key: &str) -> Option<String> {
     src.lines()
         .filter_map(|line| yaml_key_value(line, key))
-        .map(|v| unquote(strip_yaml_comment(v)).to_string())
+        .map(|v| strip_yaml_comment(v).to_string())
         .next_back()
         .filter(|v| !v.is_empty() && v != "null" && v != "~")
 }

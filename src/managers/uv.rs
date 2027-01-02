@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 use toml_edit::Value;
@@ -7,7 +7,6 @@ use super::{Ctx, Manager, ManagerId, Spec, Tool, days_text, toml_file_get, toml_
 use crate::duration::DAY;
 use crate::files::Key;
 use crate::paths;
-use crate::undo::Place;
 use crate::version::Version;
 
 /// uv >= 0.9.17: `exclude-newer = "7 days"` in the user `uv.toml`.
@@ -44,11 +43,11 @@ impl Manager for Uv {
     fn accepts(&self, _raw: &str) -> bool {
         true
     }
-    fn place(&self, _tool: &Tool) -> Place {
-        Place {
-            path: user_config(),
-            keys: vec![Key::Toml(&KEYS)],
-        }
+    fn location(&self, _tool: &Tool) -> PathBuf {
+        user_config()
+    }
+    fn keys(&self, _file: &Path) -> Vec<Key> {
+        vec![Key::Toml(&KEYS)]
     }
     fn read(&self, _tool: &Tool, _ctx: &Ctx) -> Result<Option<String>> {
         toml_file_get(&user_config(), &KEYS)

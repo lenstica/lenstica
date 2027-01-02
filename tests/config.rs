@@ -242,7 +242,12 @@ fn a_first_check_changes_no_tool() {
     assert!(config.contains("\nauto_apply = false\n"), "{config}");
     assert!(!sb.state_home.join("lenstica").join("changes.json").exists());
     // The app still has to ask; someone who had settings already is not asked.
-    let note = |sb: &Sandbox| sb.state_home.join("lenstica").join("not-asked-yet").exists();
+    let note = |sb: &Sandbox| {
+        sb.state_home
+            .join("lenstica")
+            .join("not-asked-yet")
+            .exists()
+    };
     assert!(note(&sb));
     let sb = Sandbox::new("had-settings");
     sb.run(&["check", "package-managers", "--offline"]);

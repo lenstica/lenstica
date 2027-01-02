@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use toml_edit::Value;
@@ -6,7 +6,6 @@ use toml_edit::Value;
 use super::{Ctx, Manager, ManagerId, Spec, Tool, toml_file_get, toml_file_set};
 use crate::files::Key;
 use crate::paths;
-use crate::undo::Place;
 use crate::version::Version;
 
 /// Bun >= 1.3: `[install] minimumReleaseAge` in seconds, in the global
@@ -36,11 +35,11 @@ impl Manager for Bun {
     fn spec(&self) -> &'static Spec {
         &SPEC
     }
-    fn place(&self, _tool: &Tool) -> Place {
-        Place {
-            path: global_bunfig(),
-            keys: vec![Key::Toml(&KEYS)],
-        }
+    fn location(&self, _tool: &Tool) -> PathBuf {
+        global_bunfig()
+    }
+    fn keys(&self, _file: &Path) -> Vec<Key> {
+        vec![Key::Toml(&KEYS)]
     }
     fn read(&self, _tool: &Tool, _ctx: &Ctx) -> Result<Option<String>> {
         toml_file_get(&global_bunfig(), &KEYS)

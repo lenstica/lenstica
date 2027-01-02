@@ -50,7 +50,7 @@ fn old_backup_path(path: &Path) -> PathBuf {
 }
 
 /// The file `path` is, when it is a link to one.
-fn follow(path: &Path) -> Result<PathBuf> {
+pub fn follow(path: &Path) -> Result<PathBuf> {
     if fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink()) {
         fs::canonicalize(path).with_context(|| format!("cannot follow {}", path.display()))
     } else {
@@ -58,36 +58,34 @@ fn follow(path: &Path) -> Result<PathBuf> {
     }
 }
 
-/// The original of a file Lenstica changed, empty when there was none;
-/// `None` when Lenstica has not changed it.
+/// What a file held before Lenstica first wrote it, empty when there was none;
+/// `None` when it has no backup.
 pub fn read_backup(path: &Path) -> Result<Option<String>> {
-    let path = follow(path)?;
-    match read_optional(&backup_path(&path))? {
-        Some(original) => Ok(Some(original)),
-        None => read_optional(&old_backup_path(&path)),
-    }
+    read_optional(&backup_path(&follow(path)?))
 }
 
-/// Write a file with Lenstica's changes taken out. Once it is the original
-/// again, its backup goes, and so does a file there was none of before.
-pub fn put_back(path: &Path, contents: &str) -> Result<()> {
-    let path = follow(path)?;
-    let original = read_backup(&path)?;
-    if original.as_deref() == Some("") && contents.is_empty() {
-        if path.exists() {
-            fs::remove_file(&path).with_context(|| format!("cannot remove {}", path.display()))?;
-        }
-    } else {
-        let permissions = fs::metadata(&path).ok().map(|m| m.permissions());
-        write_with(&path, contents, permissions)?;
-    }
-    if original.as_deref() == Some(contents) {
-        for backup in [backup_path(&path), old_backup_path(&path)] {
-            // Left behind, it is only a copy of the file.
-            let _ = fs::remove_file(backup);
-        }
-    }
+/// Write `path` with Lenstica's changes taken out, as it is now: no backup is
+/// made, and the one there is goes once it is the same as the file.
+pub fn replace(path: &Path, contents: &str) -> Result<()> {
+    let permissions = fs::metadata(path).ok().map(|m| m.permissions());
+    write_with(path, contents, permissions)?;
+    drop_backup(path, contents);
     Ok(())
+}
+
+/// Remove a file that was not there before Lenstica made it.
+pub fn remove(path: &Path) -> Result<()> {
+    fs::remove_file(path).with_context(|| format!("cannot remove {}", path.display()))?;
+    drop_backup(path, "");
+    Ok(())
+}
+
+fn drop_backup(path: &Path, contents: &str) {
+    let backup = backup_path(path);
+    if read_optional(&backup).is_ok_and(|b| b.as_deref() == Some(contents)) {
+        // Left behind, it is only a copy of the file.
+        let _ = fs::remove_file(backup);
+    }
 }
 
 /// Write via a temp file and rename. The first time Lenstica touches a file,

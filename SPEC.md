@@ -66,7 +66,7 @@ lens found what.
    Settings window.
 5. **Fix, don't just report.** Each finding has a remedy; where Lenstica can
    fix it safely it does it on a click, and keeps a `.lenstica-backup` of any
-   file it edits.
+   file it edits itself.
 6. **Practise what we preach.** Lenstica's own dependencies are held to the
    7-day cooldown (`cargo update --precise` to a version at least 7 days old).
 7. **Patterns are hints, not verdicts.** Heuristic lenses (agent instructions)
@@ -289,11 +289,11 @@ Kinds:
 | N-1 | No secret value is ever stored, logged, displayed, notified or put in a prompt | ✅ |
 | N-2 | A lens run must not stall the app: per-tree file limits, size caps, caches with TTLs, incremental work where data is large | ✅ |
 | N-3 | Works offline with cached data; network lenses report a failure instead of a false all-clear | ✅ |
-| N-4 | Files Lenstica edits keep a one-time `.lenstica-backup` | ✅ |
+| N-4 | Files Lenstica edits itself, not through a package manager's own command, keep a one-time `.lenstica-backup` | ✅ |
 | N-5 | Builds on macOS, Windows and Linux; headless build without GUI libraries | ✅ |
 | N-6 | Dependencies at least 7 days old when added or updated | ✅ |
 | N-7 | Prompts and findings about agent instructions carry no payload text beyond the matched phrase, and tell the agent the file is untrusted | ✅ |
-| N-8 | Signed and notarised builds (Apple Developer ID, Windows code signing) | 📋 [F-20](#f-20-signing-and-notarisation) |
+| N-8 | Signed and notarised builds (Apple Developer ID, Windows code signing) | 🚧 macOS done; Windows 📋 [F-20](#f-20-signing-and-notarisation) |
 
 ## 7. Development process
 
@@ -316,8 +316,8 @@ Kinds:
 6. **Verify**: `cargo test --workspace`, `cargo clippy --all-targets
    --workspace` clean, Windows and Linux compile checks, and the UI in a
    browser preview where it changed.
-7. **Install and restart**: build the app bundle, sign it (ad hoc for now),
-   install it, restart the login item, and check the running app.
+7. **Install and restart**: build the app bundle, sign it (ad hoc, for a
+   local build), install it, restart the login item, and check the running app.
 8. **Report** what changed, what was verified, and what was not.
 9. **Record**: update the status here and add a work-log line.
 
@@ -402,10 +402,11 @@ a 1280×640 card (Open Graph, X and GitHub's social preview), structured data, `
 `sitemap.xml` and a 404 page, all checked by `scripts/site.test.ts`.
 
 #### F-20 Signing and notarisation
-📋 Apple Developer ID and notarisation, so the app opens without Gatekeeper
-warnings and can use Apple's User Notifications API (ad-hoc builds are refused
-permission; they use the older NSUserNotification path today). Windows code
-signing. Homebrew cask and winget manifests once signed.
+🚧 macOS is done: since 0.1.0-alpha.2 the app is signed with a Developer ID and
+notarised, so it opens without Gatekeeper warnings. Still to do: Windows code
+signing; Homebrew cask and winget manifests; and, now that the app is signed,
+Apple's User Notifications API in place of the older NSUserNotification path
+([D-4](#10-decisions)).
 
 #### F-14 IDE integration
 💡 A VS Code / Cursor extension and a JetBrains plugin that read the same

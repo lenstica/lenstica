@@ -115,6 +115,8 @@ describe("downloads", () => {
     for (const os of ["macos", "windows", "linux"]) expect(html).toContain(`data-os="${os}"`);
     expect(html).toContain('class="btn primary" href="https://github.com/lenstica/lenstica/releases/download/v0.2.0/lenstica_0.2.0_macos_universal.dmg"');
     expect(html).toContain('class="btn secondary" href="https://github.com/lenstica/lenstica/releases/download/v0.2.0/lenstica_0.2.0_windows_x64.msi"');
+    // Only the Windows app opens with a warning.
+    expect(html.match(/Run anyway/g)).toHaveLength(1);
     // Signatures and the update manifest aren't downloads for people.
     expect(html).not.toContain(".sig");
     expect(html).not.toContain("latest.json");

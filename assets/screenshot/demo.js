@@ -23,10 +23,6 @@
   });
 
   const findings = {
-    "vulnerabilities": [
-      F("vulnerabilities", "debug@4.4.2", "critical", "malware", undefined, "Malicious release: debug 4.4.2", "debug 4.4.2", "malicious", "~/code/storefront/package-lock.json"),
-      F("vulnerabilities", "next@15.1.0", "high", "packages", "vulnerabilities", "next 15.1.0 has a known vulnerability", "next 15.1.0", "CVE-2025-29927", "~/code/storefront/package-lock.json"),
-    ],
     "agent-instructions": [
       F("agent-instructions", "hidden", "high", "agents", "hidden-text", "Hidden instructions in CLAUDE.md", "CLAUDE.md", "invisible text", "~/code/api/CLAUDE.md", false),
       F("agent-instructions", "mcp", "medium", "agents", "mcp", "MCP server runs an unpinned download", ".mcp.json", "npx -y", "~/code/api/.mcp.json"),
@@ -51,6 +47,8 @@
   };
   for (const list of Object.values(findings)) for (const f of list) if (!f.locations[0].path) f.locations = [];
 
+  // As on a first start: the lenses that rely on a third party are off.
+  const thirdParty = ["vulnerabilities", "aikido-malware", "safe-chain"];
   const lensDefs = [
     ["package-managers", "Package managers", ["packages"]],
     ["package-age", "Package ages", ["packages"]],
@@ -63,11 +61,12 @@
     ["listening-ports", "Listening ports", ["network"]],
     ["secrets", "Secrets", ["secrets"]],
     ["aikido-malware", "Malware lists", ["malware", "privacy"]],
+    ["safe-chain", "Aikido Safe Chain", ["malware"]],
   ];
   const lenses = lensDefs.map(([id, title, cats], i) => ({
-    id, title, description: "", origin: "built-in", categories: cats, thirdParty: null,
-    enabled: true, notify: true, intervalMinutes: 30, running: false,
-    result: { id, title, summary: "", passing: [], findings: findings[id] || [], ran_at: ago(2 + i % 4), seconds: 1.2, error: null },
+    id, title, description: "", origin: "built-in", categories: cats, thirdParty: thirdParty.includes(id) ? title : null,
+    enabled: !thirdParty.includes(id), notify: true, intervalMinutes: 30, running: false,
+    result: thirdParty.includes(id) ? null : { id, title, summary: "", passing: [], findings: findings[id] || [], ran_at: ago(2 + i % 4), seconds: 1.2, error: null },
   }));
 
   const state = {

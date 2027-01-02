@@ -12,6 +12,7 @@
 
 Known limits:
 
+- The Windows and Linux apps have only been tested automatically, not tried by hand.
 - On Windows, a settings file Lenstica changes takes its folder's access rules, and loses any of its own ([#211](https://github.com/lenstica/lenstica/issues/211)).
 - Where an environment variable decides a setting, Lenstica says so but still offers a fix, which it then refuses ([#212](https://github.com/lenstica/lenstica/issues/212)).
 

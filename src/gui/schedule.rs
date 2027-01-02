@@ -224,6 +224,9 @@ impl Scheduler {
     }
 
     fn handle(&mut self, request: Request) {
+        if settings::get().is_ok_and(|cfg| !accepts(&cfg, &request)) {
+            return;
+        }
         match request {
             Request::CheckAll => self.force_all = true,
             Request::Run { lenses, offline } => {
@@ -334,6 +337,11 @@ fn tell_undone(app: &AppHandle, done: &[Undone]) {
     }
 }
 
+/// Before the first screen is answered nothing is set, fixed or undone, whoever asks.
+fn accepts(cfg: &Config, request: &Request) -> bool {
+    cfg.monitor.started || matches!(request, Request::CheckAll)
+}
+
 /// The lenses that are on; none before the first screen is answered.
 fn runnable(cfg: &Arc<Config>) -> Vec<lenses::Registered> {
     if !cfg.monitor.started {
@@ -366,6 +374,22 @@ fn lens_inputs(cfg: &Config) -> Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nothing_is_written_before_the_first_screen_is_answered() {
+        let writes = [
+            Request::ApplyAll,
+            Request::Undo(Vec::new(), None),
+            Request::Fix {
+                lens: "package-managers".into(),
+                key: "npm".into(),
+            },
+        ];
+        let mut cfg = Config::default();
+        assert!(writes.iter().all(|r| accepts(&cfg, r)));
+        cfg.monitor.started = false;
+        assert!(!writes.iter().any(|r| accepts(&cfg, r)));
+    }
 
     /// No lens runs, so nothing is searched, looked up or set.
     #[test]

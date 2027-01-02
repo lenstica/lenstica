@@ -8,7 +8,12 @@
 
 **uv and pip are left alone unless you choose them.** Their cooldown can break a shared `uv.lock`, or pip 26.0 itself.
 
-**Updating from an earlier alpha?** Your settings stay as they are. Lenstica tells you once which cooldowns it had set without asking, and offers to undo the ones in uv and pip.
+**Updating from an earlier alpha?** Your settings stay as they are. Lenstica tells you once which cooldowns it had set without asking, and offers to undo the one in uv. What may be your own, as in pip, is undone one by one in Settings.
+
+Known limits:
+
+- On Windows, a settings file Lenstica changes takes its folder's access rules, and loses any of its own ([#211](https://github.com/lenstica/lenstica/issues/211)).
+- Where an environment variable decides a setting, Lenstica says so but still offers a fix, which it then refuses ([#212](https://github.com/lenstica/lenstica/issues/212)).
 
 ## [0.1.0-alpha.4](https://github.com/lenstica/lenstica/compare/v0.1.0-alpha.3...v0.1.0-alpha.4) (2026-12-03)
 

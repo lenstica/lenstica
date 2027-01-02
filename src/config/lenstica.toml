@@ -12,6 +12,7 @@ min_days = 7
 [monitor]
 # Whether the app's first screen has been answered. While it is false the app
 # checks nothing and looks for no updates; a new settings file starts that way.
+# Without the app, turning a setting on in this file is the answer.
 started = true
 # How often the menu bar app and `lenstica watch` re-check, in minutes.
 interval_minutes = 15

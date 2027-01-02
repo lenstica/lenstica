@@ -122,7 +122,7 @@ mod known {
 }
 
 /// The ones installed here, for Settings to offer.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Default)]
 pub struct Installed {
     pub editors: Vec<&'static str>,
     pub terminals: Vec<&'static str>,

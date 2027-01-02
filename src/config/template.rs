@@ -42,9 +42,12 @@ pub(super) fn render() -> String {
 
 /// A new settings file, for which the app's first screen is still to be
 /// answered. One from before there was such a screen is added `started = true`.
+pub(super) fn fresh() -> String {
+    render().replace("\nstarted = true\n", "\nstarted = false\n")
+}
+
 fn create() -> Result<()> {
-    let text = render().replace("\nstarted = true\n", "\nstarted = false\n");
-    files::write_atomic(&path(), &text)
+    files::write_atomic(&path(), &fresh())
 }
 
 /// Make sure the settings file exists (from the documented template), without

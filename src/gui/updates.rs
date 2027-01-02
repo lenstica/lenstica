@@ -207,12 +207,12 @@ pub fn start(app: &AppHandle) {
     std::thread::spawn(move || {
         std::thread::sleep(FIRST_LOOK);
         loop {
-            let cfg = settings::get().unwrap_or_default();
-            if !cfg.monitor.started {
-                // Nothing is asked of anyone before the first screen is answered.
+            // Nothing is asked of anyone before the first screen is answered,
+            // or while there are no settings to say so.
+            let Some(cfg) = settings::get().ok().filter(|cfg| cfg.monitor.started) else {
                 std::thread::sleep(FIRST_LOOK);
                 continue;
-            }
+            };
             if looks_by_itself(&cfg) {
                 check(&app, Look::Regular);
             }

@@ -382,11 +382,11 @@ impl Default for Scan {
 }
 
 impl Config {
-    /// Read the settings file, or the template's settings while there is none.
+    /// Read the settings file, or a new one's settings while there is none.
     /// Never writes: [`prepare_file`] creates and upgrades the file at start-up.
     pub fn load() -> Result<Self> {
         let path = path();
-        let src = files::read_optional(&path)?.unwrap_or_else(template::render);
+        let src = files::read_optional(&path)?.unwrap_or_else(template::fresh);
         let cfg: Config = toml::from_str(&src).with_context(|| {
             // Not TOML at all, or TOML holding a value that is not a setting's.
             let what = if src.parse::<toml::Table>().is_ok() {

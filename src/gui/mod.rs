@@ -39,12 +39,13 @@ use tauri::{
 use lenstica_lens::Category;
 
 use crate::autostart;
-use crate::config::{self, Appearance};
+use crate::config::{self, Appearance, Config};
 use crate::lenses::{self, store::RunResult};
 use crate::paths;
 use crate::prompt::FindingRef;
 use crate::system::{self, InstanceLock};
 use crate::undo::{self, Setting};
+use apps::Installed;
 use view::{
     AgentView, CategoryView, ChangeView, LensView, ManagerView, PromptsView, Toast, WindowState,
 };
@@ -383,6 +384,21 @@ pub fn toast(app: &AppHandle, text: impl Into<String>, ok: bool) {
     );
 }
 
+/// The apps Settings offers, the agent skill, and whether the app starts at
+/// login. Not looked for before the first screen is answered.
+fn found_here(cfg: &Config) -> (Installed, AgentView, bool) {
+    let look = cfg.monitor.started;
+    (
+        if look {
+            apps::installed()
+        } else {
+            Installed::default()
+        },
+        AgentView::new(look),
+        look && autostart::installed().is_some(),
+    )
+}
+
 /// Everything the window shows, sent as the `state` event.
 fn state(app: &AppHandle) -> Value {
     let cfg = settings::get().unwrap_or_default();
@@ -392,6 +408,7 @@ fn state(app: &AppHandle) -> Value {
         (shared.results.clone(), shared.running.clone())
     };
     let registry = lenses::registry(&cfg);
+    let (apps, agent, autostart) = found_here(&cfg);
     let state = WindowState {
         version: env!("CARGO_PKG_VERSION"),
         repository: env!("CARGO_PKG_REPOSITORY"),
@@ -406,17 +423,17 @@ fn state(app: &AppHandle) -> Value {
         changes: undo::changes().iter().map(ChangeView::from).collect(),
         unasked: undo::unasked().iter().map(ChangeView::from).collect(),
         welcome: !cfg.monitor.started,
-        agent: AgentView::new(),
+        agent,
         config_path: paths::tilde(&config::path()),
         config_error: settings::problem(),
         alert_severity: lenses::threshold(&cfg),
         settings: &cfg,
-        apps: apps::installed(),
+        apps,
         lenses: registry
             .iter()
             .map(|r| LensView::new(&cfg, r, running.contains(r.id()), results.get(r.id())))
             .collect(),
-        autostart: autostart::installed().is_some(),
+        autostart,
         updates: updates::status(app),
         now: chrono::Utc::now(),
     };

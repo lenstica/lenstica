@@ -520,6 +520,9 @@ mod tests {
         cfg.monitor.started = false;
         assert!(repos(&cfg).is_empty());
         assert!(assets_of(&cfg, only()).unwrap().is_empty());
+        let (apps, agent, autostart) = super::super::found_here(&cfg);
+        assert!(apps.editors.is_empty() && apps.terminals.is_empty() && apps.files.is_empty());
+        assert!(!agent.skill_installed && !autostart);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

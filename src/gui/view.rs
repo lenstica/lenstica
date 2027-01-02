@@ -185,10 +185,11 @@ pub struct AgentView {
 }
 
 impl AgentView {
-    pub fn new() -> Self {
+    /// `look`: whether to look for the skill, or say there is none.
+    pub fn new(look: bool) -> Self {
         use crate::agent;
         Self {
-            skill_installed: agent::skill_installed(),
+            skill_installed: look && agent::skill_installed(),
             skill_path: tilde(&agent::default_skill_dir().join("SKILL.md")),
             mcp_command: agent::mcp_command(),
             mcp_json: agent::mcp_json(),
@@ -375,7 +376,7 @@ mod tests {
             changes: Vec::new(),
             unasked: Vec::new(),
             welcome: false,
-            agent: AgentView::new(),
+            agent: AgentView::new(true),
             config_path: String::new(),
             config_error: None,
             alert_severity: Severity::Medium,

@@ -239,7 +239,15 @@ fn a_first_check_changes_no_tool() {
         run.all()
     );
     let config = sb.read_config();
-    assert!(config.contains("\nauto_apply = false\n"), "{config}");
+    // Every setting that lets a check write is off in a new file.
+    for keys in [
+        ["monitor", "auto_apply"],
+        ["install_scripts", "block"],
+        ["homebrew", "no_auto_update"],
+    ] {
+        let value = common::toml_at(&config, &keys);
+        assert_eq!(value.as_deref(), Some("false"), "{keys:?}");
+    }
     assert!(!sb.state_home.join("lenstica").join("changes.json").exists());
     // The app still has to ask.
     assert!(config.contains("\nstarted = false\n"), "{config}");

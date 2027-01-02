@@ -28,6 +28,10 @@
   const shown = $derived(model.state!.managers.filter((m) => offer?.managers.includes(m.id)));
   /** Those with a catch, until they are chosen: then the catch itself is shown. */
   const left = $derived(shown.filter((m) => m.byChoice && !managers.includes(m.id)));
+  // None ticked: none is set, later ones included.
+  const cooldownNote = $derived(
+    t("welcome.cooldownNote", { days: model.state!.settings.min_days }) + (managers.length ? ` ${t("welcome.cooldownLater")}` : ""),
+  );
   const toggled = (on: string[], item: string) => (on.includes(item) ? on.filter((i) => i !== item) : [...on, item]);
 
   async function look() {
@@ -87,7 +91,7 @@
     {:else if !offer}
       <p class="text-sm text-muted" role="status">{t("welcome.looking")}</p>
     {:else}
-      <SectionHeading title={t("welcome.cooldown")} note={t("welcome.cooldownNote", { days: model.state!.settings.min_days })} />
+      <SectionHeading title={t("welcome.cooldown")} note={cooldownNote} />
       <div class="flex flex-wrap gap-2">
         {#each shown as { id, name } (id)}
           <Chip selected={managers.includes(id)} onclick={() => (managers = toggled(managers, id))}>{@render tick(managers.includes(id))}{name}</Chip>

@@ -192,7 +192,10 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let file = dir.join("lenstica.toml");
         set_path_override_for_test(&file);
+        // No file yet, or none any more: still to be answered.
+        assert!(!Config::load().unwrap().monitor.started);
         prepare_file().unwrap();
+        assert!(!Config::load().unwrap().monitor.started);
         set_value(&["monitor", "alert_severity"], "high".into()).unwrap();
         #[cfg(feature = "tray")]
         lists();

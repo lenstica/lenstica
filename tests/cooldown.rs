@@ -441,10 +441,9 @@ fn an_old_release_needs_attention_but_cannot_be_fixed_by_lenstica() {
 #[test]
 fn naming_one_that_is_not_installed_says_so() {
     let sb = Sandbox::new("not-installed");
-    for name in ["yarn", "yarn.cmd"] {
-        let _ = std::fs::remove_file(sb.bin.join(name));
-    }
-    let run = sb.run(&["apply", "yarn"]);
+    // Not Yarn: some machines, GitHub's Linux ones among them, have it system-wide.
+    let _ = std::fs::remove_file(sb.bin.join("poetry"));
+    let run = sb.run(&["apply", "poetry"]);
     run.ok();
     assert!(
         run.stdout.contains("No supported package manager found"),

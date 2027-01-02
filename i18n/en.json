@@ -639,6 +639,7 @@
     "looking": "Looking at what is here…",
     "cooldown": "Hold back new packages",
     "cooldownNote": "Versions under {days} days old won't install, here or in package managers you add later. Most malicious ones are caught by then.",
+    "byChoice": "Off unless you choose it, as it can break installs: {names}.",
     "noManagers": "No package manager found yet.",
     "folders": "Folders with your code",
     "foldersNote": "Searched for risky packages, exposed secrets and bad instructions to AI agents. Lenstica only reads them, unless you fix something.",
@@ -665,8 +666,8 @@
   },
   "settings": {
     "catch": {
-      "uv": "Its cooldown gets into a project's uv.lock, and breaks the check for others",
-      "pip": "Its cooldown stops pip 26.0 from installing, in every Python here"
+      "uv": "Changes a shared project's uv.lock, so it can fail for your teammates",
+      "pip": "Stops pip 26.0 from installing anything, in every Python here"
     },
     "title": "Settings",
     "editFile": "Edit settings file…",

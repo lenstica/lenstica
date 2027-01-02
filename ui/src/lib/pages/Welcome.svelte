@@ -10,7 +10,7 @@
   import SectionHeading from "../components/SectionHeading.svelte";
   import Switch from "../components/Switch.svelte";
   import TextField from "../components/TextField.svelte";
-  import { t, tOr } from "../i18n/index.svelte";
+  import { list, t, tOr } from "../i18n/index.svelte";
   import { model } from "../model.svelte";
   import { repos } from "../repos.svelte";
   import { toast } from "../toasts.svelte";
@@ -24,7 +24,9 @@
   let starting = $state(false);
 
   const shown = $derived(model.state!.managers.filter((m) => offer?.managers.includes(m.id)));
-  const toggled = (list: string[], item: string) => (list.includes(item) ? list.filter((i) => i !== item) : [...list, item]);
+  /** Those with a catch, until they are chosen: then the catch itself is shown. */
+  const left = $derived(shown.filter((m) => m.byChoice && !managers.includes(m.id)));
+  const toggled = (on: string[], item: string) => (on.includes(item) ? on.filter((i) => i !== item) : [...on, item]);
 
   welcomeOffer().then(
     (found) => {
@@ -86,7 +88,10 @@
           <span class="text-sm text-muted">{t("welcome.noManagers")}</span>
         {/each}
       </div>
-      {#each shown.filter((m) => m.byChoice) as { id, name } (id)}
+      {#if left.length}
+        <p class="mb-0 mt-2 text-xs text-muted">{t("welcome.byChoice", { names: list(left.map((m) => m.name)) })}</p>
+      {/if}
+      {#each shown.filter((m) => m.byChoice && managers.includes(m.id)) as { id, name } (id)}
         <p class="mb-0 mt-2 text-xs text-muted">{name}: {tOr(`settings.catch.${id}`, "")}</p>
       {/each}
 
@@ -111,10 +116,8 @@
         {/each}
       </Card>
 
-      <div class="mt-7 flex items-center justify-between gap-6">
-        <p class="m-0 text-xs text-muted">{t("welcome.sends")}</p>
-        <Button variant="primary" disabled={starting} onclick={go}>{t("welcome.start")}</Button>
-      </div>
+      <p class="mb-0 mt-7 text-sm">{t("welcome.sends")}</p>
+      <div class="mt-4"><Button variant="primary" disabled={starting} onclick={go}>{t("welcome.start")}</Button></div>
     {/if}
   </main>
 </div>

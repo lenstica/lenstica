@@ -235,3 +235,28 @@ fn what_an_earlier_version_set_can_be_undone() {
     write(&sb.manager_file(Fake::Uv), "exclude-newer = \"7 days\"\n");
     assert_eq!(undo(&sb, &[]), serde_json::json!([]));
 }
+
+/// The same, said once in the terminal too; what was set stays.
+#[test]
+fn what_was_set_without_asking_is_said_once() {
+    let sb = Sandbox::new("undo-unasked");
+    sb.write_config(&BASE_CONFIG.replace("auto_apply = false", "auto_apply = true"));
+    sb.run(&["check", "package-managers", "--offline"]).ok();
+    std::fs::remove_file(sb.state_home.join("lenstica").join("changes.json")).unwrap();
+    let first = sb.run(&["status"]);
+    first.ok();
+    assert!(first.stderr.contains("without asking"), "{}", first.stderr);
+    assert!(first.stderr.contains("lenstica undo ") && first.stderr.contains(" uv"));
+    let second = sb.run(&["status"]);
+    assert!(
+        !second.stderr.contains("without asking"),
+        "{}",
+        second.stderr
+    );
+    assert_eq!(sb.setting(Fake::Uv), Some(Fake::Uv.target(7)));
+
+    // Nothing to say where nothing was set that way.
+    let sb = Sandbox::new("undo-asked");
+    sb.run(&["apply"]).ok();
+    assert!(!sb.run(&["status"]).stderr.contains("without asking"));
+}

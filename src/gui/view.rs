@@ -33,6 +33,8 @@ pub struct WindowState<'a> {
     pub managers: Vec<ManagerView>,
     /// The settings of the user's tools that Lenstica changed.
     pub changes: Vec<ChangeView>,
+    /// The package managers an earlier version set without asking, until that was told.
+    pub unasked: Vec<ManagerId>,
     pub agent: AgentView,
     pub config_path: String,
     pub config_error: Option<String>,
@@ -121,10 +123,13 @@ pub struct PromptValue {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ManagerView {
     pub id: ManagerId,
     pub name: &'static str,
     pub enabled: bool,
+    /// Left alone unless chosen, as its cooldown has a catch.
+    pub by_choice: bool,
 }
 
 impl ManagerView {
@@ -134,6 +139,7 @@ impl ManagerView {
             id: spec.id,
             name: spec.name,
             enabled: cfg.is_enabled(spec.id),
+            by_choice: !Config::default().is_enabled(spec.id),
         }
     }
 }

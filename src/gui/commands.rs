@@ -214,6 +214,8 @@ enum Action {
     Undo {
         setting: Option<Setting>,
     },
+    /// What was set without asking is seen: kept, or undone by now.
+    Told,
     TestNotification,
     InstallSkill,
     CopyText {
@@ -425,6 +427,10 @@ fn handle(app: &AppHandle, action: Action) -> Result<()> {
         }
         Action::Apply => state.send(Request::ApplyAll)?,
         Action::Undo { setting } => state.send(Request::Undo(setting))?,
+        Action::Told => {
+            crate::undo::told()?;
+            super::refresh(app);
+        }
         Action::TestNotification => {
             crate::notify::send(&t!("notify.title"), &t!("notify.test"))?;
         }

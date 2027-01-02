@@ -28,7 +28,10 @@ notify_fixes = true
 
 [managers]
 # Package managers to leave alone, by id: npm, pnpm, yarn, bun, uv, pip, poetry, cargo.
-disabled = []
+# uv and pip are left alone unless you take them off this list. uv writes its
+# setting into a project's uv.lock, where it breaks the lockfile check of anyone
+# without it; pip 26.0 refuses to install with it, and every Python shares it.
+disabled = ["uv", "pip"]
 # Extra directories to search for package-manager binaries, besides PATH.
 extra_path = []
 

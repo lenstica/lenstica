@@ -276,7 +276,7 @@ fn write_optional_severity<S: Serializer>(sev: &Option<Severity>, s: S) -> Resul
     s.serialize_str(sev.map_or("", Severity::label))
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Managers {
     pub disabled: Vec<ManagerId>,
@@ -349,6 +349,17 @@ impl Default for Audit {
             npm_registry: "https://registry.npmjs.org".to_string(),
             pypi_url: "https://pypi.org".to_string(),
             crates_index: "https://index.crates.io".to_string(),
+        }
+    }
+}
+
+impl Default for Managers {
+    fn default() -> Self {
+        Self {
+            // Theirs can break a project for the people it is shared with, or
+            // pip itself: set only when chosen (docs/cooldown.md).
+            disabled: vec![ManagerId::Uv, ManagerId::Pip],
+            extra_path: Vec::new(),
         }
     }
 }

@@ -398,6 +398,7 @@ fn state(app: &AppHandle) -> Value {
             .map(|m| ManagerView::new(&cfg, m))
             .collect(),
         changes: undo::changes().iter().map(ChangeView::from).collect(),
+        unasked: undo::unasked(),
         agent: AgentView::new(),
         config_path: paths::tilde(&config::path()),
         config_error: settings::problem(),

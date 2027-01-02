@@ -166,6 +166,9 @@ impl Place {
 pub struct Change {
     before: Values,
     after: Values,
+    /// Made by a version that set it without asking.
+    #[serde(default)]
+    unasked: bool,
 }
 
 impl Change {
@@ -192,6 +195,8 @@ fn first(values: &Values) -> Option<&str> {
 struct Changes {
     /// Whether what versions before this file existed had set was looked for.
     earlier: bool,
+    /// Whether what was set without asking was told, and kept or undone.
+    told: bool,
     made: BTreeMap<Setting, Change>,
 }
 
@@ -216,6 +221,27 @@ pub fn changes() -> BTreeMap<Setting, Change> {
     load().made
 }
 
+/// The cooldowns an earlier version set without asking, until [`told`].
+pub fn unasked() -> Vec<ManagerId> {
+    let changes = load();
+    if changes.told {
+        return Vec::new();
+    }
+    changes
+        .made
+        .iter()
+        .filter_map(|(setting, change)| match setting {
+            Setting::Cooldown(id) if change.unasked => Some(*id),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The user has seen what was set without asking: say it no more.
+pub fn told() -> Result<()> {
+    update(|changes| changes.told = true)
+}
+
 /// Run `write`, which sets `setting` at `place`, and keep what was there before.
 pub fn noting<T>(setting: Setting, place: &Place, write: impl FnOnce() -> Result<T>) -> Result<T> {
     let before = place.values()?;
@@ -225,12 +251,16 @@ pub fn noting<T>(setting: Setting, place: &Place, write: impl FnOnce() -> Result
         update(|changes| {
             // Lenstica changing its own value (another age) keeps the first
             // one; a value someone set since then is what there was before.
-            let before = match changes.made.remove(&setting) {
-                Some(earlier) if earlier.after == before => earlier.before,
-                _ => before,
+            let change = match changes.made.remove(&setting) {
+                Some(earlier) if earlier.after == before => Change { after, ..earlier },
+                _ => Change {
+                    before,
+                    after,
+                    unasked: false,
+                },
             };
-            if before != after {
-                changes.made.insert(setting, Change { before, after });
+            if change.before != change.after {
+                changes.made.insert(setting, change);
             }
         })?;
     }
@@ -429,5 +459,9 @@ fn earlier_change(setting: Setting, ctx: &Ctx) -> Result<Option<Change>> {
     } else {
         vec![None; after.len()]
     };
-    Ok((before != after).then_some(Change { before, after }))
+    Ok((before != after).then_some(Change {
+        before,
+        after,
+        unasked: true,
+    }))
 }

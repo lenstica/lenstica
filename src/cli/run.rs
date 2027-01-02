@@ -105,8 +105,26 @@ fn exit(problems: bool) -> ExitCode {
     }
 }
 
+/// Once: an earlier version set cooldowns without asking, and how to undo it.
+fn tell_unasked(cfg: &Config) -> Result<()> {
+    undo::note_earlier(cfg, &Ctx::new(cfg))?;
+    let ids: Vec<&str> = undo::unasked().iter().map(|id| id.as_str()).collect();
+    if ids.is_empty() {
+        return Ok(());
+    }
+    eprintln!(
+        "{}\nIt stays unless you put it back: `lenstica undo {}`.\n",
+        i18n::t!("unasked.text", names = ids.join(", ")),
+        ids.join(" ")
+    );
+    undo::told()
+}
+
 fn status(json: bool, no_run: bool) -> Result<ExitCode> {
     let cfg = Config::load()?;
+    if !json {
+        tell_unasked(&cfg)?;
+    }
     if !no_run {
         run_lenses(&cfg, false, &[], false);
     }
@@ -194,6 +212,15 @@ fn apply(only: &[ManagerId], dry_run: bool, json: bool) -> Result<ExitCode> {
     let cfg = Config::load()?;
     let ctx = Ctx::new(&cfg);
     let outcomes = managers::apply_all(&cfg, &ctx, only, Mode::Exact, dry_run);
+    for id in only.iter().filter(|id| !cfg.is_enabled(**id)) {
+        eprintln!(
+            "{id} is left alone: take it off `managers.disabled` in {} first.",
+            tilde(&config::path())
+        );
+    }
+    if outcomes.is_empty() && !only.is_empty() && !json {
+        return Ok(ExitCode::SUCCESS);
+    }
     if json {
         print_json(&outcomes)?;
     } else {

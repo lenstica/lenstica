@@ -9,7 +9,7 @@
 
   const categories = [
     ["agents", "AI agents", "What your coding agents load, and the permissions they run with.", [["prompt-injection", "Prompt injection"], ["hidden-text", "Hidden text"], ["permissions", "Elevated permissions"], ["rules-violations", "Rules violations"], ["mcp", "MCP servers"]]],
-    ["packages", "Packages", "Your dependencies and the package managers that install them.", [["cooldown", "Cooldown"], ["install-scripts", "Install scripts"], ["vulnerabilities", "Vulnerabilities"], ["deprecated", "Deprecated"]]],
+    ["packages", "Packages", "Your dependencies and the package managers that install them.", [["cooldown", "Cooldown"], ["too-new", "Too new"], ["install-scripts", "Install scripts"], ["vulnerabilities", "Vulnerabilities"], ["deprecated", "Deprecated"]]],
     ["software", "Software", "Installed tools and apps, and how they update.", [["too-new", "Too new"], ["outdated", "Outdated"], ["auto-updates", "Auto updates"]]],
     ["secrets", "Secrets", "Credentials on disk or in code that a malicious package could read.", [["exposed", "Exposed"], ["leaked", "Leaked"]]],
     ["malware", "Malware", "Known malicious packages, and protection against installing them.", []],
@@ -25,7 +25,7 @@
   const findings = {
     "agent-instructions": [
       F("agent-instructions", "hidden", "high", "agents", "hidden-text", "Hidden instructions in CLAUDE.md", "CLAUDE.md", "invisible text", "~/code/api/CLAUDE.md", false),
-      F("agent-instructions", "mcp", "medium", "agents", "mcp", "MCP server runs an unpinned download", ".mcp.json", "npx -y", "~/code/api/.mcp.json"),
+      F("agent-instructions", "mcp", "low", "agents", "mcp", "MCP server runs an unpinned download", ".mcp.json", "npx -y", "~/code/api/.mcp.json"),
     ],
     "secrets": [
       F("secrets", "aws", "high", "secrets", "exposed", "AWS access key readable by any process", "~/.aws/credentials", "AWS", "~/.aws/credentials"),
@@ -33,16 +33,16 @@
     ],
     "listening-ports": [
       F("listening-ports", "5432", "high", "network", "open-ports", "PostgreSQL reachable from your network", "postgres :5432", "Wi-Fi", "", false),
-      F("listening-ports", "9229", "high", "network", "open-ports", "Node.js debugger reachable from your network", "node :9229", "Wi-Fi", "", false),
+      F("listening-ports", "9229", "critical", "network", "open-ports", "Node.js debugger reachable from your network", "node :9229", "Wi-Fi", "", false),
     ],
     "package-age": [
-      F("package-age", "axios", "medium", "packages", "cooldown", "axios 1.13.4 is 2 days old", "axios 1.13.4", "2 days old", "~/code/storefront/package-lock.json"),
+      F("package-age", "axios", "medium", "packages", "too-new", "axios 1.13.4 is 2 days old", "axios 1.13.4", "2 days old", "~/code/storefront/package-lock.json"),
     ],
     "install-scripts": [
       F("install-scripts", "npm", "low", "packages", "install-scripts", "npm runs install scripts", "npm", "postinstall", "~/.npmrc"),
     ],
     "software": [
-      F("software", "node", "low", "software", "too-new", "Node.js 25.2.1 is 1 day old", "Node.js 25.2.1", "1 day old", "/opt/homebrew/bin/node", false),
+      F("software", "node", "medium", "software", "too-new", "Node.js 25.2.1 is 1 day old", "Node.js 25.2.1", "1 day old", "/opt/homebrew/bin/node", false),
     ],
   };
   for (const list of Object.values(findings)) for (const f of list) if (!f.locations[0].path) f.locations = [];
@@ -51,6 +51,7 @@
   const thirdParty = ["vulnerabilities", "aikido-malware", "safe-chain"];
   const lensDefs = [
     ["package-managers", "Package managers", ["packages"]],
+    ["project-settings", "Project settings", ["packages"]],
     ["package-age", "Package ages", ["packages"]],
     ["vulnerabilities", "Vulnerabilities and malware", ["packages", "malware"]],
     ["install-scripts", "Install scripts", ["packages"]],

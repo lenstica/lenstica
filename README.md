@@ -68,8 +68,8 @@ uses from each.
 Download the app for macOS, Windows or Linux from
 [lenstica.com](https://lenstica.com/#download) or the
 [releases](https://github.com/lenstica/lenstica/releases), and open it.
-The Mac app is signed and notarized. The Windows app isn't signed yet, so
-Windows warns before opening it: choose More info, then Run anyway.
+The Mac app is signed and notarized. The Windows app isn't signed yet: if
+SmartScreen stops it, choose More info, then Run anyway.
 
 The app updates itself, installing each new release once it has been out for
 your cooldown, as it asks of your packages. For Linux servers and CI there is
@@ -160,8 +160,9 @@ Lenstica can hand its findings to Claude Code and other coding agents:
 Lenstica has no account and no telemetry. It sends only what it needs to look
 things up:
 
-- Names and versions of packages, to the public registries
-- Versions of installed software, to their release sites, to date them
+- Names of packages, with the version for PyPI, to npm, PyPI and crates.io
+- Names and versions of installed software, to their release sites, to date
+  them
 - Only if you turn on the `vulnerabilities` lens: package names and
   versions to OSV.dev
 - Only if you turn on the `aikido-malware` lens: a download of Aikido's
@@ -172,17 +173,17 @@ things up:
 It never sends:
 
 - Package names to Aikido
-- Anything about a lockfile's git or local dependencies, or about those its
-  lockfile says come from a private registry
+- Anything about a lockfile's git or local dependencies
 - Secret values, which it never stores, logs, shows or puts in prompts
 - What is on your machine: its list of accounts, repositories, apps,
   containers, virtual machines and extensions stays on it
 
-**Private npm packages:** Yarn 2+ and pnpm lockfiles don't say that a scope
-(`@yourcompany`) has a registry of its own, and neither do lists of globally
-installed packages. Those names are looked up as if they were public
-([#30](https://github.com/lenstica/lenstica/issues/30)). To keep one on your
-machine until that is fixed, add it to `audit.ignore` in the settings.
+**Private packages:** Lenstica skips the ones it recognises by the registry in
+their lockfile. Yarn 2+ and pnpm lockfiles don't always name it, and lists of
+globally installed packages never do, so those are looked up as if they were
+public ([#30](https://github.com/lenstica/lenstica/issues/30)). Until that is
+fixed, add such a package by its full name (`@yourcompany/package`) to
+`audit.ignore` in the settings: it's then neither looked up nor checked.
 
 ## Documentation
 

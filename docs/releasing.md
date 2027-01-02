@@ -63,6 +63,6 @@ Set once in the repository on GitHub:
 
 ## Not done yet
 
-- **Signing the Windows app**, which needs a code-signing certificate; until then SmartScreen warns before opening a downloaded copy (More info → Run anyway).
+- **Signing the Windows app**, which needs a code-signing certificate; until then SmartScreen may stop a downloaded copy (More info → Run anyway).
 - **Homebrew and winget** packages, once the apps are signed ([F-20](../SPEC.md#f-20-signing-and-notarisation)).
 - **The app for Linux on ARM** (the CLI has it).

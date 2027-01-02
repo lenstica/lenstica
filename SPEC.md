@@ -355,8 +355,8 @@ Releases follow the commits: titles use the Conventional Commits convention
 (checked on every pull request), `release-pr.yml` keeps a `chore(release):
 v…` pull request with the next version and its `CHANGELOG.md` notes, and
 merging it runs `release.yml`, which tags, builds the apps on each platform
-and the Linux CLI, adds the signed update manifest, publishes the release and
-redeploys the website. The app updates itself to a release once it has been
+and the Linux CLI, adds the update manifest with each package's signature,
+publishes the release and redeploys the website. The app updates itself to a release once it has been
 out for the cooldown (`src/gui/updates.rs`). Versioning: semantic, `0.x` until
 the lens API is declared stable ([F-12](#f-12-stable-lens-api)), in alpha
 for now: 0.1.0-alpha.1, 0.1.0-alpha.2… ([D-21](#10-decisions)).
@@ -402,11 +402,10 @@ a 1280×640 card (Open Graph, X and GitHub's social preview), structured data, `
 `sitemap.xml` and a 404 page, all checked by `scripts/site.test.ts`.
 
 #### F-20 Signing and notarisation
-🚧 macOS is done: since 0.1.0-alpha.2 the app is signed with a Developer ID and
-notarised, so it opens without Gatekeeper warnings. Still to do: Windows code
-signing; Homebrew cask and winget manifests; and, now that the app is signed,
-Apple's User Notifications API in place of the older NSUserNotification path
-([D-4](#10-decisions)).
+🚧 macOS is done: since 0.1.0-alpha.1 the app is signed with a Developer ID and
+notarised. Still to do: Windows code signing; Homebrew cask and winget
+manifests; and, now that the app is signed, Apple's User Notifications API in
+place of the older NSUserNotification path ([D-4](#10-decisions)).
 
 #### F-14 IDE integration
 💡 A VS Code / Cursor extension and a JetBrains plugin that read the same
@@ -613,7 +612,7 @@ Newest last. Dates are when the work landed in the local build.
 | 2026-11-29 | Rounder logo: the three lenses are ovals (60% as wide as they are tall) instead of pointed lenses, the two smaller ones more transparent; the menu bar glyph is the same three lenses a little rounder (67% as wide as tall), scaled to fill the menu bar like its neighbours; app icons regenerated |
 | 2026-11-29 | macOS: Start at login is a login item for Lenstica.app (`SMAppService.mainApp`), under Open at Login with its name and icon and in step with System Settings; an earlier version's launch agent moves over on first start (#44) |
 | 2026-11-30 | Lighter window: pages sit in a rounded panel framed by the sidebar colour; darker dark theme; pill buttons, fields, menus and sidebar rows; severities as coloured dots; one-line finding rows from a finding's new optional `name` and `aside`; lenses behind one button on every page (an asset page's lookup is its built-in lens) with reload icons; details with the recommended fix first, a vulnerability's advisories most severe first with their GHSA and CVE links, icon actions and shortened paths; Git authors set in a repository's own config listed under Identities; menu bar: sharp 2x icon, category icons and right-aligned counts like the sidebar |
-| 2026-11-30 | Releases and CI: conventional commit titles, a release pull request keeping the next version and `CHANGELOG.md`, releases built on each platform with the Linux CLI and a signed update manifest (as in Lines), starting at 0.1.0; the app updating itself once a release has been out for the cooldown; downloads, changelog and roadmap on lenstica.com; `ROADMAP.md`; checks on macOS, Windows and Linux with unit, property and integration tests, a weekly deep property run, Dependabot with a 7-day cooldown |
+| 2026-11-30 | Releases and CI: conventional commit titles, a release pull request keeping the next version and `CHANGELOG.md`, releases built on each platform with the Linux CLI and an update manifest with each package's signature (as in Lines), starting at 0.1.0; the app updating itself once a release has been out for the cooldown; downloads, changelog and roadmap on lenstica.com; `ROADMAP.md`; checks on macOS, Windows and Linux with unit, property and integration tests, a weekly deep property run, Dependabot with a 7-day cooldown |
 | 2026-11-30 | Repository moved back to the `lenstica` organisation ([D-19](#10-decisions)), the copyright staying with the author; a sharing card for the website and the repository, structured data, a sitemap and a 404 page |
 | 2026-11-30 | Bundle id `com.lenstica.Lenstica` ([D-20](#10-decisions)) |
 | 2026-11-30 | Alpha versions, `0.1.0-alpha.N` ([D-21](#10-decisions)): the release script, the app's updates, the Windows installer's version; 0.1.0 withdrawn |

@@ -7,7 +7,7 @@ Ideas are welcome as [GitHub issues](https://github.com/lenstica/lenstica/issues
 
 ## Now
 
-- **A signed Windows app.** So it opens without a warning, as the Mac app does; Homebrew and winget packages after that.
+- **A signed Windows app.** So Windows can tell who made it, as macOS can; Homebrew and winget packages after that.
 
 ## Next
 
@@ -33,5 +33,5 @@ Ideas are welcome as [GitHub issues](https://github.com/lenstica/lenstica/issues
 - **AI agents.** Prompts, a skill and an MCP server.
 - **Your own lenses.** A Rust crate, or any tool that prints JSON.
 - **Package cooldown.** A minimum release age in npm, pnpm, Yarn, Bun, uv, pip, Poetry and Cargo, kept in place.
-- **A signed and notarized Mac app.** It opens without a warning and keeps its permissions across updates.
+- **A signed and notarized Mac app.** Checked by Apple, and it keeps its permissions across updates.
 - **Releases and updates.** Installers for macOS, Windows and Linux on every release, downloads on lenstica.com, and an app that updates itself.

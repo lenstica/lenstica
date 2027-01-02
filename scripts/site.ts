@@ -44,7 +44,7 @@ const ICONS = {
 /** The systems and what each is; their installers are release.ts's INSTALLERS. */
 const SYSTEMS: { os: keyof typeof ICONS; name: string; about: string; warning?: string }[] = [
   { os: "macos", name: "macOS", about: "Apple silicon and Intel · macOS 11 or later" },
-  { os: "windows", name: "Windows", about: "Windows 10 or later, x64", warning: "Not signed yet, so Windows warns first: More info → Run anyway." },
+  { os: "windows", name: "Windows", about: "Windows 10 or later, x64", warning: "Not signed yet. If SmartScreen stops it: More info → Run anyway." },
   { os: "linux", name: "Linux", about: "x86-64 · Ubuntu 22.04 or later, or alike" },
 ];
 

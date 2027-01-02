@@ -635,13 +635,13 @@
   },
   "welcome": {
     "title": "Welcome to Lenstica",
-    "lead": "Nothing changes until you choose Start.",
+    "lead": "Nothing changes until you choose Start, and you can undo it in Settings.",
     "looking": "Looking at what is here…",
     "cooldown": "Hold back new packages",
-    "cooldownNote": "Versions out for less than {days} days won't install: most malicious ones are caught by then. This covers package managers you add later too, and can be undone in Settings.",
+    "cooldownNote": "Versions under {days} days old won't install, here or in package managers you add later. Most malicious ones are caught by then.",
     "noManagers": "No package manager found yet.",
     "folders": "Folders with your code",
-    "foldersNote": "Searched for risky packages, exposed secrets and instructions to AI agents. Lenstica changes nothing in them by itself.",
+    "foldersNote": "Searched for risky packages, exposed secrets and bad instructions to AI agents. Lenstica only reads them, unless you fix something.",
     "addFolder": "Add a folder, like ~/work",
     "add": "Add",
     "noFolder": "{path} is not a folder. Write it in full, or from ~.",
@@ -653,7 +653,7 @@
       "aikido-malware": "Aikido's malware lists",
       "aikido-malwareNote": "Downloads the lists from Aikido Security. Sends nothing about your packages."
     },
-    "sends": "To tell how old packages and apps are, Lenstica looks them up by name at their registries and release sites.",
+    "sends": "Packages and apps are looked up by name at their registries and release sites, to tell how old they are.",
     "start": "Start"
   },
   "unasked": {

@@ -98,10 +98,11 @@ lenstica autostart install  # start the menu bar app at every login
 lenstica undo               # put back every setting it changed
 ```
 
-- Lenstica searches whichever of `~/Developer`, `~/Projects`, `~/src`,
-  `~/code`, `~/dev`, `~/repos` and `~/workspace` exist. To change that, edit
-  `scan.roots` in `~/.config/lenstica/lenstica.toml` or open Settings in the
-  window.
+- The app asks what to set when it first opens. Nothing is changed in your tools
+  before that, nor from the terminal until you run `lenstica apply`.
+- Lenstica searches the folders in your home folder that hold repositories. To
+  change that, open Settings in the window or edit `scan.roots` in
+  `~/.config/lenstica/lenstica.toml`.
 - To change the cooldown, run `lenstica set <days>`.
 - `lenstica network` lists what accepts connections, and from where.
 - `lenstica assets` lists what is on this machine: accounts, repositories,

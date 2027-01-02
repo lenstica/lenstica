@@ -282,6 +282,7 @@ Kinds:
 | R-12 | Lenses that rely on a third party (a service, or a tool they run or recommend) are off until the user turns them on | ✅ |
 | R-13 | Assets: list identities (names only), repositories, applications, containers, virtual machines and extensions, each linked to its findings, in the window, the CLI and the MCP server ([4.5](#45-assets)) | ✅ |
 | R-14 | Undo every setting of the user's tools Lenstica changed, one or all, and leave it alone from then on (`src/undo.rs`) | ✅ |
+| R-15 | Ask once, on the first launch, which package managers to set, which folders to search and which third-party lenses to turn on; set and check nothing before (`src/welcome.rs`) | ✅ |
 
 ### 6.2 Non-functional
 

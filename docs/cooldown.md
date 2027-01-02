@@ -14,8 +14,10 @@ the right value into each one and keeps it there.
 
 ## What Lenstica configures
 
-`lenstica apply` writes these settings, and the `package-managers` lens keeps
-them in place (`monitor.auto_apply`).
+The app asks which to set when it first opens, and writes nothing before you
+answer. From then on the `package-managers` lens keeps the ones you chose in
+place (`monitor.auto_apply`). From a terminal, nothing is written until you run
+`lenstica apply`.
 
 | id | Setting it writes | Unit (7 days =) | Needs | User-level file |
 |----|-------------------|-----------------|-------|-----------------|

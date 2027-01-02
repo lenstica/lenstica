@@ -1,7 +1,7 @@
 <script lang="ts">
   // The first launch: what Lenstica may set, where it looks, and what it may
   // send. Nothing is set or checked until Start.
-  import { Check } from "@lucide/svelte";
+  import { Check, Plus } from "@lucide/svelte";
   import { start, welcomeOffer } from "../api";
   import Button from "../components/Button.svelte";
   import Card from "../components/Card.svelte";
@@ -120,5 +120,5 @@
 </div>
 
 {#snippet tick(on: boolean)}
-  <Check size={14} class={on ? "" : "invisible"} />
+  {#if on}<Check size={14} />{:else}<Plus size={14} class="text-faint" />{/if}
 {/snippet}

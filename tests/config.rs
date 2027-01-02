@@ -212,3 +212,39 @@ fn an_external_tool_runs_as_a_lens() {
     assert_eq!(result["findings"][0]["lens"], "my-check");
     assert_eq!(result["findings"][0]["category"], "network");
 }
+
+/// The app's first screen asks; until then, and from the terminal, a check
+/// only looks.
+#[test]
+fn a_first_check_changes_no_tool() {
+    let sb = Sandbox::new("first-check");
+    std::fs::remove_file(&sb.config).unwrap();
+    let run = sb.run(&[
+        "check",
+        "package-managers",
+        "install-scripts",
+        "homebrew-updates",
+        "--offline",
+        "--json",
+    ]);
+    for fake in Sandbox::platform_fakes() {
+        assert_eq!(sb.setting(fake), None, "{}", fake.id());
+        assert!(!sb.manager_file(fake).exists(), "{}", fake.id());
+    }
+    // It says what is missing instead.
+    let found = &run.json()["package-managers"]["findings"];
+    assert!(
+        found.as_array().is_some_and(|f| !f.is_empty()),
+        "{}",
+        run.all()
+    );
+    let config = sb.read_config();
+    assert!(config.contains("\nauto_apply = false\n"), "{config}");
+    assert!(!sb.state_home.join("lenstica").join("changes.json").exists());
+    // The app still has to ask; someone who had settings already is not asked.
+    let note = |sb: &Sandbox| sb.state_home.join("lenstica").join("not-asked-yet").exists();
+    assert!(note(&sb));
+    let sb = Sandbox::new("had-settings");
+    sb.run(&["check", "package-managers", "--offline"]);
+    assert!(!note(&sb));
+}

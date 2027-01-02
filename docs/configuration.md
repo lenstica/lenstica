@@ -21,7 +21,7 @@ min_days = 7
 
 [monitor]
 interval_minutes = 15
-auto_apply = true          # re-fix missing/weaker settings, including newly installed managers
+auto_apply = false         # keep the cooldown set, in managers installed later too; the first screen turns it on
 notify = true              # desktop notifications at all
 alert_severity = "medium"  # lowest severity for the icon, counts and `lenstica check`
 notify_severity = ""       # lowest severity notified; empty: alert_severity

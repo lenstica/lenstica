@@ -113,7 +113,7 @@ mod tests {
             toml::from_str(&TEMPLATE.replace("__ROOTS__", "\"~/Developer\"")).unwrap();
         assert_eq!(cfg.min_days, 7);
         assert_eq!(cfg.monitor.interval_minutes, 15);
-        assert!(cfg.monitor.auto_apply && cfg.monitor.notify);
+        assert!(!cfg.monitor.auto_apply && cfg.monitor.notify);
         assert_eq!(cfg.scan.roots, vec!["~/Developer"]);
         assert_eq!(cfg.window.appearance, Appearance::System);
         assert_eq!(cfg.apps.editor, "system");
